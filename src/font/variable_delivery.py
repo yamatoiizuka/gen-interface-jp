@@ -1,4 +1,4 @@
-"""Build the selected 1000 UPM VF or the four Latin precision comparisons."""
+"""Build the selected 2048 UPM VF and optional comparison fonts."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from copy import deepcopy
@@ -9,9 +9,14 @@ from fontTools.unicodedata import script
 
 from .build import INTER_VARIABLE
 from .variable import VF
-from .variable_compact import OUT as COMPACT
+from .variable_compact import RAW, reduce_peaks
 
-OUT = COMPACT.parent / "delivery"
+ROOT = RAW.parent.parent / "delivery"
+DEFAULT = "2048-A"
+OUT = ROOT / DEFAULT
+# A preserves the 1000 UPM tolerances as fractions of an em. B keeps
+# the same absolute numbers on the finer grid.
+GRID_RATIOS = {DEFAULT: 2048 / 1000, "2048-B": 1, "1000": 1}
 # Maximum interpolation error per coordinate before IUP, then IUP tolerance.
 PROFILES = {
     "baseline": (1.75, 2.5),
@@ -100,8 +105,14 @@ def simplify(variations, tolerance):
             v.axes["wght"] = (loc[keep[i - 1]], loc[j], loc[keep[min(i + 1, len(keep) - 1)]])
 
 
+def tolerances(profile):
+    if profile in GRID_RATIOS:
+        return tuple(t * GRID_RATIOS[profile] for t in PROFILES["baseline"])
+    return PROFILES[profile]
+
+
 def optimize(vs, coords, ends, profile):
-    peak, iup = PROFILES[profile]
+    peak, iup = tolerances(profile)
     simplify(vs, peak)
     for v in vs:
         phantom = v.coordinates[-4:]
@@ -124,9 +135,12 @@ def encode(path):
     print(path.name, path.stat().st_size, woff.name, woff.stat().st_size, flush=True)
 
 
-def build(compare=False):
-    OUT.mkdir(parents=True, exist_ok=True)
-    font = TTFont(COMPACT / VF.name)
+def build_profile(grid, compare_latin=False):
+    out = ROOT / grid
+    out.mkdir(parents=True, exist_ok=True)
+    font = TTFont(RAW)
+    if font["head"].unitsPerEm != 2048:
+        raise ValueError("Expected the 2048 UPM all-peaks input")
     with TTFont(INTER_VARIABLE) as inter:
         latin = latin_names(font, set(inter.getGlyphOrder()))
     print("Latin glyphs including components", len(latin), flush=True)
@@ -137,7 +151,11 @@ def build(compare=False):
     # Detect one-unit corrections on the source grid, before scaling can
     # turn a real two-unit adjustment into an apparent rounding correction.
     omit = {}
+    reduced = 0
     for n, vs in data.items():
+        # Apply the endpoint reduction in memory, without a compact TTF round trip.
+        if reduce_peaks(glyf[n], vs) is not None:
+            reduced += 1
         if n in latin:
             omit[n] = {i for i, v in enumerate(vs) if tiny_cross_term(v)}
         else:
@@ -150,7 +168,9 @@ def build(compare=False):
             v.roundDeltas()
             shift_origin(v, n in components)
 
-    scale_upem(font, 1000)
+    print("Endpoint reductions", reduced, flush=True)
+    if grid == "1000":
+        scale_upem(font, 1000)
     font["post"].formatType = 3.0
     originals = {}
     for n, vs in data.items():
@@ -158,10 +178,10 @@ def build(compare=False):
             originals[n] = vs
         elif glyf[n].numberOfContours > 0:
             coords, ctl = controls(font, n)
-            optimize(vs, coords, ctl.endPts, "baseline")
+            optimize(vs, coords, ctl.endPts, grid)
 
     paths = []
-    for profile in (PROFILES if compare else ["strict"]):
+    for profile in (PROFILES if compare_latin else ["strict"]):
         for n, original in originals.items():
             vs = deepcopy(original)
             if profile == "baseline":
@@ -170,15 +190,23 @@ def build(compare=False):
                 coords, ctl = controls(font, n)
                 optimize(vs, coords, ctl.endPts, profile)
             data[n] = vs
-        target = OUT / (VF.name if profile == "strict" else profile + ".ttf")
+        target = out / (VF.name if profile == "strict" else profile + ".ttf")
         font.save(target)
         print(target, target.stat().st_size, flush=True)
         paths.append(target)
+    return paths
+
+
+def build(compare=False):
+    paths = build_profile(DEFAULT)
+    if compare:
+        paths.extend(build_profile("2048-B"))
+        paths.extend(build_profile("1000", compare_latin=True))
     with ProcessPoolExecutor(max_workers=2) as pool:
         list(pool.map(encode, paths))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", action="store_true", help="Also build all three controls")
+    parser.add_argument("--compare", action="store_true", help="Also build 2048-B and the four 1000 UPM Latin profiles")
     build(parser.parse_args().compare)

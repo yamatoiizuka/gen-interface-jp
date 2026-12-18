@@ -46,3 +46,33 @@ def test_tiny_cross_terms_must_leave_metrics_alone():
     assert tiny_cross_term(v)
     v.coordinates[-3] = (1, 0)
     assert not tiny_cross_term(v)
+
+
+def test_selected_grid_keeps_the_em_relative_budget():
+    from font.variable_delivery import DEFAULT, tolerances
+
+    assert DEFAULT == "2048-A"
+    assert tolerances(DEFAULT) == (3.584, 5.12)
+    assert tolerances("2048-B") == tolerances("1000") == (1.75, 2.5)
+    assert tolerances("strict") == (0, 0)
+
+
+def test_default_build_only_encodes_selected_grid(monkeypatch, tmp_path):
+    from font import variable_delivery as delivery
+    from concurrent.futures import ThreadPoolExecutor
+
+    calls = []
+    def profile(grid, compare_latin=False):
+        calls.append((grid, compare_latin))
+        return [tmp_path / grid / delivery.VF.name]
+
+    encoded = []
+    monkeypatch.setattr(delivery, "build_profile", profile)
+    monkeypatch.setattr(delivery, "encode", encoded.append)
+    monkeypatch.setattr(delivery, "ProcessPoolExecutor", ThreadPoolExecutor)
+    delivery.build()
+    assert calls == [("2048-A", False)]
+    assert encoded == [tmp_path / "2048-A" / delivery.VF.name]
+    calls.clear()
+    delivery.build(compare=True)
+    assert calls == [("2048-A", False), ("2048-B", False), ("1000", True)]

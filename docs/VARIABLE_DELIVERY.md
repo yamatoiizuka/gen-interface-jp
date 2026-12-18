@@ -1,6 +1,119 @@
 # Gen Interface JP variable delivery
 
-**Selected profile — Strict.** The combined TTF is 10,527,316 bytes, up
+**Selected build — 2048 A** (11.24 MB TTF, 5.06 MB WOFF2). Both optical
+sizes and all eight weights share one file. Compared with the previous
+1000 UPM Strict build, A adds 717 KB of TTF data and reduces the mean
+difference from the current static TTFs by 46% for Han and 68% for ASCII.
+B saves another 0.046 percentage points on Han at a cost of 539 KB.
+The three builds contain 19,558 glyphs and 16 named instances. Default
+weight is Thin (100). Set wght to 400 for Regular.
+
+![Normal Regular with the static reference, three variable builds and two static exports](images/variable-upm-regular.png)
+
+## Reproduction
+
+Use the repository Python environment with dev dependencies and vendor fonts.
+Run from the repository root. For the comparisons, populate `dist/ttf/`
+with the 16 current static TTFs before running the export step.
+
+```sh
+export PYTHONPATH=src
+python -m font.variable_direct
+python -m font.variable_compact --raw-only
+python -m font.variable_delivery
+python -m font.variable_export --delivery
+```
+
+The delivery step reads `dist/variable/compact/all-peaks.ttf`, reduces
+16,337 glyphs in memory and skips the intermediate 14.07 MB TTF.
+The selected files are `dist/variable/delivery/2048-A/GenInterfaceJP-VF.ttf`
+and its WOFF2 sibling. The optional export step runs the instancing and
+metadata functions from ofl-font-baker, writes 16 TTFs in the profile's
+`static/` directory, checks coverage and records HarfBuzz advance differences
+in `advances.json`. It leaves the independent static release build intact.
+
+To compare all profiles, replace the last two commands above with the following.
+
+```sh
+python -m font.variable_delivery --compare
+python -m font.variable_export --delivery 2048-A
+python -m font.variable_export --delivery 2048-B
+python -m font.variable_export --delivery 1000
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open the [UPM comparison](http://127.0.0.1:8080/scripts/compare_upm.html)
+or [1000 UPM Latin study](http://127.0.0.1:8080/scripts/compare_variable.html).
+Comparison builds are kept in sibling directories `2048-B/` and `1000/`.
+Measurements used the existing all-peaks input. Timestamps and name records
+can change compressed sizes slightly.
+
+## UPM comparison
+
+All three use Strict Latin precision. The tolerances below apply to other
+simple glyphs. A scales the previous budgets by 2048/1000 to preserve
+their size relative to the em. B uses the original numerical budgets on
+the finer grid. Only the 1000 UPM control rescales coordinates.
+
+| Build | Peak tolerance | IUP tolerance | TTF (MB) | WOFF2 (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| 1000 Strict | 1.75 | 2.5 | 10.53 | 4.41 |
+| **2048 A** | **3.584** | **5.12** | **11.24** | **5.06** |
+| 2048 B | 1.75 | 2.5 | 11.78 | 5.60 |
+
+Chrome 159 on macOS rendered each character at 48 px with fixed origins.
+Scores divide the sum of absolute pixel alpha differences by the reference
+ink in the current 0.8.1 static TTF. Each instance has equal weight.
+These are raster measurements, not perceptual quality scores.
+
+| Render vs current TTF | Han (12,747) | Kana (176) | ASCII (94) | Different advances | Max advance difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1000 VF | 1.058% | 0.852% | 1.052% | 160,205 | 4 |
+| **2048 A VF** | **0.569%** | **0.515%** | **0.339%** | **34** | **1** |
+| 2048 B VF | 0.523% | 0.479% | 0.339% | 34 | 1 |
+| 1000 export | 1.165% | 0.945% | 1.053% | 160,843 | 6 |
+| **2048 A export** | **0.554%** | **0.523%** | **0.338%** | **2,462** | **5** |
+| 2048 B export | 0.508% | 0.488% | 0.338% | 1,654 | 3 |
+
+Advance comparisons cover 312,928 glyph-instance pairs at HarfBuzz scale
+2048. Both A and B match all tested Han and kana advances in both formats.
+A's static exports differ from A's live VF in 2,435 advances (maximum 5).
+The selected VF has only three ASCII advance differences across the
+16 instances. The straight double quote in Normal Medium and both the
+straight double quote and digit 2 in Normal Bold are one unit narrower.
+Keep the existing static pipeline when exact reproduction matters.
+
+In the 16 px mixed Japanese and Latin sample shown above, the maximum
+line-width difference across instances fell from 0.155 px at 1000 UPM
+to 0.008 px for A. This is a measurement of that line, not a bound on
+arbitrary text.
+
+### 2048 A by instance
+
+Both groups of columns use the current static TTF as the reference.
+
+| Instance | VF Han | VF kana | VF ASCII | Export Han | Export kana | Export ASCII |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Normal 100 | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% |
+| Normal 200 | 1.194% | 1.096% | 0.618% | 1.151% | 1.108% | 0.618% |
+| Normal 300 | 0.849% | 0.778% | 0.529% | 0.816% | 0.784% | 0.529% |
+| Normal 400 | 0.695% | 0.624% | 0.318% | 0.706% | 0.658% | 0.315% |
+| Normal 500 | 0.636% | 0.573% | 0.345% | 0.612% | 0.580% | 0.345% |
+| Normal 600 | 0.591% | 0.528% | 0.365% | 0.571% | 0.534% | 0.365% |
+| Normal 700 | 0.559% | 0.475% | 0.353% | 0.545% | 0.472% | 0.353% |
+| Normal 800 | 0.136% | 0.111% | 0.000% | 0.137% | 0.110% | 0.000% |
+| Display 100 | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% |
+| Display 200 | 1.018% | 0.976% | 0.673% | 0.968% | 0.989% | 0.673% |
+| Display 300 | 0.813% | 0.645% | 0.625% | 0.781% | 0.652% | 0.625% |
+| Display 400 | 0.651% | 0.566% | 0.435% | 0.663% | 0.599% | 0.431% |
+| Display 500 | 0.620% | 0.546% | 0.401% | 0.596% | 0.554% | 0.401% |
+| Display 600 | 0.574% | 0.505% | 0.383% | 0.553% | 0.512% | 0.383% |
+| Display 700 | 0.530% | 0.522% | 0.372% | 0.516% | 0.521% | 0.372% |
+| Display 800 | 0.243% | 0.287% | 0.000% | 0.244% | 0.287% | 0.000% |
+
+## Earlier 1000 UPM Latin comparison
+
+**1000 UPM control — Strict.** The combined TTF is 10,527,316 bytes, up
 386,044 bytes from the 10,141,272-byte baseline. WOFF2 grew by about
 170 KB. At 48 px the mean difference against the existing static fonts
 fell by 22.9% for isolated ASCII characters. Display benefited most.
@@ -16,24 +129,7 @@ Each character starts at the same origin in both renders.
 Measurements used the existing 2048 UPM compact intermediate. Rebuilding
 from the vendor fonts may change name records, timestamps and file sizes.
 
-## Build and inspect
-
-Use the repository Python environment with the dev dependencies and vendor
-fonts. Run from the repository root. The static comparison needs all 16
-current TTFs in `dist/ttf/`.
-
-```sh
-PYTHONPATH=src python -m font.variable_direct
-PYTHONPATH=src python -m font.variable_compact
-PYTHONPATH=src python -m font.variable_delivery --compare
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-Open [the local comparison](http://127.0.0.1:8080/scripts/compare_variable.html).
-Select a row for its specimen. Omit `--compare` to generate just
-`dist/variable/delivery/GenInterfaceJP-VF.ttf` and its WOFF2 sibling.
-
-## Size and precision
+### Latin precision budgets
 
 | Profile | Peak tolerance | IUP tolerance | TTF (MB) | WOFF2 (MB) |
 | --- | ---: | ---: | ---: | ---: |
@@ -56,7 +152,7 @@ sources also have different outlines. Keep the independent static build
 for release fidelity. Default weight is Thin (100). Set wght explicitly
 for Regular (400).
 
-## Rendering measurements
+### Rendering measurements
 
 Chrome 159 on macOS rendered each TTF on Canvas against the corresponding
 0.8.1 static TTF. Each score divides the sum of absolute pixel alpha

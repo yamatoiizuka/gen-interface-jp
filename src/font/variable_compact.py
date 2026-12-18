@@ -1,4 +1,5 @@
 """Lossy endpoint experiment, isolated from both production and direct outputs."""
+import argparse
 from collections import Counter
 from math import floor
 
@@ -78,5 +79,10 @@ def compact():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--raw-only", action="store_true",
+                        help="Stop at the all-peaks input for variable_delivery")
+    args = parser.parse_args()
     build(direct_grid(), RAW, direct=True, weight_map=weight_map())
-    compact()
+    if not args.raw_only:
+        compact()

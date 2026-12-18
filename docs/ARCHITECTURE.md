@@ -412,22 +412,26 @@ Outlines and bearings can change. Keep the direct masters for static output.
 
 #### Selected two-axis variable build
 
-Run the direct and compact stages above, then run
-`PYTHONPATH=src python -m font.variable_delivery`. This writes the selected
-Strict TTF and WOFF2 under `dist/variable/delivery/GenInterfaceJP-VF.*`.
-The optional `--compare` also builds baseline, light and medium controls.
-See [Latin precision measurements](VARIABLE_DELIVERY.md) for build commands,
-the Canvas comparison and the 16-instance results.
+After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
+and `PYTHONPATH=src python -m font.variable_delivery`. The default 2048 A
+TTF and WOFF2 are written under `dist/variable/delivery/2048-A/`.
+The compiler reads the 2048 UPM all-peaks input and reduces intermediate
+weight peaks in memory, skipping the 14.07 MB file. It keeps Inter's grid.
+Only the optional 1000 UPM comparison rescales the font.
 
-The delivery stage expands IUP deltas before scaling to 1000 UPM. It drops
-small cross-axis rounding corrections outside the selected Latin set. A
-uniform horizontal optical shift can use the phantom points unless a
-composite uses the glyph as a component. For simple outlines, a shortest
-path through the weight peaks bounds the coordinate error before IUP.
-The default Latin profile keeps all available peaks from the compact input
-and sets IUP tolerance to zero. All profiles omit optional glyph names
-(post format 3). The 1000 UPM conversion can change metrics. The independent
-static build and release pipeline remain unchanged.
+A keeps the Strict Latin settings and scales the previous non-Latin peak
+and IUP tolerances by 2.048 to 3.584 and 5.12. B keeps 1.75 and 2.5 on
+the finer grid. The compiler removes small cross-axis corrections outside
+the selected Latin set. Uniform horizontal optical shifts may use phantom
+points unless a composite references the glyph. All profiles use post
+format 3. The default weight is 100.
+
+`--compare` also builds 2048 B and all four 1000 UPM Latin controls.
+`PYTHONPATH=src python -m font.variable_export --delivery` bakes A's
+16 static instances and checks horizontal advances against the existing
+static files. These are experimental outputs. The release pipeline stays
+unchanged. See [delivery measurements](VARIABLE_DELIVERY.md) for the
+per-instance results and Canvas comparisons.
 
 #### Editable source experiment
 

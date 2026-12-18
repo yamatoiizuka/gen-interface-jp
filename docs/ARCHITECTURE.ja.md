@@ -396,20 +396,24 @@ HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合す�
 
 #### 採用した 2 軸可変版のビルド
 
-上記の直接入力版と軽量化実験を順に実行してから、
-`PYTHONPATH=src python -m font.variable_delivery` を実行する。
-既定の高精度版（Strict）の TTF と WOFF2 を
-`dist/variable/delivery/GenInterfaceJP-VF.*` に出力する。
-`--compare` を付けると比較用の baseline、light、medium も生成する。
-[欧文精度の測定結果](VARIABLE_DELIVERY.md) に再現コマンド、Canvas での比較手順、
-全 16 地点の実測値を掲載している。
+`font.variable_direct` の後、`PYTHONPATH=src python -m font.variable_compact --raw-only`
+と `PYTHONPATH=src python -m font.variable_delivery` を順に実行する。
+既定の 2048 A 版の TTF と WOFF2 は `dist/variable/delivery/2048-A/` に出力する。
+全ウェイトの差分を含む 2048 UPM の入力からメモリ上で中間差分を削減し、
+14.07 MB 版の保存と再読込を省く。Inter の 2048 UPM を維持し、座標の
+スケール変換は比較用の 1000 UPM 版だけで行う。
 
-IUP で省略された差分を復元してから 1000 UPM に変換する。対象欧文以外では
-微小な軸間の丸め補正を省く。光学サイズによる一律の横移動は、合成グリフの部品に
-使われていない場合に限り仮想点に移す。単純グリフでは IUP 前の座標誤差を制限し、
-ウェイトの節点数が最小になる経路を選ぶ。既定の欧文設定は入力に残る全節点を保持し、
-IUP 許容誤差を 0 とする。全設定で任意のグリフ名は省略する（post 形式 3）。
-1000 UPM への変換でメトリクスは変わりうる。独立した静的版ビルドとリリース工程は変更しない。
+A は欧文の高精度設定（Strict）を維持し、対象欧文以外の節点と IUP の
+許容誤差を従来の 2.048 倍の 3.584 と 5.12 に設定する。B は 1.75 と 2.5
+を維持する。対象欧文以外では微小な軸間の丸め補正を省き、光学サイズによる
+一律の横移動は合成グリフの部品に使われていない場合に限り仮想点に移す。
+全設定で post 形式 3 を使い、既定のウェイトは 100 とする。
+
+`--compare` で 2048 B と 1000 UPM の欧文精度 4 設定も生成する。
+`PYTHONPATH=src python -m font.variable_export --delivery` は A の
+静的版 16 書体を試験用に出力し、現行版との横送り幅を検証する。
+リリース工程は変更しない。[測定結果](VARIABLE_DELIVERY.md) に全 16 地点の
+実測値と Canvas 比較の再現手順を掲載している。
 
 #### 編集用 UFO を使う試作
 
