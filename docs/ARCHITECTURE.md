@@ -348,6 +348,92 @@ are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
 CSS `text-spacing-trim` activates in either writing mode. Contextual `chws`
 and `vchw` are not created.
 
+### Local variable font experiment
+
+Run the following modules in order with the development dependencies installed.
+
+```sh
+PYTHONPATH=src python -m font.variable
+PYTHONPATH=src python -m font.variable_export
+PYTHONPATH=src python -m font.variable_size
+```
+
+The first command uses the 16 current TTFs as source masters for one
+`wght` (100–800, default 400) and `opsz` (14–32, default 14) font.
+It aligns horizontal origins, rebuilds incompatible glyphs from Inter
+Variable at the tuned weights, and shares Regular's GSUB. The second
+command uses ofl-font-baker's instance and metadata helpers on the VF
+and checks the results against the original TTFs. Outline comparisons
+expand composites and normalize the origin by the left sidebearing.
+The last command compares full TTF and WOFF2 sizes with two single-axis
+fonts derived by pinning optical size. All output stays in `dist/variable/final/`.
+This experiment uses internal fontTools and baker APIs and runs separately
+from the release pipeline.
+
+#### Shared masters from the vendor variable fonts
+
+```sh
+PYTHONPATH=src python -m font.variable_direct
+PYTHONPATH=src python -m font.variable_export --direct
+PYTHONPATH=src python -m font.variable_size --direct
+```
+
+The first command needs only the two vendor fonts and the project settings.
+It samples Inter Variable at both optical sizes and all eight weights (125
+and 775 at the edges), and shares one Noto Sans JP instance per tuned
+weight. It runs the usual spacing, merging and layout passes in
+`dist/variable/direct/`. The TTFs in `masters/` are both standalone static
+outputs and the 16 sources listed in `GenInterfaceJP.designspace`.
+The VF compiler uses the same grid in memory, checks compatibility and
+rejects unexpected outline substitutions. The designspace records the
+locations, while the Python compiler also handles origin alignment and
+local interpolation supports. The source files are compiled TTFs, so this
+workflow does not require an editable Glyphs or UFO source tree.
+
+The export command creates a second set in `static/` from the combined VF.
+It compares these with both the shared masters and the current release
+TTFs in `dist/ttf/`, and compares the shared masters with the release.
+Only comparison needs the release TTFs. The size command measures the
+combined and optical-size-pinned fonts. The designspace test checks that
+all sources are isolated from the release tree.
+
+#### Editable source experiment
+
+The first two commands below initialize local sources once. They refuse
+to overwrite edits. The Inter setup downloads the pinned 4.1 archive
+(9221beed3), verifies its checksum and uses uv with Python 3.11 to install
+the build subset of the upstream lockfile in a separate environment.
+Edit the six masters referenced by
+`dist/variable/ufo/inter-9221beed3/build/ufo-editable/Inter-Roman.designspace`.
+The rebuild copies them into a staging directory, applies the stored
+component filters and runs Inter's static and variable Makefile targets.
+
+The Noto UFOs under `dist/variable/ufo/noto/` are derived from the bundled
+VF at 100 and 900, not upstream editing files. Keep simple quadratic
+contours compatible and preserve widths, glyph names and the character
+set. The importer checks both endpoints without rounding inferred points.
+It retains the source layout, metric variations and unchanged gvar records.
+It rounds edited coordinates to the integer grid and rebuilds their deltas.
+The subset round-trip and a point edit are covered in `tests/test_ufo.py`.
+
+`font.ufo_build` produces independent branches in `dist/variable/ufo/`.
+The release-style branch (`release-static/`) uses hinted static Inter
+inputs for 200–700 and the tuned Inter VF instances at the edges. The
+variable branch (`masters/`) uses Inter VF instances throughout. Changed
+point counts in the release-style static TTFs prevent using every one of
+them directly as interpolation masters. Local outputs are ignored by Git.
+Back up edited UFOs outside the build tree before cleaning it.
+
+```sh
+sh scripts/prepare_inter_ufo.sh
+PYTHONPATH=src python -m font.noto_ufo export
+# Rebuild after editing
+(cd dist/variable/ufo/inter-9221beed3 && build/venv/bin/python ../../../../scripts/inter_ufo.py)
+PYTHONPATH=src python -m font.noto_ufo rebuild
+PYTHONPATH=src python -m font.ufo_build
+python scripts/compare_fonts.py dist/ttf dist/variable/ufo/release-static
+```
+
 ## Proportional Metrics (`font/proportional.py`)
 
 CJK fonts ship full-width: every glyph occupies the same em-square
@@ -563,6 +649,8 @@ meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
 after verification so URL inspection and reindexing requests remain available.
 
 ## Tests
+
+`tests/test_variable.py` checks named instances after F2DOT14 rounding and bilinear interpolation between masters.
 
 ```bash
 PYTHONPATH=src python3 -m pytest        # full suite (~10s)

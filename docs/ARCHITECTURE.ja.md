@@ -338,6 +338,83 @@ alternate が光学スケール済みの Noto base と揃うようにする。re
 `text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
 `vchw` は生成しない。
 
+### ローカルでの可変フォント試作
+
+開発用依存関係をインストールした環境で順番に実行する。
+
+```sh
+PYTHONPATH=src python -m font.variable
+PYTHONPATH=src python -m font.variable_export
+PYTHONPATH=src python -m font.variable_size
+```
+
+現行の TTF 16 本を入力マスターとして、`wght`（100〜800、既定値 400）と
+`opsz`（14〜32、既定値 14）の 2 軸を持つ 1 本のフォントを作る。
+横方向の原点をそろえ、補間できないグリフは調整済みウェイトの Inter Variable
+から作り直す。GSUB は Regular のものを共有する。次に ofl-font-baker の
+インスタンス化とメタデータ調整の関数で VF から静的書体を書き出し、現行版と
+比較する。輪郭の比較では複合グリフを展開し、左サイドベアリングに応じて
+原点をそろえる。最後に光学サイズを固定した 1 軸フォント 2 本との容量差を
+フルセットの TTF と WOFF2 で測る。出力先は `dist/variable/final/`。
+fontTools と baker の内部 API を使う試作で、リリース工程からは独立している。
+
+#### 元の可変フォント 2 本から共通マスターを生成する場合
+
+```sh
+PYTHONPATH=src python -m font.variable_direct
+PYTHONPATH=src python -m font.variable_export --direct
+PYTHONPATH=src python -m font.variable_size --direct
+```
+
+最初のコマンドは元フォント 2 本とプロジェクト設定からビルドする。
+Inter Variable は両光学サイズの全 8 ウェイト（両端は 125 と 775）で取得し、
+Noto Sans JP は調整済みの各ウェイトを両ファミリーで共有する。
+既存の字間調整、合成、レイアウト処理を `dist/variable/direct/` 内で実行する。
+`masters/` 内の TTF はそのまま使える静的版であり、同時に
+`GenInterfaceJP.designspace` に記録する 16 地点のマスターでもある。
+可変版は同じ地点の定義をメモリ上で参照し、輪郭が補間できなければ停止する。
+原点の調整と補間範囲の設定は Python 側で行う。マスターはコンパイル済みの
+TTF で、編集用の Glyphs や UFO ソースを用意する必要はない。
+
+次のコマンドは統合した可変版から `static/` に再度書き出し、共通マスター、
+現行版（`dist/ttf/`）、再書き出し版の 3 組を相互に比較する。
+現行版を必要とするのは比較時のみ。最後のコマンドは統合版と光学サイズを
+固定した 2 本の容量を測る。テストでは全マスターの参照先がリリース用
+ディレクトリから独立していることを確認する。
+
+#### 編集用 UFO を使う試作
+
+下の最初の 2 コマンドは初回のみ実行し、既存の編集データは上書きしない。
+Inter 4.1（9221beed3）のアーカイブを取得してチェックサムを照合し、uv と
+Python 3.11 の別環境に上流のロックファイルからビルド用依存関係を導入する。
+`dist/variable/ufo/inter-9221beed3/build/ufo-editable/Inter-Roman.designspace`
+が参照する 6 マスターを編集する。再ビルドは複製した UFO にコンポーネント
+分解フィルターを適用し、Inter の Makefile で静的版と可変版を作る。
+
+`dist/variable/ufo/noto/` 内の UFO は同梱 VF の 100 と 900 から復元した
+編集用の輪郭データ。公式配布 UFO ではない。両端で互換性のある単純な二次曲線を
+使い、幅・グリフ名・文字集合を維持する。読み込み時に補間点を丸めず比較し、
+元のレイアウト・メトリクス変動・未編集グリフの gvar を保持する。編集した
+グリフだけ整数座標に丸めて差分を作り直す。`tests/test_ufo.py` で小さな
+サブセットの無変更時の往復と、点を移動した場合を検証する。
+
+`font.ufo_build` は `dist/variable/ufo/` 内で 2 系統を生成する。
+`release-static/` では 200〜700 にヒンティング済み Inter 静的版、両端に
+調整済み Inter VF インスタンスを使用する。可変版用の `masters/` は全地点で
+Inter VF から生成する。配布用の静的版は地点によって輪郭の点数が変わるため、
+そのまま全地点を可変版の補間用マスターにはできない。編集用 UFO も Git 管理外の
+ため、ビルドディレクトリを掃除する前に別の場所に保存しておく。
+
+```sh
+sh scripts/prepare_inter_ufo.sh
+PYTHONPATH=src python -m font.noto_ufo export
+# Rebuild after editing
+(cd dist/variable/ufo/inter-9221beed3 && build/venv/bin/python ../../../../scripts/inter_ufo.py)
+PYTHONPATH=src python -m font.noto_ufo rebuild
+PYTHONPATH=src python -m font.ufo_build
+python scripts/compare_fonts.py dist/ttf dist/variable/ufo/release-static
+```
+
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
 CJK フォントは全角がデフォルト: 全グリフがアウトライン幅に関係なく同じ
@@ -548,6 +625,8 @@ GitHub Pages のデプロイは `.github/workflows/pages.yml`
 よう、確認後も公開 HTML に残す。
 
 ## テスト
+
+`tests/test_variable.py` では F2DOT14 丸め後の各インスタンスとマスター間の双線形補間を検証する。
 
 ```bash
 PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
