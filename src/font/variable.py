@@ -62,11 +62,12 @@ def normalize(font, inter, replacements):
             g.xMax += dx
 
 
-def grid_model(tags):
+def grid_model(tags, weights=None):
     # Each non-default peak fades to zero at its two neighbours. This
     # keeps all scalars integral at named instances, including opsz cross
     # terms. Nested supports can accumulate half-unit rounding errors.
-    weights = [(w - 400) / (300 if w < 400 else 400) for w, _, _ in WEIGHTS]
+    if weights is None:
+        weights = [(w - 400) / (300 if w < 400 else 400) for w, _, _ in WEIGHTS]
     model = VariationModel([dict(wght=w, opsz=o) for o in (0, 1)
                             for w in weights], axisOrder=tags)
     for region in model.supports:
@@ -79,11 +80,12 @@ def grid_model(tags):
     return model
 
 
-def build(grid=GRID, target=VF, *, direct=False):
+def build(grid=GRID, target=VF, *, direct=False, weight_map=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     masters = [TTFont(path) for *_, path in grid]
+    default_weight = 100 if weight_map else 400
     default = next(i for i, (f, w, _, _) in enumerate(grid)
-                   if location(f, w) == {"wght": 400, "opsz": 14})
+                   if location(f, w) == {"wght": default_weight, "opsz": 14})
     base = masters[default]
     order = base.getGlyphOrder()
     for f in masters:
@@ -121,10 +123,10 @@ def build(grid=GRID, target=VF, *, direct=False):
     vf = deepcopy(base)
     if direct:
         family_name = "Gen Interface JP Variable"
-        ps_name = "GenInterfaceJPVariable-Regular"
+        ps_name = "GenInterfaceJPVariable-Thin" if weight_map else "GenInterfaceJPVariable-Regular"
         names = {
             1: family_name,
-            3: vf["name"].getDebugName(3).replace("GenInterfaceJP-Regular", ps_name),
+            3: vf["name"].getDebugName(3).replace(grid[default][-1].stem, ps_name),
             4: family_name,
             6: ps_name,
             16: family_name,
@@ -133,7 +135,7 @@ def build(grid=GRID, target=VF, *, direct=False):
             if record.nameID in names:
                 record.string = names[record.nameID]
     fb = FontBuilder(font=vf)
-    fb.setupFvar([("wght", 100, 400, 800, "Weight"),
+    fb.setupFvar([("wght", 100, default_weight, 800, "Weight"),
                   ("opsz", 14, 14, 32, "Optical size")],
                  [dict(location=location(f, w), stylename=(
                      ("Display " if f["interOpsz"] == 32 else "") + name))
@@ -143,7 +145,14 @@ def build(grid=GRID, target=VF, *, direct=False):
         dict(tag="opsz", name="Optical size", values=[
             dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
     tags = ["wght", "opsz"]
-    model = grid_model(tags)
+    model = grid_model(tags, list(weight_map.values()) if weight_map else None)
+    if weight_map:
+        from fontTools.ttLib import newTable
+        vf["avar"] = newTable("avar")
+        vf["avar"].segments = {
+            "wght": {-1: -1, **weight_map},
+            "opsz": {-1: -1, 0: 0, 1: 1},
+        }
     for fn in (_add_BASE, _merge_OTL, _add_MVAR, _add_HVAR, _add_VVAR):
         print(fn.__name__, flush=True)
         fn(vf, model, masters, tags)

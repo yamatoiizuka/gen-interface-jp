@@ -397,6 +397,19 @@ Only comparison needs the release TTFs. The size command measures the
 combined and optical-size-pinned fonts. The designspace test checks that
 all sources are isolated from the release tree.
 
+#### Compact variable experiment
+
+After building the direct masters, run `PYTHONPATH=src python -m font.variable_compact`
+and `PYTHONPATH=src python -m font.variable_size --compact`. Files stay in
+`dist/variable/compact/`. Thin (100) is the default. The shared avar map
+combines the Gen weight calibration with Noto’s axis mapping. Simple glyphs
+with seven weight peaks and fixed horizontal phantom points can keep only
+the last weight delta when the maximum rounded coordinate error at the
+peaks is at most 4 units (2048 UPM). Optical and cross terms stay intact.
+The build checks every HarfBuzz horizontal advance against all 16 direct
+masters. The bound applies to weight deltas before optical interpolation.
+Outlines and bearings can change. Keep the direct masters for static output.
+
 #### Editable source experiment
 
 The first two commands below initialize local sources once. They refuse
