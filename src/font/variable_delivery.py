@@ -12,11 +12,11 @@ from .variable import VF
 from .variable_compact import RAW, reduce_peaks
 
 ROOT = RAW.parent.parent / "delivery"
-DEFAULT = "2048-A"
+DEFAULT = "2048-A-exact"
 OUT = ROOT / DEFAULT
 # A preserves the 1000 UPM tolerances as fractions of an em. B keeps
 # the same absolute numbers on the finer grid.
-GRID_RATIOS = {DEFAULT: 2048 / 1000, "2048-B": 1, "1000": 1}
+GRID_RATIOS = {DEFAULT: 2048 / 1000, "2048-A": 2048 / 1000, "2048-B": 1, "1000": 1}
 # Maximum interpolation error per coordinate before IUP, then IUP tolerance.
 PROFILES = {
     "baseline": (1.75, 2.5),
@@ -70,7 +70,7 @@ def shift_origin(v, component):
         v.coordinates[i] = (v.coordinates[i][0] - dx, 0)
 
 
-def simplify(variations, tolerance):
+def simplify(variations, tolerance, *, exact_advance=False):
     """Find the fewest peaks covering the measured locations, including phantoms."""
     if not tolerance:
         return
@@ -84,8 +84,19 @@ def simplify(variations, tolerance):
         loc = [0] + [v.axes["wght"][1] for v in terms]
         coords = [[(0, 0)] * len(terms[0].coordinates)] + [v.coordinates for v in terms]
 
+        # Right minus left phantom delta is the change in advance. Preserve
+        # that difference independently for weight and weight × optical size.
+        widths = [row[-3][0] - row[-4][0] for row in coords]
+
         def fits(i, j):
             for k in range(i + 1, j):
+                # The peaks are F2Dot14 values. Compare slopes by cross
+                # multiplication so there is no rounding at removed peaks.
+                if exact_advance and (
+                    (widths[k] - widths[i]) * (loc[j] - loc[i])
+                    != (widths[j] - widths[i]) * (loc[k] - loc[i])
+                ):
+                    return False
                 t = (loc[k] - loc[i]) / (loc[j] - loc[i])
                 for (x, y), (u, w), (a, b) in zip(coords[i], coords[j], coords[k], strict=True):
                     if (abs(x + (u - x) * t - a) > tolerance or
@@ -113,7 +124,7 @@ def tolerances(profile):
 
 def optimize(vs, coords, ends, profile):
     peak, iup = tolerances(profile)
-    simplify(vs, peak)
+    simplify(vs, peak, exact_advance=profile == DEFAULT)
     for v in vs:
         phantom = v.coordinates[-4:]
         v.optimize(coords, ends, tolerance=iup)
@@ -200,6 +211,7 @@ def build_profile(grid, compare_latin=False):
 def build(compare=False):
     paths = build_profile(DEFAULT)
     if compare:
+        paths.extend(build_profile("2048-A"))
         paths.extend(build_profile("2048-B"))
         paths.extend(build_profile("1000", compare_latin=True))
     with ProcessPoolExecutor(max_workers=2) as pool:
@@ -208,5 +220,6 @@ def build(compare=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", action="store_true", help="Also build 2048-B and the four 1000 UPM Latin profiles")
+    parser.add_argument("--compare", action="store_true",
+                        help="Also build original 2048 A, 2048 B and the four 1000 UPM profiles")
     build(parser.parse_args().compare)

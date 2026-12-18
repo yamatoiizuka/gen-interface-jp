@@ -1,12 +1,32 @@
 # Gen Interface JP variable delivery
 
-**Selected build — 2048 A** (11.24 MB TTF, 5.06 MB WOFF2). Both optical
-sizes and all eight weights share one file. Compared with the previous
-1000 UPM Strict build, A adds 717 KB of TTF data and reduces the mean
-difference from the current static TTFs by 46% for Han and 68% for ASCII.
-B saves another 0.046 percentage points on Han at a cost of 539 KB.
-The three builds contain 19,558 glyphs and 16 named instances. Default
+**Selected build — 2048-A-exact** (11.44 MB TTF, 5.16 MB WOFF2).
+Normal and Display share 19,558 glyphs and 16 named instances. Default
 weight is Thin (100). Set wght to 400 for Regular.
+
+## Horizontal advances
+
+The selected build preserves A's outline tolerances. It retains intermediate
+weight peaks when dropping them would change the distance between horizontal
+phantom points, including weight × optical size terms. This changed gvar
+data for 417 glyphs. HarfBuzz reads HVAR in the live VF. Full instancing
+with ofl-font-baker 0.4.11 and fontTools 4.67.0 derives advances from gvar.
+
+| Measurement | Original 2048 A | 2048-A-exact |
+| --- | ---: | ---: |
+| TTF bytes | 11,244,132 | 11,436,332 (+1.71%) |
+| WOFF2 bytes | 5,060,260 | 5,158,540 (+1.94%) |
+| Release vs live VF | 34 | 34 |
+| Release vs export | 2,462 | 34 |
+| Live VF vs export | 2,435 | 0 |
+| Maximum release vs export difference (units) | 5 | 1 |
+
+All 312,928 glyph-instance pairs were checked at scale 2048. The remaining
+one-unit differences from the release are in Normal Medium (17), Normal
+Bold (11), Display Medium (2) and Display Bold (4). The export command
+fails on any live VF vs export mismatch for the selected profile.
+The image and raster scores below cover the original comparison builds.
+The new measurement covers file size and horizontal advances only.
 
 ![Normal Regular with the static reference, three variable builds and two static exports](images/variable-upm-regular.png)
 
@@ -26,7 +46,7 @@ python -m font.variable_export --delivery
 
 The delivery step reads `dist/variable/compact/all-peaks.ttf`, reduces
 16,337 glyphs in memory and skips the intermediate 14.07 MB TTF.
-The selected files are `dist/variable/delivery/2048-A/GenInterfaceJP-VF.ttf`
+The selected files are `dist/variable/delivery/2048-A-exact/GenInterfaceJP-VF.ttf`
 and its WOFF2 sibling. The optional export step runs the instancing and
 metadata functions from ofl-font-baker, writes 16 TTFs in the profile's
 `static/` directory, checks coverage and records HarfBuzz advance differences
@@ -36,6 +56,7 @@ To compare all profiles, replace the last two commands above with the following.
 
 ```sh
 python -m font.variable_delivery --compare
+python -m font.variable_export --delivery
 python -m font.variable_export --delivery 2048-A
 python -m font.variable_export --delivery 2048-B
 python -m font.variable_export --delivery 1000
@@ -44,11 +65,11 @@ python -m http.server 8080 --bind 127.0.0.1
 
 Open the [UPM comparison](http://127.0.0.1:8080/scripts/compare_upm.html)
 or [1000 UPM Latin study](http://127.0.0.1:8080/scripts/compare_variable.html).
-Comparison builds are kept in sibling directories `2048-B/` and `1000/`.
+Comparison builds are kept in sibling directories `2048-A/`, `2048-B/` and `1000/`.
 Measurements used the existing all-peaks input. Timestamps and name records
 can change compressed sizes slightly.
 
-## UPM comparison
+## Earlier UPM comparison
 
 All three use Strict Latin precision. The tolerances below apply to other
 simple glyphs. A scales the previous budgets by 2048/1000 to preserve
@@ -78,7 +99,7 @@ These are raster measurements, not perceptual quality scores.
 Advance comparisons cover 312,928 glyph-instance pairs at HarfBuzz scale
 2048. Both A and B match all tested Han and kana advances in both formats.
 A's static exports differ from A's live VF in 2,435 advances (maximum 5).
-The selected VF has only three ASCII advance differences across the
+The original A VF has only three ASCII advance differences across the
 16 instances. The straight double quote in Normal Medium and both the
 straight double quote and digit 2 in Normal Bold are one unit narrower.
 Keep the existing static pipeline when exact reproduction matters.

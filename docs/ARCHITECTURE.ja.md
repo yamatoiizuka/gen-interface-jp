@@ -398,7 +398,7 @@ HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合す�
 
 `font.variable_direct` の後、`PYTHONPATH=src python -m font.variable_compact --raw-only`
 と `PYTHONPATH=src python -m font.variable_delivery` を順に実行する。
-既定の 2048 A 版の TTF と WOFF2 は `dist/variable/delivery/2048-A/` に出力する。
+既定の 2048 A 版の TTF と WOFF2 は `dist/variable/delivery/2048-A-exact/` に出力する。
 全ウェイトの差分を含む 2048 UPM の入力からメモリ上で中間差分を削減し、
 14.07 MB 版の保存と再読込を省く。Inter の 2048 UPM を維持し、座標の
 スケール変換は比較用の 1000 UPM 版だけで行う。
@@ -409,11 +409,18 @@ A は欧文の高精度設定（Strict）を維持し、対象欧文以外の節
 一律の横移動は合成グリフの部品に使われていない場合に限り仮想点に移す。
 全設定で post 形式 3 を使い、既定のウェイトは 100 とする。
 
-`--compare` で 2048 B と 1000 UPM の欧文精度 4 設定も生成する。
+`--compare` で従来の 2048 A、2048 B と 1000 UPM の欧文精度 4 設定も生成する。
 `PYTHONPATH=src python -m font.variable_export --delivery` は A の
 静的版 16 書体を試験用に出力し、現行版との横送り幅を検証する。
 リリース工程は変更しない。[測定結果](VARIABLE_DELIVERY.md) に全 16 地点の
 実測値と Canvas 比較の再現手順を掲載している。
+
+既定の 2048-A-exact は A の輪郭許容誤差を維持し、ウェイト項と光学サイズとの
+交差項それぞれで、左右の仮想点の x 差分の差が線形補間で正確に再現できる場合だけ
+中間節点を削除する。左右が同量動く場合は引き続き圧縮できる。
+書き出し時は `advances.json` に比較結果を記録し、可変版と静的書き出し版の
+横送り幅が 16 地点のいずれかで異なる場合はエラーにする。現行静的版との
+差は別途記録する。
 
 #### 編集用 UFO を使う試作
 

@@ -414,7 +414,7 @@ Outlines and bearings can change. Keep the direct masters for static output.
 
 After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
 and `PYTHONPATH=src python -m font.variable_delivery`. The default 2048 A
-TTF and WOFF2 are written under `dist/variable/delivery/2048-A/`.
+TTF and WOFF2 are written under `dist/variable/delivery/2048-A-exact/`.
 The compiler reads the 2048 UPM all-peaks input and reduces intermediate
 weight peaks in memory, skipping the 14.07 MB file. It keeps Inter's grid.
 Only the optional 1000 UPM comparison rescales the font.
@@ -426,12 +426,19 @@ the selected Latin set. Uniform horizontal optical shifts may use phantom
 points unless a composite references the glyph. All profiles use post
 format 3. The default weight is 100.
 
-`--compare` also builds 2048 B and all four 1000 UPM Latin controls.
+`--compare` also builds the original 2048 A, 2048 B and all four 1000 UPM Latin controls.
 `PYTHONPATH=src python -m font.variable_export --delivery` bakes A's
 16 static instances and checks horizontal advances against the existing
 static files. These are experimental outputs. The release pipeline stays
 unchanged. See [delivery measurements](VARIABLE_DELIVERY.md) for the
 per-instance results and Canvas comparisons.
+
+The default 2048-A-exact profile keeps A's outline tolerances. It removes
+a weight peak only when the right minus left phantom x delta is exactly
+linear across that interval, separately for weight and optical cross terms.
+Equal translations can still be simplified. Export writes `advances.json`
+and fails if any horizontal advance differs between the live VF and its
+16 exports. Differences from release TTFs are recorded separately.
 
 #### Editable source experiment
 

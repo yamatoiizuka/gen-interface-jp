@@ -139,12 +139,14 @@ def delivery_metrics(row, out):
 
 
 def export_delivery(grid):
-    from .variable_delivery import ROOT
+    from .variable_delivery import DEFAULT, ROOT
     out = ROOT / grid
     with ProcessPoolExecutor(max_workers=4) as pool:
         list(pool.map(partial(bake, out=out), GRID))
     results = [delivery_metrics(row, out) for row in GRID]
     (out / "advances.json").write_text(json.dumps(results, indent=2))
+    if grid == DEFAULT and any(row["variable_vs_static"]["count"] for row in results):
+        raise ValueError(f"Horizontal advances changed during export. See {out / 'advances.json'}")
     with TTFont(out / VF.name) as font:
         (out / "codepoints.json").write_text(json.dumps(sorted(font.getBestCmap())))
 
