@@ -410,6 +410,25 @@ The build checks every HarfBuzz horizontal advance against all 16 direct
 masters. The bound applies to weight deltas before optical interpolation.
 Outlines and bearings can change. Keep the direct masters for static output.
 
+#### Selected two-axis variable build
+
+Run the direct and compact stages above, then run
+`PYTHONPATH=src python -m font.variable_delivery`. This writes the selected
+Strict TTF and WOFF2 under `dist/variable/delivery/GenInterfaceJP-VF.*`.
+The optional `--compare` also builds baseline, light and medium controls.
+See [Latin precision measurements](VARIABLE_DELIVERY.md) for build commands,
+the Canvas comparison and the 16-instance results.
+
+The delivery stage expands IUP deltas before scaling to 1000 UPM. It drops
+small cross-axis rounding corrections outside the selected Latin set. A
+uniform horizontal optical shift can use the phantom points unless a
+composite uses the glyph as a component. For simple outlines, a shortest
+path through the weight peaks bounds the coordinate error before IUP.
+The default Latin profile keeps all available peaks from the compact input
+and sets IUP tolerance to zero. All profiles omit optional glyph names
+(post format 3). The 1000 UPM conversion can change metrics. The independent
+static build and release pipeline remain unchanged.
+
 #### Editable source experiment
 
 The first two commands below initialize local sources once. They refuse
