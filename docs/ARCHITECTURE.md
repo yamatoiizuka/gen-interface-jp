@@ -410,7 +410,22 @@ The build checks every HarfBuzz horizontal advance against all 16 direct
 masters. The bound applies to weight deltas before optical interpolation.
 Outlines and bearings can change. Keep the direct masters for static output.
 
-#### Selected two-axis variable build
+#### Inter Variable and Google Fonts delivery prototype
+
+The selected 5.88 MB WOFF2 builds on the 2048-A-exact profile below. With
+the direct masters present, run `PYTHONPATH=src python -m font.variable_inter`
+and then `PYTHONPATH=src python -m webfont.variable --jobs 6`. The first
+command restores native Inter 4.1 outlines, advances and positioning, then
+rebases the Japanese variation data on Regular. The second generates
+`dist/variable/delivery/inter-2048/webfont/vf.css` and 132 WOFF2 files.
+The 120 Japanese ranges follow the vendored slice file. Four overlapping
+script rules follow Noto Sans JP v57 in CSS priority order. Eight additional
+ranges cover Gen-only characters. Keep glyph names and vertical data.
+Use `font-weight` 100–800 and `opsz` 14–32. No axis synchronization CSS
+is required. The release pipeline and its static web fonts are unchanged.
+See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
+
+#### Input profile and earlier comparisons
 
 After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
 and `PYTHONPATH=src python -m font.variable_delivery`. The default 2048 A

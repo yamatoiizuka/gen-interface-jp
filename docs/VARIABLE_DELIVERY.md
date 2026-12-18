@@ -1,12 +1,111 @@
 # Gen Interface JP variable delivery
 
-**Selected build — 2048-A-exact** (11.44 MB TTF, 5.16 MB WOFF2).
+## Current draft — inter-2048
+
+The delivery candidate combines Normal and Display in one 2048 UPM font
+(12.54 MB TTF, 5.88 MB WOFF2). Regular is the default. Use wght 100–800 and
+opsz 14–32. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
+Values outside the supported range can give unintended Japanese weights.
+
+Run from the repository root with the development dependencies and vendor
+fonts. Keep the direct masters for glyph mapping.
+
+```sh
+export PYTHONPATH=src
+python -m font.variable_direct
+python -m font.variable_compact --raw-only
+python -m font.variable_delivery
+python -m font.variable_inter
+python -m webfont.variable --jobs 6
+python -m pytest -q
+```
+
+The last two build commands write `GenInterfaceJP-VF.{ttf,woff2}` and
+`webfont/vf.css` plus numbered WOFF2 files under
+`dist/variable/delivery/inter-2048/`. Install the CSS and its sibling fonts
+together. Preserve rule order and let the browser choose subsets on demand.
+
+```css
+body {
+  font-family: "Gen Interface JP VF", sans-serif;
+  font-weight: 400;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 14;
+}
+h1 {
+  font-weight: 700;
+  font-variation-settings: "opsz" 32;
+}
+```
+
+### Why the profile changed
+
+The reference for Latin is now Inter Variable 4.1. The Thin and ExtraBold
+targets are 125 and 775, with linear transitions to 200 and 700. We observed
+lighter rendering with avar 2 in macOS Chrome. The avar 1 build keeps post
+format 2 and restores Inter's own tuples and positioning. A temporary
+Inter axis isolates the Japanese rebase and disappears before serialization
+of the final font. The 4.10 MB prototype required CSS to synchronize axes.
+
+The Japanese input uses 4-unit base and 6-unit delta grids for eligible
+glyphs. The compiler repairs inferred points at the heavy endpoint and
+stores separate deltas below and above Regular. This costs more space and
+approximates Japanese interpolation. The further 4.46 MB experiment
+introduced additional rounding and was set aside.
+
+`src/font/inter_weight.tsv` stores the measured avar 1 mapping in F2Dot14
+units. Each integer weight has a pair of nearby knots selected against
+HarfBuzz normalized coordinates and CoreText paths. Recheck this data,
+the glyph order and GPOS lookup positions when changing the source versions.
+The tests check all 701 integer coordinates when the output is present.
+
+### Google Fonts slicing
+
+The first 124 unicode ranges follow the [Noto Sans JP v57 CSS snapshot](https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap).
+The build uses the vendored Japanese plan followed by pinned Cyrillic,
+Vietnamese, Latin Extended and Latin rules. The overlaps are intentional.
+Eight more slices cover the remaining 1,526 Gen codepoints. No live CSS
+fetch is needed. X and o stabilize CoreText rasterization. U+0301 retains
+a GDEF mark class for two slices with combining marks. These internal
+glyphs do not extend the CSS ranges. Vertical metrics, BASE and applicable
+vertical substitutions and positioning are retained.
+
+| WOFF2 transferred on the site benchmark | Files | Bytes |
+| --- | ---: | ---: |
+| Earlier ASCII regrouping | 24 | 1,054,220 |
+| Project-specific horizontal slices | 9 | 602,736 |
+| Google ranges with overlap removed from slice 118 | 25 | 1,085,820 |
+| **Selected Google ranges in original order** | **25** | **1,198,580** |
+
+The 603 KB strategy changed the grouping and dropped vertical data. The
+selected strategy prioritizes matching the upstream ranges. All 132 files
+total about 8.68 MB. CSS adds about 31 KB gzipped. Byte counts are local
+measurements and vary slightly with timestamps and compression versions.
+
+### Validation scope
+
+- macOS Chrome matched the Inter ASCII and English reference samples at
+  32 weights, opsz 14 and 32, and 12, 14, 16, 20, 24, 32, 40 and 48 px.
+  Six mixed, Japanese and English samples matched the full VF at 18 px.
+- HarfBuzz matched full-font outlines and horizontal advances on 18,916
+  codepoints at all 16 named locations. The subsets retain 13,416 variation
+  selector mappings. A vertical shaping check covered 472 kana, punctuation
+  and width variants at three weights and both optical sizes.
+- These checks do not establish full vertical support, cross-slice shaping
+  for every string or rendering parity on other platforms. The original
+  removal of extreme vertical forms remains in effect. Static releases
+  still use their independent build. The baker results below apply only
+  to the earlier profiles.
+
+## Earlier static export study
+
+**Earlier input profile — 2048-A-exact** (11.44 MB TTF, 5.16 MB WOFF2).
 Normal and Display share 19,558 glyphs and 16 named instances. Default
 weight is Thin (100). Set wght to 400 for Regular.
 
 ## Horizontal advances
 
-The selected build preserves A's outline tolerances. It retains intermediate
+The input profile preserves A's outline tolerances. It retains intermediate
 weight peaks when dropping them would change the distance between horizontal
 phantom points, including weight × optical size terms. This changed gvar
 data for 417 glyphs. HarfBuzz reads HVAR in the live VF. Full instancing
@@ -30,7 +129,7 @@ The new measurement covers file size and horizontal advances only.
 
 ![Normal Regular with the static reference, three variable builds and two static exports](images/variable-upm-regular.png)
 
-## Reproduction
+## Reproducing the earlier profiles
 
 Use the repository Python environment with dev dependencies and vendor fonts.
 Run from the repository root. For the comparisons, populate `dist/ttf/`
