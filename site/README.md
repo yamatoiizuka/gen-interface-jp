@@ -19,12 +19,10 @@ SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 
 Follow the [variable delivery build](../docs/VARIABLE_DELIVERY.md) through
 `webfont.variable` before starting Vite. Open `/#variable` on the dev server.
-Reading opens with Variable checked. Drag inside the square to change
-weight (100–800, rightward) and optical size (14–32, downward). Drag
-the top or left rail to adjust one axis. Each rail accepts arrow keys,
-Shift for larger steps, and Home and End. Unchecking selects the nearest
-static weight and family (Normal at 14, Display at 32). Web Fonts uses
-its own square to update both language samples and the CSS example. Vite serves the generated subsets at `./variable/` and
+Reading opens with Variable checked. Its sliders adjust weight (100–800) and
+optical size (14–32) in single units. Unchecking selects the nearest static
+weight and family (Normal at 14, Display at 32). Web Fonts applies its
+own settings to both language samples and the CSS example. Vite serves the generated subsets at `./variable/` and
 copies them into the site build when the generated stylesheet is present.
 Restart Vite after generating the fonts. A checkout without these files
 keeps the static site and its published CDN examples.

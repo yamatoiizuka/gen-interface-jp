@@ -580,99 +580,14 @@ h2 {
 }
 
 .variable-controls {
-  --pad-gap: 1.375rem;
-  --pad-hit: 1.875rem;
-  width: min(100%, 21rem);
-  padding: 1rem 4.5rem 4.5rem 1rem;
-  flex: none;
-}
-
-.axis-pad {
-  position: relative;
-  aspect-ratio: 1;
-  touch-action: none;
-  user-select: none;
-  cursor: crosshair;
-}
-
-.axis-pad__rail {
-  position: absolute;
   display: grid;
-  place-items: center;
-}
-
-.axis-pad__rail::before {
-  content: "";
-  background: var(--color-fg);
-}
-
-.axis-pad__rail[data-axis="wght"] {
   width: 100%;
-  height: var(--pad-hit);
-  top: calc(-0.5 * var(--pad-hit));
-  cursor: ew-resize;
+  gap: 1.875rem;
 }
 
-.axis-pad__rail[data-axis="opsz"] {
-  height: 100%;
-  width: var(--pad-hit);
-  left: calc(-0.5 * var(--pad-hit));
-  cursor: ns-resize;
-}
-
-.axis-pad__rail[data-axis="wght"]::before {
-  width: 100%;
-  height: 0.125rem;
-}
-
-.axis-pad__rail[data-axis="opsz"]::before {
-  width: 0.125rem;
-  height: 100%;
-}
-
-.axis-pad__dot {
-  position: absolute;
-  width: 1.125rem;
-  height: 1.125rem;
-  background: var(--color-bg);
-  border: 0.125rem solid var(--color-fg);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.axis-pad__rail[data-axis="wght"] .axis-pad__dot {
-  top: 50%;
-}
-
-.axis-pad__rail[data-axis="opsz"] .axis-pad__dot {
-  left: 50%;
-}
-
-.axis-pad__point {
-  cursor: grab;
-}
-
-.axis-pad__point:hover,
-.axis-pad__rail:is(:hover, :focus-visible) .axis-pad__dot {
-  border-color: var(--color-accent);
-}
-
-.axis-pad__label {
-  position: absolute;
-  font-size: 1.125rem;
-  line-height: 1.4;
+.variable-controls .slider__pill {
+  min-width: 3rem;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.axis-pad__rail[data-axis="wght"] .axis-pad__label {
-  left: calc(100% + var(--pad-gap));
-  top: calc(50% - 0.7em);
-}
-
-.axis-pad__rail[data-axis="opsz"] .axis-pad__label {
-  top: calc(100% + var(--pad-gap) - 0.2em);
-  left: 50%;
 }
 
 .slider__track:focus-visible {
@@ -776,12 +691,12 @@ h2 {
   .webfont__code-value:not(.webfont__code--hl-url):not(
     .webfont__code--hl-family
   ),
-.variations__row:has(.slider:hover, .slider--dragging, .axis-pad:hover)
+.variations__row:has(.slider:hover, .slider--dragging)
   .webfont__code
   .webfont__code-string:not(.webfont__code--hl-url):not(
     .webfont__code--hl-weight
   ),
-.variations__row:has(.slider:hover, .slider--dragging, .axis-pad:hover)
+.variations__row:has(.slider:hover, .slider--dragging)
   .webfont__code
   .webfont__code-value:not(.webfont__code--hl-url):not(
     .webfont__code--hl-weight
@@ -796,7 +711,7 @@ h2 {
 .webfont__code--hover-only {
   display: none;
 }
-.variations__row:has(.slider:hover, .slider--dragging, .axis-pad:hover)
+.variations__row:has(.slider:hover, .slider--dragging)
   .webfont__code--hover-only {
   display: inline;
 }
@@ -1209,7 +1124,6 @@ h2 {
 }
 
 @media (width > 68.75rem) {
-  .webfont__controls:has(.axis-pad),
   .reading .controls {
     min-width: 15rem;
   }
@@ -1219,7 +1133,8 @@ h2 {
   }
 }
 
-.reading .slider__track {
+.reading .slider__track,
+.variable-controls .slider__track {
   min-width: 0;
 }
 
