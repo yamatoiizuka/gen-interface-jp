@@ -55,23 +55,19 @@ type TesterRowsProps = {
   sep: string;
 };
 
-function createInitialValues(sep: string): Record<string, string> {
-  return Object.fromEntries(
-    ROWS.map(({ label, en, jp }) => [label, `${en}${sep}${jp}`]),
-  );
-}
-
 function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
-  const [values, setValues] = useState(() => createInitialValues(sep));
+  const [values, setValues] = useState<Record<string, string>>({});
+
+  const fontSize = `${size / 16}rem`;
 
   const updateValue = (label: string, value: string) => {
     setValues((prev) => ({ ...prev, [label]: value }));
   };
 
   return (
-    <div className="tester__rows" style={{ fontSize: `${size / 16}rem` }}>
-      {ROWS.map(({ weight, label }) => {
-        const value = values[label] ?? "";
+    <div className="tester__rows" style={{ fontSize }}>
+      {ROWS.map(({ weight, label, en, jp }) => {
+        const value = values[label] ?? `${en}${sep}${jp}`;
 
         return (
           <div key={label} className="tester__row">
@@ -91,6 +87,7 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
                 return (
                   <textarea
                     key={familyKey}
+                    aria-label={`${familyKey} ${label}`}
                     className={`tester__row-phrase${active ? " is-active" : ""}`}
                     value={value}
                     spellCheck={false}
@@ -114,7 +111,7 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
 }
 
 export function TypeTester() {
-  const [style, setStyle] = useState<"normal" | "display">("normal");
+  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>("normal");
   const [size, setSize] = useState(SIZE_DEFAULT);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const sep = isMobile ? "\n" : " ";
@@ -128,22 +125,18 @@ export function TypeTester() {
           <hr className="controls__rule" />
 
           <div className="radio-group">
-            <button
-              type="button"
-              className={`radio${style === "normal" ? " radio--active" : ""}`}
-              onClick={() => setStyle("normal")}
-            >
-              <span className="radio__circle" />
-              Normal
-            </button>
-            <button
-              type="button"
-              className={`radio${style === "display" ? " radio--active" : ""}`}
-              onClick={() => setStyle("display")}
-            >
-              <span className="radio__circle" />
-              Display
-            </button>
+            {(["normal", "display"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`radio${style === key ? " radio--active" : ""}`}
+                aria-pressed={style === key}
+                onClick={() => setStyle(key)}
+              >
+                <span className="radio__circle" />
+                {key === "normal" ? "Normal" : "Display"}
+              </button>
+            ))}
           </div>
 
           <Slider
@@ -160,7 +153,6 @@ export function TypeTester() {
         </div>
 
         <TesterRows
-          key={sep}
           activeStyle={style}
           size={size}
           sep={sep}

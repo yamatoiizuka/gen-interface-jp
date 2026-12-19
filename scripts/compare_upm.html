@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Gen Interface JP · UPM comparison</title>
+  <style>
+    body {
+      max-width: 960px;
+      margin: 32px auto;
+      font: 15px/1.5 system-ui;
+      color: #172330;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      text-align: right;
+      padding: 5px;
+      border-bottom: 1px solid #dce3e8;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    tfoot {
+      font-weight: bold;
+    }
+  </style>
+  <h1>Gen Interface JP · UPM comparison</h1>
+  <p>
+    Each column compares 48 px glyphs against the current static TTF at fixed
+    origins. Scores are the sum of absolute alpha differences divided by total
+    static ink. The last column uses the static export of 2048 A.
+  </p>
+  <p id="status">Loading local builds…</p>
+  <script>
+    const statusLine = document.querySelector("#status");
+    const root = "../dist/variable/delivery/";
+    const styles = [
+      "Thin",
+      "ExtraLight",
+      "Light",
+      "Regular",
+      "Medium",
+      "SemiBold",
+      "Bold",
+      "ExtraBold",
+    ];
+    const ctx = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true });
+    ctx.canvas.width = ctx.canvas.height = 1152;
+    function scores(fonts, chars) {
+      const diff = [0, 0, 0, 0];
+      let ink = 0;
+      for (let k = 0; k < chars.length; k += 256) {
+        const batch = chars.slice(k, k + 256);
+        const masks = fonts.map((font) => {
+          ctx.clearRect(0, 0, 1152, 1152);
+          ctx.font = "48px " + font.family;
+          batch.forEach((ch, i) =>
+            ctx.fillText(ch, (i % 16) * 72 + 8, Math.floor(i / 16) * 72 + 54),
+          );
+          return ctx.getImageData(0, 0, 1152, Math.ceil(batch.length / 16) * 72)
+            .data;
+        });
+        const [a, b, c, d, e] = masks;
+        for (let j = 3; j < a.length; j += 4) {
+          ink += a[j];
+          diff[0] += Math.abs(b[j] - a[j]);
+          diff[1] += Math.abs(c[j] - a[j]);
+          diff[2] += Math.abs(d[j] - a[j]);
+          diff[3] += Math.abs(e[j] - a[j]);
+        }
+      }
+      return diff.map((x) => (100 * x) / ink);
+    }
+    function section(name, points) {
+      const title = document.createElement("h2"),
+        table = document.createElement("table");
+      title.textContent = name + " · " + points.length;
+      document.body.append(title, table);
+      table.innerHTML =
+        "<thead><tr><th>Instance</th><th>VF 1000</th><th>VF 2048 A</th><th>VF 2048 B</th><th>Static 2048 A</th></tr></thead>";
+      const body = table.createTBody(),
+        foot = table.createTFoot();
+      const total = [0, 0, 0, 0];
+      function row(parent, label, values) {
+        const tr = parent.insertRow();
+        tr.insertCell().textContent = label;
+        for (const x of values)
+          tr.insertCell().textContent = x.toFixed(3) + "%";
+      }
+      const chars = points.map((cp) => String.fromCodePoint(cp));
+      return (label, fonts) => {
+        const values = scores(fonts, chars);
+        row(body, label, values);
+        values.forEach((v, i) => (total[i] += v));
+        foot.replaceChildren();
+        row(
+          foot,
+          "Mean",
+          total.map((v) => v / body.rows.length),
+        );
+      };
+    }
+    async function run() {
+      const points = await (
+        await fetch(root + "2048-A/codepoints.json")
+      ).json();
+      const sections = [
+        section(
+          "Han",
+          points.filter((c) => c >= 0x4e00 && c <= 0x9fff),
+        ),
+        section(
+          "Kana",
+          points.filter(
+            (c) => (c >= 0x3041 && c <= 0x3096) || (c >= 0x30a1 && c <= 0x30fa),
+          ),
+        ),
+        section(
+          "ASCII",
+          points.filter((c) => c >= 33 && c <= 126),
+        ),
+      ];
+      for (const opsz of [14, 32])
+        for (const [i, style] of styles.entries()) {
+          const wght = (i + 1) * 100,
+            display = opsz === 32 ? "Display" : "";
+          const path =
+            "Gen Interface JP" +
+            (display ? " Display" : "") +
+            "/GenInterfaceJP" +
+            display +
+            "-" +
+            style +
+            ".ttf";
+          const label = (display || "Normal") + " " + wght;
+          statusLine.textContent = "Rendering " + label;
+          const urls = [
+            "../dist/ttf/" + path,
+            ...["1000", "2048-A", "2048-B"].map(
+              (grid) => root + grid + "/GenInterfaceJP-VF.ttf",
+            ),
+            root + "2048-A/static/" + path,
+          ];
+          const fonts = await Promise.all(
+            urls.map((url, j) =>
+              new FontFace(
+                "U" + opsz + "w" + wght + "f" + j,
+                'url("' + url + '")',
+                j >= 1 && j <= 3
+                  ? { variationSettings: '"opsz" ' + opsz + ', "wght" ' + wght }
+                  : {},
+              ).load(),
+            ),
+          );
+          fonts.forEach((f) => document.fonts.add(f));
+          for (const render of sections) render(label, fonts);
+          fonts.forEach((f) => document.fonts.delete(f));
+        }
+      statusLine.textContent = "16 instances complete";
+    }
+    run().catch((e) => {
+      statusLine.textContent =
+        "Check the comparison builds and static exports. " + e;
+      throw e;
+    });
+  </script>
+</html>

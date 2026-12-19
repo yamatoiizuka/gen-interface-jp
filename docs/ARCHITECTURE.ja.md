@@ -338,6 +338,143 @@ alternate が光学スケール済みの Noto base と揃うようにする。re
 `text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
 `vchw` は生成しない。
 
+### ローカルでの可変フォント試作
+
+開発用依存関係をインストールした環境で順番に実行する。
+
+```sh
+PYTHONPATH=src python -m font.variable
+PYTHONPATH=src python -m font.variable_export
+PYTHONPATH=src python -m font.variable_size
+```
+
+現行の TTF 16 本を入力マスターとして、`wght`（100〜800、既定値 400）と
+`opsz`（14〜32、既定値 14）の 2 軸を持つ 1 本のフォントを作る。
+横方向の原点をそろえ、補間できないグリフは調整済みウェイトの Inter Variable
+から作り直す。GSUB は Regular のものを共有する。次に ofl-font-baker の
+インスタンス化とメタデータ調整の関数で VF から静的書体を書き出し、現行版と
+比較する。輪郭の比較では複合グリフを展開し、左サイドベアリングに応じて
+原点をそろえる。最後に光学サイズを固定した 1 軸フォント 2 本との容量差を
+フルセットの TTF と WOFF2 で測る。出力先は `dist/variable/final/`。
+fontTools と baker の内部 API を使う試作で、リリース工程からは独立している。
+
+#### 元の可変フォント 2 本から共通マスターを生成する場合
+
+```sh
+PYTHONPATH=src python -m font.variable_direct
+PYTHONPATH=src python -m font.variable_export --direct
+PYTHONPATH=src python -m font.variable_size --direct
+```
+
+最初のコマンドは元フォント 2 本とプロジェクト設定からビルドする。
+Inter Variable は両光学サイズの全 8 ウェイト（両端は 125 と 775）で取得し、
+Noto Sans JP は調整済みの各ウェイトを両ファミリーで共有する。
+既存の字間調整、合成、レイアウト処理を `dist/variable/direct/` 内で実行する。
+`masters/` 内の TTF はそのまま使える静的版であり、同時に
+`GenInterfaceJP.designspace` に記録する 16 地点のマスターでもある。
+可変版は同じ地点の定義をメモリ上で参照し、輪郭が補間できなければ停止する。
+原点の調整と補間範囲の設定は Python 側で行う。マスターはコンパイル済みの
+TTF で、編集用の Glyphs や UFO ソースを用意する必要はない。
+
+次のコマンドは統合した可変版から `static/` に再度書き出し、共通マスター、
+現行版（`dist/ttf/`）、再書き出し版の 3 組を相互に比較する。
+現行版を必要とするのは比較時のみ。最後のコマンドは統合版と光学サイズを
+固定した 2 本の容量を測る。テストでは全マスターの参照先がリリース用
+ディレクトリから独立していることを確認する。
+
+#### 可変版の軽量化実験
+
+共通マスターの生成後に `PYTHONPATH=src python -m font.variable_compact`、
+`PYTHONPATH=src python -m font.variable_size --compact` の順に実行する。
+出力先は `dist/variable/compact/`。既定は Thin（100）。Gen のウェイト調整と
+Noto の軸変換を avar にまとめる。単純グリフで、ウェイト差分が 7 地点分あり、
+左右の仮想点が固定で、両端補間の丸め後の座標差が各地点で最大 4 単位以内
+（2048 UPM）なら終点の差分だけを残す。光学サイズ差分と交差項は保持する。
+HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合する。上限は光学サイズを
+補間する前のウェイト差分に対するもの。輪郭とサイドベアリングは変わりうるため、
+静的版には引き続き共通マスターを使う。
+
+#### Inter Variable と Google Fonts 準拠の配信試作
+
+採用候補は下記の 2048-A-exact を入力にした 5.89 MB の WOFF2。
+直接入力版のマスターを残し、`PYTHONPATH=src python -m font.variable_inter`、
+`PYTHONPATH=src python -m webfont.variable --jobs 6` の順に実行する。
+Inter 4.1 の輪郭・送り幅・位置調整を復元し、和文の補間基準を Regular に移す。
+配信用の `vf.css` と WOFF2 132個は `dist/variable/delivery/inter-2048/webfont/`
+に出力する。日本語120区画はリポジトリに固定した Google Fonts の分割定義を使う。
+Noto Sans JP v57 と同じ順序で欧文などの重複する4区画を続け、Gen 独自の文字を
+末尾8区画に収める。グリフ名と縦組み用データを保持する。利用範囲は
+`wght` 100〜800 と `opsz` 14〜32。和欧文の軸を同期する CSS は不要。
+macOS Chrome で和文の太さを保つため、細い側と太い側の gvar 補間範囲を明示する。
+静的版のリリースと配信経路は変更しない。[計測結果と制約](VARIABLE_DELIVERY.md)も参照。
+
+Vite 起動時に生成済みの `vf.css` があると、CSS と参照先の分割ファイルを
+`./variable/` から配信し、サイトのビルドにも含める。Web Fonts では
+2 軸を操作でき、Reading では可変 2 軸と静的 2 ファミリー各 8 ウェイトを切り替えられる。
+CSS がない環境では公開済みの
+静的フォントのみを表示する。
+
+#### 入力プロファイルと過去の比較
+
+`font.variable_direct` の後、`PYTHONPATH=src python -m font.variable_compact --raw-only`
+と `PYTHONPATH=src python -m font.variable_delivery` を順に実行する。
+既定の 2048 A 版の TTF と WOFF2 は `dist/variable/delivery/2048-A-exact/` に出力する。
+全ウェイトの差分を含む 2048 UPM の入力からメモリ上で中間差分を削減し、
+14.07 MB 版の保存と再読込を省く。Inter の 2048 UPM を維持し、座標の
+スケール変換は比較用の 1000 UPM 版だけで行う。
+
+A は欧文の高精度設定（Strict）を維持し、対象欧文以外の節点と IUP の
+許容誤差を従来の 2.048 倍の 3.584 と 5.12 に設定する。B は 1.75 と 2.5
+を維持する。対象欧文以外では微小な軸間の丸め補正を省き、光学サイズによる
+一律の横移動は合成グリフの部品に使われていない場合に限り仮想点に移す。
+全設定で post 形式 3 を使い、既定のウェイトは 100 とする。
+
+`--compare` で従来の 2048 A、2048 B と 1000 UPM の欧文精度 4 設定も生成する。
+`PYTHONPATH=src python -m font.variable_export --delivery` は A の
+静的版 16 書体を試験用に出力し、現行版との横送り幅を検証する。
+リリース工程は変更しない。[測定結果](VARIABLE_DELIVERY.md) に全 16 地点の
+実測値と Canvas 比較の再現手順を掲載している。
+
+既定の 2048-A-exact は A の輪郭許容誤差を維持し、ウェイト項と光学サイズとの
+交差項それぞれで、左右の仮想点の x 差分の差が線形補間で正確に再現できる場合だけ
+中間節点を削除する。左右が同量動く場合は引き続き圧縮できる。
+書き出し時は `advances.json` に比較結果を記録し、可変版と静的書き出し版の
+横送り幅が 16 地点のいずれかで異なる場合はエラーにする。現行静的版との
+差は別途記録する。
+
+#### 編集用 UFO を使う試作
+
+下の最初の 2 コマンドは初回のみ実行し、既存の編集データは上書きしない。
+Inter 4.1（9221beed3）のアーカイブを取得してチェックサムを照合し、uv と
+Python 3.11 の別環境に上流のロックファイルからビルド用依存関係を導入する。
+`dist/variable/ufo/inter-9221beed3/build/ufo-editable/Inter-Roman.designspace`
+が参照する 6 マスターを編集する。再ビルドは複製した UFO にコンポーネント
+分解フィルターを適用し、Inter の Makefile で静的版と可変版を作る。
+
+`dist/variable/ufo/noto/` 内の UFO は同梱 VF の 100 と 900 から復元した
+編集用の輪郭データ。公式配布 UFO ではない。両端で互換性のある単純な二次曲線を
+使い、幅・グリフ名・文字集合を維持する。読み込み時に補間点を丸めず比較し、
+元のレイアウト・メトリクス変動・未編集グリフの gvar を保持する。編集した
+グリフだけ整数座標に丸めて差分を作り直す。`tests/test_ufo.py` で小さな
+サブセットの無変更時の往復と、点を移動した場合を検証する。
+
+`font.ufo_build` は `dist/variable/ufo/` 内で 2 系統を生成する。
+`release-static/` では 200〜700 にヒンティング済み Inter 静的版、両端に
+調整済み Inter VF インスタンスを使用する。可変版用の `masters/` は全地点で
+Inter VF から生成する。配布用の静的版は地点によって輪郭の点数が変わるため、
+そのまま全地点を可変版の補間用マスターにはできない。編集用 UFO も Git 管理外の
+ため、ビルドディレクトリを掃除する前に別の場所に保存しておく。
+
+```sh
+sh scripts/prepare_inter_ufo.sh
+PYTHONPATH=src python -m font.noto_ufo export
+# Rebuild after editing
+(cd dist/variable/ufo/inter-9221beed3 && build/venv/bin/python ../../../../scripts/inter_ufo.py)
+PYTHONPATH=src python -m font.noto_ufo rebuild
+PYTHONPATH=src python -m font.ufo_build
+python scripts/compare_fonts.py dist/ttf dist/variable/ufo/release-static
+```
+
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
 CJK フォントは全角がデフォルト: 全グリフがアウトライン幅に関係なく同じ
@@ -548,6 +685,8 @@ GitHub Pages のデプロイは `.github/workflows/pages.yml`
 よう、確認後も公開 HTML に残す。
 
 ## テスト
+
+`tests/test_variable.py` では F2DOT14 丸め後の各インスタンスとマスター間の双線形補間を検証する。
 
 ```bash
 PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
