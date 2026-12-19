@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { HAS_VARIABLE } from "../config";
-import { variableStyle } from "../variable";
+import { usePreviewFont } from "../usePreviewFont";
+import { VF_FAMILY, variableStyle } from "../variable";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 
@@ -49,32 +50,20 @@ export function Reading() {
   const family = display ? "Gen Interface JP Display" : "Gen Interface JP";
   const shownWeight = variable ? weight : Math.round(weight / 100) * 100;
 
-  const sampleStyle = variable
-    ? variableStyle({ wght: shownWeight, opsz: shownOpsz })
-    : { fontFamily: `"${family}", sans-serif`, fontWeight: shownWeight };
+  const { ref, shown, warm } = usePreviewFont(variable ? VF_FAMILY : family, shownWeight);
+  const sampleStyle = shown.family === VF_FAMILY
+    ? variableStyle({ wght: weight, opsz })
+    : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
+
+  function warmAlternative() {
+    warm(variable ? family : VF_FAMILY, Math.round(weight / 100) * 100);
+  }
 
   useEffect(() => {
     if (HAS_VARIABLE && location.hash === "#variable") {
       document.getElementById("variable")?.scrollIntoView();
     }
   }, []);
-
-  // Preload each static family when first selected so dragging
-  // the slider doesn't trigger first-time WOFF2 fetches that briefly
-  // swap fallback fonts in. The webfont is sliced via unicode-range, so
-  // each weight's WOFF2 chunks for these specific characters need to be
-  // primed individually — passing the actual text to `document.fonts.load`
-  // resolves the unicode-range matching and pulls only the chunks that
-  // cover it. We fire and forget; subsequent slider moves consult the
-  // now-warm font cache.
-  useEffect(() => {
-    if (typeof document === "undefined" || !("fonts" in document)) return;
-    if (variable) return;
-    const text = JP + EN;
-    for (const w of Object.keys(WEIGHT_NAMES)) {
-      document.fonts.load(`${w} 16px '${family}'`, text);
-    }
-  }, [family, variable]);
 
   return (
     <section className="reading" id={HAS_VARIABLE ? "variable" : undefined}>
@@ -84,7 +73,7 @@ export function Reading() {
         <div className="controls">
           <hr className="controls__rule" />
           {HAS_VARIABLE && (
-            <label className="reading__toggle">
+            <label className="reading__toggle" onPointerEnter={warmAlternative} onFocus={warmAlternative}>
               <input
                 type="checkbox"
                 checked={variable}
@@ -119,7 +108,7 @@ export function Reading() {
           />
         </div>
 
-        <div className="reading__rows">
+        <div className="reading__rows" ref={ref}>
           <div className="reading__row">
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">

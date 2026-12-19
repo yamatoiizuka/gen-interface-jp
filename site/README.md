@@ -27,6 +27,12 @@ copies them into the site build when the generated stylesheet is present.
 Restart Vite after generating the fonts. A checkout without these files
 keeps the static site and its published CDN examples.
 
+Reading, Web Fonts and Type Tester use `document.fonts.load` with the
+sample text, including the current edits in each tester row. Hovering or
+focusing a family control starts loading its subsets. Selection waits for
+the requested files before swapping the preview. Late results from older
+selections are ignored. Both variable axes reuse the same files.
+
 ## Development
 
 Run from the repository root:

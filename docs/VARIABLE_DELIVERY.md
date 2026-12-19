@@ -110,6 +110,29 @@ selected strategy prioritizes matching the upstream ranges. All 132 files
 total about 8.68 MB. CSS adds about 31 KB gzipped. Byte counts are local
 measurements and vary slightly with timestamps and compression versions.
 
+### Kerning across subset boundaries
+
+The static 0.8.1 CSS puts period and comma in slice 118 and U+0020
+in 119. The variable CSS resolves all three to slice 123. Chrome can
+apply the Inter pair adjustment only when the two characters share a
+font run. At Display ExtraBold and VF 800/32, HarfBuzz on both full
+TTFs and Inter Variable 775/32 gives −82 units per punctuation-space
+pair (2048 UPM). In the split web fonts only the VF retains it.
+
+To isolate this effect, measure each printable ASCII pair as a separate
+inline block with preserved whitespace at 128 px in macOS Chrome.
+Subtract its width with `font-kerning: none` from the default width for
+each family. Compare the two adjustments at weights 100–800 by 100
+and opsz 14 and 32. Among pairs whose grouping changes, 245 distinct
+ASCII pairs differed by at least 8/2048 em in one or more settings.
+Period-space and comma-space reached the threshold at 500–800.
+Turning off kerning globally would also suppress valid Inter positioning.
+
+The reverse can occur outside ASCII. At 800/32, the full static,
+variable and corresponding Inter fonts all kern `Tă` by −216 units.
+Only the split static font preserves that pair. The split VF preserves
+the adjustment for ellipsis followed by a space, like period and comma.
+
 ### Validation scope
 
 - macOS Chrome matched the Inter ASCII and English reference samples at

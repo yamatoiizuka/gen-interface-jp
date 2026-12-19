@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { APP_VERSION, HAS_VARIABLE } from "../config";
+import { usePreviewFont } from "../usePreviewFont";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
@@ -200,14 +201,16 @@ export function Variations() {
   const [mode, setMode] = useState<FontMode>("normal");
   const [weight, setWeight] = useState(400);
   const [axes, setAxes] = useState(DEFAULT_AXES);
-  const family = {
+  const families = {
     normal: "Gen Interface JP",
     display: "Gen Interface JP Display",
     variable: VF_FAMILY,
-  }[mode];
-  const previewStyle = mode === "variable"
+  };
+  const family = families[mode];
+  const { ref, shown, warm } = usePreviewFont(family, weight);
+  const previewStyle = shown.family === VF_FAMILY
     ? variableStyle(axes)
-    : { fontFamily: `"${family}", sans-serif`, fontWeight: weight };
+    : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
   const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
@@ -293,7 +296,7 @@ export function Variations() {
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
           {HAS_VARIABLE && <link rel="stylesheet" href="./variable/vf.css" />}
-          <div className="webfont__copy" style={previewStyle}>
+          <div className="webfont__copy" ref={ref} style={previewStyle}>
             <p>
               Web プロジェクトにおいて、head 内のスタイルシートの読み込みのみで
               Web フォントを使用できます。
@@ -332,6 +335,8 @@ export function Variations() {
                   type="button"
                   className={`radio${mode === key ? " radio--active" : ""}`}
                   aria-pressed={mode === key}
+                  onPointerEnter={() => warm(families[key])}
+                  onFocus={() => warm(families[key])}
                   onClick={() => setMode(key)}
                 >
                   <span className="radio__circle" />

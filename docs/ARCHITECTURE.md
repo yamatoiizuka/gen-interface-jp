@@ -430,6 +430,9 @@ When Vite finds the generated `vf.css` at startup, it serves the stylesheet
 and its referenced subsets under `./variable/` and includes them in the site
 build. Web Fonts exposes both axes. Reading switches between both
 variable axes and eight static weights in Normal and Display.
+Reading, Web Fonts and Type Tester load subsets for the sample text on
+hover, focus or selection and retain the previous face until loading succeeds.
+Different subset boundaries can change kerning even for identical advances.
 Without that stylesheet,
 the site offers only the published static fonts.
 

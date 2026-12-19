@@ -1081,11 +1081,6 @@ h2 {
   line-height: 1;
 }
 
-.tester__phrase-stack {
-  display: grid;
-  width: 100%;
-}
-
 .tester__row-phrase {
   display: block;
   width: 100%;
@@ -1107,14 +1102,6 @@ h2 {
   white-space: pre-wrap;
   word-break: break-word;
   field-sizing: content; /* auto-grow height to fit content */
-  grid-area: 1 / 1;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.tester__row-phrase.is-active {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* === Reading body =============================================== */
