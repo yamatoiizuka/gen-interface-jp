@@ -90,7 +90,7 @@ export function Reading() {
             </label>
           )}
           <Slider
-            kind="wght"
+            kind="weight"
             value={shownWeight}
             min={100}
             max={800}

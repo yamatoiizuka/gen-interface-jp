@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 
 type Props = {
-  kind: 'size' | 'weight' | 'wght' | 'opsz'
+  kind: 'size' | 'weight' | 'opsz'
   value: number
   min: number
   max: number
@@ -25,6 +25,11 @@ export function Slider({
   label,
   pillLabels,
 }: Props) {
+  const axisLabel = {
+    size: 'Font size',
+    weight: 'Font weight',
+    opsz: 'Optical size',
+  }[kind]
   const trackRef = useRef<HTMLSpanElement>(null)
   /* Tracked so CSS can keep "control-hover" styling active for the whole
      drag, even when the pointer leaves the slider. preventDefault() on
@@ -63,14 +68,28 @@ export function Slider({
   return (
     <div className={`slider${isDragging ? ' slider--dragging' : ''}`}>
       <div className="slider__main">
-        {kind === 'wght' || kind === 'opsz' ? (
-          <span className="slider__axis" aria-hidden="true">{kind}</span>
-        ) : (
-          <span className={`slider__icon slider__icon--${kind}`} aria-hidden="true">
-            <span className="slider__icon-a slider__icon-a-large">A</span>
-            <span className="slider__icon-a slider__icon-a-small">A</span>
-          </span>
-        )}
+        <span
+          className={`slider__icon slider__icon--${kind}`}
+          title={kind === 'opsz' ? 'Optical size (opsz) · Normal → Display' : axisLabel}
+          aria-hidden="true"
+        >
+          {kind === 'opsz' ? (
+            <svg
+              viewBox="0 0 32 21"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.65"
+            >
+              <path d="M12.8 5.5 C11.6 4 10 3.3 8 3.3 C3.9 3.3 1.3 6.3 1.3 10.7 S3.9 18.1 8 18.1 C10 18.1 11.6 17.4 12.8 15.9" />
+              <path d="M30.7 8.9 C30.1 5.3 27.9 3.3 24.6 3.3 C20.5 3.3 17.9 6.3 17.9 10.7 S20.5 18.1 24.6 18.1 C27.9 18.1 30.1 16.1 30.7 12.5" />
+            </svg>
+          ) : (
+            <>
+              <span className="slider__icon-a slider__icon-a-large">A</span>
+              <span className="slider__icon-a slider__icon-a-small">A</span>
+            </>
+          )}
+        </span>
         <span
           className="slider__track"
           ref={trackRef}
@@ -80,7 +99,7 @@ export function Slider({
           aria-valuemax={max}
           aria-valuenow={value}
           aria-valuetext={label}
-          aria-label={kind === 'size' ? 'Font size' : kind === 'opsz' ? 'Optical size' : 'Font weight'}
+          aria-label={axisLabel}
           onKeyDown={(event) => {
             const target: Record<string, number> = {
               Home: min, End: max,

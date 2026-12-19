@@ -585,11 +585,6 @@ h2 {
   gap: 1.875rem;
 }
 
-.slider__axis {
-  width: 3rem;
-  font-size: 1.125rem;
-}
-
 .variable-controls .slider__pill {
   min-width: 3rem;
   font-variant-numeric: tabular-nums;
@@ -971,14 +966,25 @@ h2 {
   font-weight: 400;
 }
 
-/* Weight icon: A 21 weight 300 + A 21 weight 600. */
-.slider__icon--weight .slider__icon-a-large {
+/* Reserve the same width for both axes so the tracks line up. */
+.slider__icon--weight,
+.slider__icon--opsz {
   font-size: 1.3125rem;
+  width: 1.5em;
+  justify-content: space-between;
+}
+
+.slider__icon--weight .slider__icon-a-large {
   font-weight: 300;
 }
 .slider__icon--weight .slider__icon-a-small {
-  font-size: 1.3125rem;
   font-weight: 600;
+}
+
+/* Equal strokes and cap heights, with a tighter aperture for Display. */
+.slider__icon--opsz svg {
+  width: 100%;
+  height: 1em;
 }
 
 .slider__track {
@@ -1121,8 +1127,23 @@ h2 {
   align-self: flex-start;
 }
 
+@media (width > 68.75rem) {
+  .reading .controls {
+    min-width: 15rem;
+  }
+  .reading .reading__rows {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+}
+
+.reading .slider__track,
+.variable-controls .slider__track {
+  min-width: 0;
+}
+
 .reading .slider__pill {
-  min-width: 5.5rem;
+  min-width: 7.25em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1757,8 +1778,8 @@ h2 {
     --slider-thumb-half: 0.56875rem; /* half of 1.1375rem thumb */
   }
   .slider__icon--size .slider__icon-a-large,
-  .slider__icon--weight .slider__icon-a-large,
-  .slider__icon--weight .slider__icon-a-small {
+  .slider__icon--weight,
+  .slider__icon--opsz {
     font-size: 1.70625rem; /* 1.3× of 21 */
   }
   .slider__icon--size .slider__icon-a-small {

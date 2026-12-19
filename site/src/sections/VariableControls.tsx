@@ -11,7 +11,7 @@ export function VariableControls({
   return (
     <div className="variable-controls">
       <Slider
-        kind="wght"
+        kind="weight"
         min={100}
         max={800}
         value={value.wght}
