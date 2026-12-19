@@ -396,7 +396,7 @@ HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合す�
 
 #### Inter Variable と Google Fonts 準拠の配信試作
 
-採用候補は下記の 2048-A-exact を入力にした 5.88 MB の WOFF2。
+採用候補は下記の 2048-A-exact を入力にした 5.89 MB の WOFF2。
 直接入力版のマスターを残し、`PYTHONPATH=src python -m font.variable_inter`、
 `PYTHONPATH=src python -m webfont.variable --jobs 6` の順に実行する。
 Inter 4.1 の輪郭・送り幅・位置調整を復元し、和文の補間基準を Regular に移す。
@@ -405,12 +405,12 @@ Inter 4.1 の輪郭・送り幅・位置調整を復元し、和文の補間基�
 Noto Sans JP v57 と同じ順序で欧文などの重複する4区画を続け、Gen 独自の文字を
 末尾8区画に収める。グリフ名と縦組み用データを保持する。利用範囲は
 `wght` 100〜800 と `opsz` 14〜32。和欧文の軸を同期する CSS は不要。
-macOS Chrome で太い和文が細く描画されるため、太い側の gvar 補間範囲を明示する。
+macOS Chrome で和文の太さを保つため、細い側と太い側の gvar 補間範囲を明示する。
 静的版のリリースと配信経路は変更しない。[計測結果と制約](VARIABLE_DELIVERY.md)も参照。
 
 Vite 起動時に生成済みの `vf.css` があると、CSS と参照先の分割ファイルを
 `./variable/` から配信し、サイトのビルドにも含める。Web Fonts では
-2 軸を操作でき、Reading では静的 8 ウェイトと可変ウェイト（opsz 14）を切り替えられる。
+2 軸を操作でき、Reading では可変 2 軸と静的 2 ファミリー各 8 ウェイトを切り替えられる。
 CSS がない環境では公開済みの
 静的フォントのみを表示する。
 

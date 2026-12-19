@@ -38,7 +38,7 @@ export function Slider({
     const rect = el.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
     const raw = min + ratio * (max - min)
-    const snapped = Math.round(raw / step) * step
+    const snapped = min + Math.round((raw - min) / step) * step
     onChange(Math.max(min, Math.min(max, snapped)))
   }
 
@@ -79,6 +79,7 @@ export function Slider({
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
+          aria-valuetext={label}
           aria-label={kind === 'size' ? 'Font size' : kind === 'opsz' ? 'Optical size' : 'Font weight'}
           onKeyDown={(event) => {
             const target: Record<string, number> = {

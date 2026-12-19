@@ -10,6 +10,9 @@ const JP =
 const EN =
   "Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending Inter with Noto Sans JP, it ensures consistent readability across multiple languages.";
 
+const NORMAL = 14;
+const DISPLAY = 32;
+
 const WEIGHT_NAMES: Record<number, string> = {
   100: "Thin",
   200: "ExtraLight",
@@ -39,7 +42,11 @@ export function Reading() {
     () => HAS_VARIABLE && location.hash === "#variable",
   );
   const [weight, setWeight] = useState(400);
-  // Keep the precise value when toggling back from a static comparison.
+  const [opsz, setOpsz] = useState(NORMAL);
+  // Keep the precise values when toggling back from a static comparison.
+  const display = opsz >= (NORMAL + DISPLAY) / 2;
+  const shownOpsz = variable ? opsz : display ? DISPLAY : NORMAL;
+  const family = display ? "Gen Interface JP Display" : "Gen Interface JP";
   const shownWeight = variable ? weight : Math.round(weight / 100) * 100;
 
   useEffect(() => {
@@ -48,7 +55,7 @@ export function Reading() {
     }
   }, []);
 
-  // Preload every weight × the rendered JP/EN text on mount so dragging
+  // Preload each static family when first selected so dragging
   // the slider doesn't trigger first-time WOFF2 fetches that briefly
   // swap fallback fonts in. The webfont is sliced via unicode-range, so
   // each weight's WOFF2 chunks for these specific characters need to be
@@ -58,11 +65,12 @@ export function Reading() {
   // now-warm font cache.
   useEffect(() => {
     if (typeof document === "undefined" || !("fonts" in document)) return;
+    if (variable) return;
     const text = JP + EN;
     for (const w of Object.keys(WEIGHT_NAMES)) {
-      document.fonts.load(`${w} 16px 'Gen Interface JP'`, text);
+      document.fonts.load(`${w} 16px '${family}'`, text);
     }
-  }, []);
+  }, [family, variable]);
 
   return (
     <section className="reading" id={HAS_VARIABLE ? "variable" : undefined}>
@@ -82,7 +90,7 @@ export function Reading() {
             </label>
           )}
           <Slider
-            kind="weight"
+            kind="wght"
             value={shownWeight}
             min={100}
             max={800}
@@ -91,13 +99,23 @@ export function Reading() {
             label={variable ? String(shownWeight) : WEIGHT_NAMES[shownWeight]}
             pillLabels={Object.values(WEIGHT_NAMES)}
           />
+          <Slider
+            kind="opsz"
+            value={shownOpsz}
+            min={NORMAL}
+            max={DISPLAY}
+            step={variable ? 1 : DISPLAY - NORMAL}
+            onChange={setOpsz}
+            label={variable ? String(shownOpsz) : display ? "Display" : "Normal"}
+            pillLabels={["Normal", "Display"]}
+          />
         </div>
 
         <div
           className="reading__rows"
           style={variable
-            ? variableStyle({ wght: shownWeight, opsz: 14 })
-            : { fontWeight: shownWeight }}
+            ? variableStyle({ wght: shownWeight, opsz: shownOpsz })
+            : { fontFamily: `"${family}", sans-serif`, fontWeight: shownWeight }}
         >
           <div className="reading__row">
             <hr className="reading__row-rule" />

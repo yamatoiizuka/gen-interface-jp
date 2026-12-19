@@ -3,7 +3,7 @@
 ## Current draft — inter-2048
 
 The delivery candidate combines Normal and Display in one 2048 UPM font
-(12.67 MB TTF, 5.88 MB WOFF2). Regular is the default. Use wght 100–800 and
+(12.80 MB TTF, 5.89 MB WOFF2). Regular is the default. Use wght 100–800 and
 opsz 14–32. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
 Values outside the supported range can give unintended Japanese weights.
 
@@ -59,29 +59,31 @@ HarfBuzz normalized coordinates and CoreText paths. Recheck this data,
 the glyph order and GPOS lookup positions when changing the source versions.
 The tests check all 701 integer coordinates when the output is present.
 
-### Japanese heavy weights in macOS Chrome
+### Japanese weight endpoints in macOS Chrome
 
-The positive Japanese weight span now has explicit gvar support from zero
-through the calibrated 800 peak to 1. The previous implicit end at the peak
-left Japanese strokes too light in macOS Chrome. The new end lies beyond
-the supported weight range. This changes 16,335 tuples without changing
-their deltas. The TTF grew by 130,680 bytes and WOFF2 by 3,476 bytes.
+Implicit gvar bounds made Japanese Thin too heavy and ExtraBold too light
+in macOS Chrome. We now set the outer edges to −1 and 1, beyond the
+calibrated peaks for 100 and 800. This changes two tuples per glyph for
+16,335 glyphs without changing their deltas. Together the fixes added
+261,360 bytes to the TTF and 8,096 bytes to WOFF2.
 
 At 48 px and device scale 2, the summed pixel darkness of `東京 晴れ 書体かな`
 relative to the matching static Normal font changed as follows (opsz 14).
 
 | Weight | Before | After |
 | --- | ---: | ---: |
-| 100 | +13.59% | +13.59% |
-| 200 | +6.58% | +6.58% |
-| 300 | +1.11% | +1.11% |
+| 100 | +13.59% | +0.08% |
+| 200 | +6.58% | −0.09% |
+| 300 | +1.11% | −1.19% |
 | 400 | +0.18% | +0.18% |
 | 500 | −4.88% | −1.22% |
 | 600 | −7.25% | −0.90% |
 | 700 | −8.77% | −0.34% |
 | 800 | −9.81% | +0.15% |
 
-The light span remains unchanged. The `Tokyo Clear 27` sample had zero
+For the kanji and kana extracted from the Reading section, the Thin
+difference at 12, 21 and 32 px fell from +14.8–14.9% to −0.08–0.09%
+at opsz 14 and device scale 2. The `Tokyo Clear 27` sample had zero
 changed pixels between the two variable builds at all eight weights and
 both optical endpoints. These measurements apply to those samples only.
 
@@ -96,7 +98,7 @@ a GDEF mark class for two slices with combining marks. These internal
 glyphs do not extend the CSS ranges. Vertical metrics, BASE and applicable
 vertical substitutions and positioning are retained.
 
-| WOFF2 transferred on the site benchmark before the heavy-weight fix | Files | Bytes |
+| WOFF2 transferred on the site benchmark before the endpoint fixes | Files | Bytes |
 | --- | ---: | ---: |
 | Earlier ASCII regrouping | 24 | 1,054,220 |
 | Project-specific horizontal slices | 9 | 602,736 |

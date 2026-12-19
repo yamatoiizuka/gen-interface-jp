@@ -1121,6 +1121,11 @@ h2 {
   align-self: flex-start;
 }
 
+.reading .slider__pill {
+  min-width: 5.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .reading__toggle input {
   width: 1.1em;
   height: 1.1em;
@@ -1506,6 +1511,9 @@ h2 {
     align-items: center;
     gap: 2.5rem; /* 40 */
   }
+  .reading .slider {
+    flex: 1 1 15rem;
+  }
   .controls__rule {
     display: none; /* the section-head rule already separates the header */
   }
@@ -1701,6 +1709,9 @@ h2 {
     flex-direction: column;
     align-items: stretch;
     gap: 2.5rem; /* 40 */
+  }
+  .reading .slider {
+    flex: none;
   }
   .tester__row-phrase {
     /* Long Latin words (e.g. "Thermography") would otherwise overflow at the
