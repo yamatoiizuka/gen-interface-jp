@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { HAS_VARIABLE } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
@@ -62,34 +62,32 @@ type TesterRowsProps = {
 function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
   const [values, setValues] = useState<Record<string, string>>({});
 
-  const [sample, setSample] = useState<string>();
-  const [lastEdited, setLastEdited] = useState<string>();
+  const [sample, setSample] = useState({ ja: "東京 晴れ 27℃", en: "Tokyo Clear 27℃" });
   const fontSize = `${size / 16}rem`;
 
   if (activeStyle === "variable") {
-    const initial = lastEdited
-      ? values[lastEdited]
-      : "Tokyo Clear 27℃\n東京 晴れ 27℃";
     return (
-      <div className="tester__rows" style={{ fontSize }}>
-        <hr className="tester__row-rule" />
-        <textarea
-          className="tester__row-phrase is-active"
-          aria-label="Variable sample"
-          value={sample ?? initial}
-          spellCheck={false}
-          autoComplete="off"
-          rows={2}
-          onChange={(event) => setSample(event.target.value)}
-          style={variableStyle(axes)}
-        />
-        <hr className="tester__row-rule" />
+      <div className="tester__rows tester__grid" style={{ fontSize }}>
+        <link rel="stylesheet" href="./variable/vf.css" />
+        {(["ja", "en"] as const).map((lang) => (
+          <textarea
+            key={lang}
+            lang={lang}
+            className="tester__row-phrase is-active"
+            aria-label={lang === "ja" ? "Variable 日本語" : "Variable English"}
+            value={sample[lang]}
+            spellCheck={false}
+            autoComplete="off"
+            rows={1}
+            onChange={(event) => setSample({ ...sample, [lang]: event.target.value })}
+            style={variableStyle(axes)}
+          />
+        ))}
       </div>
     );
   }
 
   const updateValue = (label: string, value: string) => {
-    setLastEdited(label);
     setValues((prev) => ({ ...prev, [label]: value }));
   };
 
@@ -140,19 +138,27 @@ function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
 }
 
 export function TypeTester() {
-  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>("normal");
+  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>(() =>
+    HAS_VARIABLE && location.hash === "#variable" ? "variable" : "normal",
+  );
+
+  useEffect(() => {
+    if (HAS_VARIABLE && location.hash === "#variable") {
+      document.getElementById("variable")?.scrollIntoView();
+    }
+  }, []);
   const [axes, setAxes] = useState(DEFAULT_AXES);
   const [size, setSize] = useState(SIZE_DEFAULT);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const sep = isMobile ? "\n" : " ";
 
   return (
-    <section className="tester">
+    <section className="tester" id={HAS_VARIABLE ? "variable" : undefined}>
       <SectionHead name="Type Tester" />
 
       <div className="tester__body">
         <div className="controls">
-          <hr className="controls__rule" />
+          {style !== "variable" && <hr className="controls__rule" />}
 
           <div className="radio-group">
             {(["normal", "display", "variable"] as const).map((key) =>

@@ -579,30 +579,10 @@ h2 {
   scroll-margin-top: 3.75rem;
 }
 
-.variable-specimen {
-  width: 49rem;
-  max-width: 100%;
-  display: grid;
-  gap: 2.5rem;
-}
-
-.variable-specimen__sample {
-  font-size: 3.375rem;
-  line-height: 1.4;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 0.5em;
-}
-
 .variable-controls {
   display: grid;
   width: 100%;
   gap: 1.875rem;
-}
-
-.variable-specimen .variable-controls {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3.125rem;
 }
 
 .slider__axis {
@@ -1074,6 +1054,19 @@ h2 {
   gap: 1.875rem; /* 30 */
 }
 
+.tester__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.tester__grid .tester__row-phrase {
+  grid-area: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tester__row {
   display: flex;
   flex-direction: column;
@@ -1516,9 +1509,6 @@ h2 {
   .controls__rule {
     display: none; /* the section-head rule already separates the header */
   }
-  .variable-specimen {
-    width: 100%;
-  }
   .controls .variable-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1715,13 +1705,9 @@ h2 {
     align-items: stretch;
     gap: 2.5rem; /* 40 */
   }
-  .controls .variable-controls,
-  .variable-specimen .variable-controls {
+  .controls .variable-controls {
     grid-template-columns: 1fr;
     gap: 1.875rem;
-  }
-  .variable-specimen__sample {
-    font-size: min(3.375rem, 12vw);
   }
   .tester__row-phrase {
     /* Long Latin words (e.g. "Thermography") would otherwise overflow at the

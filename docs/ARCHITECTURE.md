@@ -427,7 +427,7 @@ See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
 
 When Vite finds the generated `vf.css` at startup, it serves the stylesheet
 and its referenced subsets under `./variable/` and includes them in the site
-build. This enables the two-axis preview in Variations, Web Fonts and Type
+build. This enables the two-axis preview in Web Fonts and Type
 Tester. Without that stylesheet, the site offers only the published static fonts.
 
 #### Input profile and earlier comparisons

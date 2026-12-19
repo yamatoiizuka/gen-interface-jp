@@ -408,7 +408,7 @@ Noto Sans JP v57 と同じ順序で欧文などの重複する4区画を続け�
 静的版のリリースと配信経路は変更しない。[計測結果と制約](VARIABLE_DELIVERY.md)も参照。
 
 Vite 起動時に生成済みの `vf.css` があると、CSS と参照先の分割ファイルを
-`./variable/` から配信し、サイトのビルドにも含める。Variations、Web Fonts、
+`./variable/` から配信し、サイトのビルドにも含める。Web Fonts と
 Type Tester では 2 軸のプレビューを有効にする。CSS がない環境では公開済みの
 静的フォントのみを表示する。
 

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { APP_VERSION, HAS_VARIABLE } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
-import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
+import { DEFAULT_AXES, VF_FAMILY } from "../variable";
 import { VariableControls } from "./VariableControls";
 
 type WeightCell = { sample: string; label: string; weight: number };
@@ -202,13 +202,6 @@ export function Variations() {
   const [axes, setAxes] = useState(DEFAULT_AXES);
   const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
 
-  // Variations loads after the browser's initial fragment navigation.
-  useEffect(() => {
-    if (location.hash === "#variable") {
-      document.getElementById("variable")?.scrollIntoView();
-    }
-  }, []);
-
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
   // while it (or any part of it) is part of a non-collapsed selection so the
   // user can read/copy the URL without the underline visually merging into
@@ -288,22 +281,6 @@ export function Variations() {
         </div>
 
         <hr className="variations__rule" />
-
-        {HAS_VARIABLE && (
-          <>
-            <link rel="stylesheet" href="./variable/vf.css" />
-            <div className="variations__row" id="variable">
-              <span className="variations__caption">Variable</span>
-              <div className="variable-specimen">
-                <div className="variable-specimen__sample" style={variableStyle(axes)}>
-                  <span>Type Design</span>{" "}<span>書体デザイン</span>
-                </div>
-                <VariableControls value={axes} onChange={setAxes} />
-              </div>
-            </div>
-            <hr className="variations__rule" />
-          </>
-        )}
 
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>

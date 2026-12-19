@@ -19,8 +19,8 @@ SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 
 Follow the [variable delivery build](../docs/VARIABLE_DELIVERY.md) through
 `webfont.variable` before starting Vite. Open `/#variable` on the dev server.
-The specimen and the Web Fonts example share axis values. Type Tester keeps
-its own settings. Vite serves the generated subsets at `./variable/` and
+Type Tester opens with Japanese and English in two editable columns.
+Web Fonts keeps independent axis settings. Vite serves the generated subsets at `./variable/` and
 copies them into the site build when the generated stylesheet is present.
 Restart Vite after generating the fonts. A checkout without these files
 keeps the static site and its published CDN examples.
