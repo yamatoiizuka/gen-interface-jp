@@ -12,6 +12,8 @@ export function VariableControls({
     <div className="variable-controls">
       <Slider
         kind="weight"
+        opsz={value.opsz}
+        variable
         min={100}
         max={800}
         value={value.wght}
@@ -21,6 +23,8 @@ export function VariableControls({
       />
       <Slider
         kind="opsz"
+        weight={value.wght}
+        variable
         min={14}
         max={32}
         value={value.opsz}

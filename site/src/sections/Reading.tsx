@@ -95,6 +95,8 @@ export function Reading() {
           )}
           <Slider
             kind="weight"
+            opsz={shownOpsz}
+            variable={variable}
             value={shownWeight}
             min={100}
             max={800}
@@ -105,6 +107,8 @@ export function Reading() {
           />
           <Slider
             kind="opsz"
+            weight={shownWeight}
+            variable={variable}
             value={shownOpsz}
             min={NORMAL}
             max={DISPLAY}

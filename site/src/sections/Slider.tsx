@@ -1,7 +1,12 @@
 import { useRef, useState } from 'react'
+import { variableStyle } from '../variable'
 
-type Props = {
-  kind: 'size' | 'weight' | 'opsz'
+type AxisProps =
+  | { kind: 'size' }
+  | { kind: 'weight'; opsz: number; variable: boolean }
+  | { kind: 'opsz'; weight: number; variable: boolean }
+
+type Props = AxisProps & {
   value: number
   min: number
   max: number
@@ -20,16 +25,22 @@ function axisGlyphColor(distance: number) {
   return `color-mix(in srgb, var(--color-accent), #d4d4d4 ${distance * 100}%)`
 }
 
-export function Slider({
-  kind,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-  label,
-  pillLabels,
-}: Props) {
+// Each pair shows its own endpoints at the other axis's current value.
+function iconStyle(props: Props, endpoint: number, distance: number) {
+  if (props.kind === 'size') return
+  const wght = props.kind === 'weight' ? endpoint : props.weight
+  const opsz = props.kind === 'opsz' ? endpoint : props.opsz
+  const font = props.variable
+    ? variableStyle({ wght, opsz })
+    : {
+        fontWeight: wght,
+        fontFamily: opsz === 32 ? '"Gen Interface JP Display", sans-serif' : '"Gen Interface JP", sans-serif',
+      }
+  return { ...font, color: axisGlyphColor(distance) }
+}
+
+export function Slider(props: Props) {
+  const { kind, value, min, max, step = 1, onChange, label, pillLabels } = props
   const axisLabel = {
     size: 'Font size',
     weight: 'Font weight',
@@ -68,6 +79,7 @@ export function Slider({
     window.addEventListener('pointercancel', up)
   }
 
+  const glyph = { size: 'A', weight: 'a', opsz: 'c' }[kind]
   const ratio = (value - min) / (max - min)
 
   return (
@@ -79,16 +91,16 @@ export function Slider({
           aria-hidden="true"
         >
           <span
-            className={kind === 'opsz' ? undefined : 'slider__icon-a slider__icon-a-large'}
-            style={kind === 'size' ? undefined : { color: axisGlyphColor(ratio) }}
+            className={kind === 'size' ? 'slider__icon-a slider__icon-a-large' : undefined}
+            style={iconStyle(props, min, ratio)}
           >
-            {kind === 'opsz' ? 'c' : 'A'}
+            {glyph}
           </span>
           <span
-            className={kind === 'opsz' ? undefined : 'slider__icon-a slider__icon-a-small'}
-            style={kind === 'size' ? undefined : { color: axisGlyphColor(1 - ratio) }}
+            className={kind === 'size' ? 'slider__icon-a slider__icon-a-small' : undefined}
+            style={iconStyle(props, max, 1 - ratio)}
           >
-            {kind === 'opsz' ? 'c' : 'A'}
+            {glyph}
           </span>
         </span>
         <span
