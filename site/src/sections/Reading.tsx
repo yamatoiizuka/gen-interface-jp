@@ -49,6 +49,10 @@ export function Reading() {
   const family = display ? "Gen Interface JP Display" : "Gen Interface JP";
   const shownWeight = variable ? weight : Math.round(weight / 100) * 100;
 
+  const sampleStyle = variable
+    ? variableStyle({ wght: shownWeight, opsz: shownOpsz })
+    : { fontFamily: `"${family}", sans-serif`, fontWeight: shownWeight };
+
   useEffect(() => {
     if (HAS_VARIABLE && location.hash === "#variable") {
       document.getElementById("variable")?.scrollIntoView();
@@ -111,17 +115,12 @@ export function Reading() {
           />
         </div>
 
-        <div
-          className="reading__rows"
-          style={variable
-            ? variableStyle({ wght: shownWeight, opsz: shownOpsz })
-            : { fontFamily: `"${family}", sans-serif`, fontWeight: shownWeight }}
-        >
+        <div className="reading__rows">
           <div className="reading__row">
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="32px" mobile="24px" />
-              <p className="reading__row-text--32">{JP}</p>
+              <p style={sampleStyle} className="reading__row-text--32">{JP}</p>
             </div>
           </div>
 
@@ -129,7 +128,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="32px" mobile="24px" />
-              <p className="reading__row-text--32">{EN}</p>
+              <p style={sampleStyle} className="reading__row-text--32">{EN}</p>
             </div>
           </div>
 
@@ -138,11 +137,11 @@ export function Reading() {
             <div className="reading__row-cols">
               <div className="reading__col-21">
                 <PxLabel desktop="21px" mobile="15px" />
-                <p className="reading__row-text--21">{JP}</p>
+                <p style={sampleStyle} className="reading__row-text--21">{JP}</p>
               </div>
               <div className="reading__col-12">
                 <PxLabel desktop="12px" mobile="10px" />
-                <p className="reading__row-text--12">{JP}</p>
+                <p style={sampleStyle} className="reading__row-text--12">{JP}</p>
               </div>
             </div>
           </div>
@@ -152,11 +151,11 @@ export function Reading() {
             <div className="reading__row-cols">
               <div className="reading__col-21">
                 <PxLabel desktop="21px" mobile="15px" />
-                <p className="reading__row-text--21">{EN}</p>
+                <p style={sampleStyle} className="reading__row-text--21">{EN}</p>
               </div>
               <div className="reading__col-12">
                 <PxLabel desktop="12px" mobile="10px" />
-                <p className="reading__row-text--12">{EN}</p>
+                <p style={sampleStyle} className="reading__row-text--12">{EN}</p>
               </div>
             </div>
           </div>
@@ -168,7 +167,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="12px" mobile="10px" />
-              <p className="reading__row-text--12">{JP}</p>
+              <p style={sampleStyle} className="reading__row-text--12">{JP}</p>
             </div>
           </div>
 
@@ -176,7 +175,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="12px" mobile="10px" />
-              <p className="reading__row-text--12">{EN}</p>
+              <p style={sampleStyle} className="reading__row-text--12">{EN}</p>
             </div>
           </div>
 
