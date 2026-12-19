@@ -981,10 +981,23 @@ h2 {
   font-weight: 600;
 }
 
-/* Align the overlaid a contours with the weight icon. */
-.slider__icon--opsz svg {
-  width: 100%;
-  height: auto;
+/* Show the actual Normal and Display terminals on a shared baseline. */
+.slider__icon--opsz {
+  justify-content: center;
+  gap: 0;
+  font-family: "Gen Interface JP", sans-serif;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.slider__icon--opsz span {
+  font-size: 1.28em;
+  line-height: 0.8;
+  transform: translateY(-0.08em);
+}
+
+.slider__icon--opsz span:last-child {
+  font-family: "Gen Interface JP Display", sans-serif;
 }
 
 .slider__track {
