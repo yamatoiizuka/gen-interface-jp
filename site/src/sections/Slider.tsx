@@ -15,8 +15,8 @@ type Props = {
   pillLabels?: string[]
 }
 
-// Static optical sizes use only the black and #d4d4d4 endpoints.
-function opticalGlyphColor(distance: number) {
+// Fade each axis glyph from black to #d4d4d4 as the slider moves away.
+function axisGlyphColor(distance: number) {
   const gray = Math.round(212 * distance)
   return `rgb(${gray}, ${gray}, ${gray})`
 }
@@ -79,17 +79,18 @@ export function Slider({
           title={kind === 'opsz' ? 'Optical size (opsz) · Normal → Display' : axisLabel}
           aria-hidden="true"
         >
-          {kind === 'opsz' ? (
-            <>
-              <span style={{ color: opticalGlyphColor(ratio) }}>c</span>
-              <span style={{ color: opticalGlyphColor(1 - ratio) }}>c</span>
-            </>
-          ) : (
-            <>
-              <span className="slider__icon-a slider__icon-a-large">A</span>
-              <span className="slider__icon-a slider__icon-a-small">A</span>
-            </>
-          )}
+          <span
+            className={kind === 'opsz' ? undefined : 'slider__icon-a slider__icon-a-large'}
+            style={kind === 'size' ? undefined : { color: axisGlyphColor(ratio) }}
+          >
+            {kind === 'opsz' ? 'c' : 'A'}
+          </span>
+          <span
+            className={kind === 'opsz' ? undefined : 'slider__icon-a slider__icon-a-small'}
+            style={kind === 'size' ? undefined : { color: axisGlyphColor(1 - ratio) }}
+          >
+            {kind === 'opsz' ? 'c' : 'A'}
+          </span>
         </span>
         <span
           className="slider__track"
