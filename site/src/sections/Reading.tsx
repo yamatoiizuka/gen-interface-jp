@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { HAS_VARIABLE } from "../config";
+import { variableStyle } from "../variable";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 
@@ -33,7 +35,18 @@ function PxLabel({ desktop, mobile }: { desktop: string; mobile: string }) {
 }
 
 export function Reading() {
+  const [variable, setVariable] = useState(
+    () => HAS_VARIABLE && location.hash === "#variable",
+  );
   const [weight, setWeight] = useState(400);
+  // Keep the precise value when toggling back from a static comparison.
+  const shownWeight = variable ? weight : Math.round(weight / 100) * 100;
+
+  useEffect(() => {
+    if (HAS_VARIABLE && location.hash === "#variable") {
+      document.getElementById("variable")?.scrollIntoView();
+    }
+  }, []);
 
   // Preload every weight × the rendered JP/EN text on mount so dragging
   // the slider doesn't trigger first-time WOFF2 fetches that briefly
@@ -52,25 +65,40 @@ export function Reading() {
   }, []);
 
   return (
-    <section className="reading">
+    <section className="reading" id={HAS_VARIABLE ? "variable" : undefined}>
       <SectionHead name="Reading" />
 
       <div className="reading__body">
         <div className="controls">
           <hr className="controls__rule" />
+          {HAS_VARIABLE && (
+            <label className="reading__toggle">
+              <input
+                type="checkbox"
+                checked={variable}
+                onChange={(event) => setVariable(event.target.checked)}
+              />
+              Variable
+            </label>
+          )}
           <Slider
             kind="weight"
-            value={weight}
+            value={shownWeight}
             min={100}
             max={800}
-            step={100}
+            step={variable ? 1 : 100}
             onChange={setWeight}
-            label={WEIGHT_NAMES[weight]}
+            label={variable ? String(shownWeight) : WEIGHT_NAMES[shownWeight]}
             pillLabels={Object.values(WEIGHT_NAMES)}
           />
         </div>
 
-        <div className="reading__rows" style={{ fontWeight: weight }}>
+        <div
+          className="reading__rows"
+          style={variable
+            ? variableStyle({ wght: shownWeight, opsz: 14 })
+            : { fontWeight: shownWeight }}
+        >
           <div className="reading__row">
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">

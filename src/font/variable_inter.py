@@ -315,7 +315,10 @@ def endpoints(f, jp, pts, old):
             axis = (pts[max(0, j - 1)], pts[j], pts[min(7, j + 1)])
             coords = list(r)
             if glyph.numberOfContours > 0:
-                axis = (min(pts[j], 0), pts[j], max(pts[j], 0))
+                # CoreText underweights the heavy Japanese span when its
+                # sub-unit peak has implicit bounds. Extend the far edge
+                # beyond the supported 800 peak to force explicit gvar bounds.
+                axis = (0, pts[j], 1) if j == 7 else (pts[j], pts[j], 0)
                 sparse = [
                     None if v is None else z for v, z in zip(mask, coords, strict=True)
                 ]

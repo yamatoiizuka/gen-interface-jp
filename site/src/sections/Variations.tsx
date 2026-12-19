@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { APP_VERSION, HAS_VARIABLE } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
-import { DEFAULT_AXES, VF_FAMILY } from "../variable";
+import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
 import { VariableControls } from "./VariableControls";
 
 type WeightCell = { sample: string; label: string; weight: number };
@@ -200,6 +200,14 @@ export function Variations() {
   const [mode, setMode] = useState<FontMode>("normal");
   const [weight, setWeight] = useState(400);
   const [axes, setAxes] = useState(DEFAULT_AXES);
+  const family = {
+    normal: "Gen Interface JP",
+    display: "Gen Interface JP Display",
+    variable: VF_FAMILY,
+  }[mode];
+  const previewStyle = mode === "variable"
+    ? variableStyle(axes)
+    : { fontFamily: `"${family}", sans-serif`, fontWeight: weight };
   const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
@@ -284,7 +292,8 @@ export function Variations() {
 
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
-          <div className="webfont__copy">
+          {HAS_VARIABLE && <link rel="stylesheet" href="./variable/vf.css" />}
+          <div className="webfont__copy" style={previewStyle}>
             <p>
               Web プロジェクトにおいて、head 内のスタイルシートの読み込みのみで
               Web フォントを使用できます。
@@ -371,7 +380,7 @@ export function Variations() {
             {mode === "variable" && (
               <CssRule
                 selector={<Tok type="selector">body</Tok>}
-                family={VF_FAMILY}
+                family={family}
                 weight={axes.wght}
                 opsz={axes.opsz}
               />
@@ -379,7 +388,7 @@ export function Variations() {
             {mode === "normal" && (
               <CssRule
                 selector={<Tok type="selector">body</Tok>}
-                family="Gen Interface JP"
+                family={family}
                 weight={weight}
                 weightName={WEIGHT_NAMES[weight]}
               />
@@ -393,7 +402,7 @@ export function Variations() {
                     <Tok type="selector">{"h2"}</Tok>
                   </>
                 }
-                family="Gen Interface JP Display"
+                family={family}
                 weight={weight}
                 weightName={WEIGHT_NAMES[weight]}
               />

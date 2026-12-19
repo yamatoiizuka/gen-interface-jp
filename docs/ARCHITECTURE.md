@@ -422,13 +422,15 @@ The 120 Japanese ranges follow the vendored slice file. Four overlapping
 script rules follow Noto Sans JP v57 in CSS priority order. Eight additional
 ranges cover Gen-only characters. Keep glyph names and vertical data.
 Use `font-weight` 100–800 and `opsz` 14–32. No axis synchronization CSS
-is required. The release pipeline and its static web fonts are unchanged.
+is required. Japanese heavy tuples have explicit gvar bounds to preserve
+stroke weight in macOS Chrome. The release pipeline and its static web fonts are unchanged.
 See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
 
 When Vite finds the generated `vf.css` at startup, it serves the stylesheet
 and its referenced subsets under `./variable/` and includes them in the site
-build. This enables the two-axis preview in Web Fonts and Type
-Tester. Without that stylesheet, the site offers only the published static fonts.
+build. Web Fonts exposes both axes. Reading offers variable weight
+at opsz 14 alongside the eight static weights. Without that stylesheet,
+the site offers only the published static fonts.
 
 #### Input profile and earlier comparisons
 

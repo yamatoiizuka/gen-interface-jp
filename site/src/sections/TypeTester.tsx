@@ -1,9 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { HAS_VARIABLE } from "../config";
+import { useState, useSyncExternalStore } from "react";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
-import { DEFAULT_AXES, variableStyle, type Axes } from "../variable";
-import { VariableControls } from "./VariableControls";
 
 type TesterRow = { weight: number; label: string; en: string; jp: string };
 
@@ -53,39 +50,15 @@ const SIZE_MAX = 128;
 const SIZE_DEFAULT = 48;
 
 type TesterRowsProps = {
-  activeStyle: "normal" | "display" | "variable";
-  axes: Axes;
+  activeStyle: "normal" | "display";
   size: number;
   sep: string;
 };
 
-function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
+function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
   const [values, setValues] = useState<Record<string, string>>({});
 
-  const [sample, setSample] = useState({ ja: "東京 晴れ 27℃", en: "Tokyo Clear 27℃" });
   const fontSize = `${size / 16}rem`;
-
-  if (activeStyle === "variable") {
-    return (
-      <div className="tester__rows tester__grid" style={{ fontSize }}>
-        <link rel="stylesheet" href="./variable/vf.css" />
-        {(["ja", "en"] as const).map((lang) => (
-          <textarea
-            key={lang}
-            lang={lang}
-            className="tester__row-phrase is-active"
-            aria-label={lang === "ja" ? "Variable 日本語" : "Variable English"}
-            value={sample[lang]}
-            spellCheck={false}
-            autoComplete="off"
-            rows={1}
-            onChange={(event) => setSample({ ...sample, [lang]: event.target.value })}
-            style={variableStyle(axes)}
-          />
-        ))}
-      </div>
-    );
-  }
 
   const updateValue = (label: string, value: string) => {
     setValues((prev) => ({ ...prev, [label]: value }));
@@ -138,43 +111,32 @@ function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
 }
 
 export function TypeTester() {
-  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>(() =>
-    HAS_VARIABLE && location.hash === "#variable" ? "variable" : "normal",
-  );
-
-  useEffect(() => {
-    if (HAS_VARIABLE && location.hash === "#variable") {
-      document.getElementById("variable")?.scrollIntoView();
-    }
-  }, []);
-  const [axes, setAxes] = useState(DEFAULT_AXES);
+  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>("normal");
   const [size, setSize] = useState(SIZE_DEFAULT);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const sep = isMobile ? "\n" : " ";
 
   return (
-    <section className="tester" id={HAS_VARIABLE ? "variable" : undefined}>
+    <section className="tester">
       <SectionHead name="Type Tester" />
 
       <div className="tester__body">
         <div className="controls">
-          {style !== "variable" && <hr className="controls__rule" />}
+          <hr className="controls__rule" />
 
           <div className="radio-group">
-            {(["normal", "display", "variable"] as const).map((key) =>
-              (key !== "variable" || HAS_VARIABLE) && (
-                <button
-                  key={key}
-                  type="button"
-                  className={`radio${style === key ? " radio--active" : ""}`}
-                  aria-pressed={style === key}
-                  onClick={() => setStyle(key)}
-                >
-                  <span className="radio__circle" />
-                  {key[0].toUpperCase() + key.slice(1)}
-                </button>
-              ),
-            )}
+            {(["normal", "display"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`radio${style === key ? " radio--active" : ""}`}
+                aria-pressed={style === key}
+                onClick={() => setStyle(key)}
+              >
+                <span className="radio__circle" />
+                {key === "normal" ? "Normal" : "Display"}
+              </button>
+            ))}
           </div>
 
           <Slider
@@ -188,13 +150,9 @@ export function TypeTester() {
                stays put as size changes from "16px" to "128px". */
             pillLabels={[`${SIZE_MAX}px`]}
           />
-          {style === "variable" && (
-            <VariableControls value={axes} onChange={setAxes} />
-          )}
         </div>
 
         <TesterRows
-          axes={axes}
           activeStyle={style}
           size={size}
           sep={sep}

@@ -54,6 +54,29 @@ def test_inter_axis_in_built_font():
         )
 
 
+def assert_explicit_heavy_span(font):
+    name = font.getBestCmap()[ord("東")]
+    spans = [
+        t.axes["wght"]
+        for t in font["gvar"].variations[name]
+        if "wght" in t.axes and t.axes["wght"][1] > 0
+    ]
+    # A peak below 1 with end == peak is serialized with implicit bounds.
+    # CoreText then renders the heavy Japanese strokes too light.
+    [(start, peak, end)] = spans
+    assert start == 0 < peak < end == 1
+    inter = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
+    inter.set_variations({"wght": inter_weight(800)})
+    assert peak == inter.get_var_coords_normalized()[1]
+
+
+@pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
+def test_explicit_heavy_span():
+    for path in (OUTPUT, OUTPUT.with_suffix(".woff2")):
+        with TTFont(path) as font:
+            assert_explicit_heavy_span(font)
+
+
 def vertical(font, cp):
     buf = hb.Buffer()
     buf.add_str(chr(cp))
@@ -76,6 +99,8 @@ def test_variable_webfont_output():
         assert "font-weight:100 800;" in css[i]
         with TTFont(DEST / f"{i:03}.woff2") as t:
             assert points <= set(t.getBestCmap())
+            if ord("東") in points:
+                assert_explicit_heavy_span(t)
             assert {"vhea", "vmtx", "VVAR", "BASE"} <= set(t.keys())
             assert t["post"].formatType == 2
             assert t["avar"].segments == original["avar"].segments

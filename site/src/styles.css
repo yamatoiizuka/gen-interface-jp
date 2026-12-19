@@ -899,7 +899,8 @@ h2 {
   gap: 1.5625rem; /* 25 */
 }
 
-.radio {
+.radio,
+.reading__toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.8125rem; /* 13 */
@@ -1054,19 +1055,6 @@ h2 {
   gap: 1.875rem; /* 30 */
 }
 
-.tester__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
-  align-items: start;
-  gap: 1rem;
-}
-
-.tester__grid .tester__row-phrase {
-  grid-area: auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .tester__row {
   display: flex;
   flex-direction: column;
@@ -1128,6 +1116,18 @@ h2 {
 }
 
 /* === Reading body =============================================== */
+
+.reading__toggle {
+  align-self: flex-start;
+}
+
+.reading__toggle input {
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
 
 .reading__rows {
   width: 49rem; /* 770 */
@@ -1509,9 +1509,6 @@ h2 {
   .controls__rule {
     display: none; /* the section-head rule already separates the header */
   }
-  .controls .variable-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .radio-group {
     flex-wrap: wrap;
     flex-direction: row;
@@ -1705,10 +1702,6 @@ h2 {
     align-items: stretch;
     gap: 2.5rem; /* 40 */
   }
-  .controls .variable-controls {
-    grid-template-columns: 1fr;
-    gap: 1.875rem;
-  }
   .tester__row-phrase {
     /* Long Latin words (e.g. "Thermography") would otherwise overflow at the
        slider's default 48px on a 360-wide viewport. Allow break-anywhere so
@@ -1774,7 +1767,8 @@ h2 {
   }
 
   /* Normal/Display radio buttons — 1.3× so they're easier to tap. */
-  .radio {
+  .radio,
+  .reading__toggle {
     gap: 1.05625rem; /* 1.3× of 13 */
     font-size: 1.4625rem; /* 1.3× of 18 */
   }
