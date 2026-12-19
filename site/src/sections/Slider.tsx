@@ -75,8 +75,8 @@ export function Slider({
         >
           {kind === 'opsz' ? (
             <>
-              <span>c</span>
-              <span>c</span>
+              <span className={ratio < 0.5 ? 'is-active' : undefined}>c</span>
+              <span className={ratio >= 0.5 ? 'is-active' : undefined}>c</span>
             </>
           ) : (
             <>
