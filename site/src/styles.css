@@ -996,10 +996,6 @@ h2 {
   transform: translateY(-0.08em);
 }
 
-.slider__icon--opsz span:not(.is-active) {
-  color: #aaa;
-}
-
 .slider__icon--opsz span:last-child {
   font-family: "Gen Interface JP Display", sans-serif;
 }

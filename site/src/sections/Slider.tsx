@@ -15,6 +15,12 @@ type Props = {
   pillLabels?: string[]
 }
 
+// Static optical sizes use only the black and #d4d4d4 endpoints.
+function opticalGlyphColor(distance: number) {
+  const gray = Math.round(212 * distance)
+  return `rgb(${gray}, ${gray}, ${gray})`
+}
+
 export function Slider({
   kind,
   value,
@@ -75,8 +81,8 @@ export function Slider({
         >
           {kind === 'opsz' ? (
             <>
-              <span className={ratio < 0.5 ? 'is-active' : undefined}>c</span>
-              <span className={ratio >= 0.5 ? 'is-active' : undefined}>c</span>
+              <span style={{ color: opticalGlyphColor(ratio) }}>c</span>
+              <span style={{ color: opticalGlyphColor(1 - ratio) }}>c</span>
             </>
           ) : (
             <>
