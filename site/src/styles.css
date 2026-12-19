@@ -981,10 +981,10 @@ h2 {
   font-weight: 600;
 }
 
-/* Cropped e terminals share the same footprint as the weight icon. */
+/* Align the overlaid a contours with the weight icon. */
 .slider__icon--opsz svg {
   width: 100%;
-  height: 1em;
+  height: auto;
 }
 
 .slider__track {

@@ -15,6 +15,39 @@ type Props = {
   pillLabels?: string[]
 }
 
+// Simplified ExtraBold a contours. Spread the three optical sizes apart
+// around the baseline so the outlines remain distinct at slider scale.
+function OpticalSizeIcon() {
+  return (
+    <svg viewBox="0 0 32 26" fill="none" strokeWidth="0.9" strokeLinejoin="round">
+      <path
+        stroke="currentColor"
+        d="M17.8 20.9Q16 24.2 11.4 24.2C7 24.2 4.2 21.9 4.2 17.8
+           C4.2 12.5 8.2 11.6 12.3 11.1Q17.6 10.6 17.6 9.2
+           C17.6 6 12 6 11 9L4.8 8.1C6.8 -1.9 24.3 -1 24.3 9.3
+           V23.8H17.8ZM17.6 14.2C15.6 15.2 10.6 14.6 10.6 17.8
+           C10.6 21.2 17.6 20.4 17.6 16.4Z"
+      />
+      <path
+        stroke="#00aeea"
+        d="M18.8 21Q17 24.2 12.5 24.2C8.2 24.2 5.5 22 5.5 18.2
+           C5.5 13.2 9.4 12.3 13.4 11.8Q18.6 11.3 18.6 10
+           C18.6 7.1 13 7.1 12.3 10L6.1 9.6C7.5 0 25.3 0.4 25.3 10
+           V23.8H18.8ZM18.6 14.9C16.6 15.8 11.9 15.3 11.9 18.2
+           C11.9 21.3 18.6 20.6 18.6 16.8Z"
+      />
+      <path
+        stroke="#f54b21"
+        d="M19.8 21.2Q18.1 24.2 13.6 24.2C9.4 24.2 6.8 22.2 6.8 18.6
+           C6.8 13.9 10.6 13 14.5 12.5Q19.6 12 19.6 10.8
+           C19.6 8.2 14 8.2 13.6 11H7.4C8.3 1.9 26.3 1.8 26.3 10.7
+           V23.8H19.8ZM19.6 15.6C17.6 16.4 13.2 16 13.2 18.6
+           C13.2 21.4 19.6 20.8 19.6 17.2Z"
+      />
+    </svg>
+  )
+}
+
 export function Slider({
   kind,
   value,
@@ -74,14 +107,7 @@ export function Slider({
           aria-hidden="true"
         >
           {kind === 'opsz' ? (
-            <svg viewBox="0 0 32 21" fill="currentColor">
-              {/* Enlarged right side of e. Emphasize the angled Normal cut
-                  and the tighter, horizontal Display terminal at icon scale. */}
-              <path d="M12.6 2Q14 4.3 14 8H0V6H11.3Q11 3.6 9.6 2Z
-                       M0 15.3C3.7 17.9 8.6 17 10.2 13L13 14C11 19.4 4.8 20.8 0 18Z" />
-              <path transform="translate(18)" d="M12.6 2Q14 4.3 14 8H0V6H11.3Q11 3.6 9.6 2Z
-                       M0 15.3C4.4 18.4 10.1 16.5 10.8 10H13.6C13 18.8 5.6 21.4 0 18Z" />
-            </svg>
+            <OpticalSizeIcon />
           ) : (
             <>
               <span className="slider__icon-a slider__icon-a-large">A</span>
