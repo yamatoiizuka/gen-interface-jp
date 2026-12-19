@@ -74,14 +74,13 @@ export function Slider({
           aria-hidden="true"
         >
           {kind === 'opsz' ? (
-            <svg
-              viewBox="0 0 32 21"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.65"
-            >
-              <path d="M12.8 5.5 C11.6 4 10 3.3 8 3.3 C3.9 3.3 1.3 6.3 1.3 10.7 S3.9 18.1 8 18.1 C10 18.1 11.6 17.4 12.8 15.9" />
-              <path d="M30.7 8.9 C30.1 5.3 27.9 3.3 24.6 3.3 C20.5 3.3 17.9 6.3 17.9 10.7 S20.5 18.1 24.6 18.1 C27.9 18.1 30.1 16.1 30.7 12.5" />
+            <svg viewBox="0 0 32 21" fill="currentColor">
+              {/* Enlarged right side of e. Emphasize the angled Normal cut
+                  and the tighter, horizontal Display terminal at icon scale. */}
+              <path d="M12.6 2Q14 4.3 14 8H0V6H11.3Q11 3.6 9.6 2Z
+                       M0 15.3C3.7 17.9 8.6 17 10.2 13L13 14C11 19.4 4.8 20.8 0 18Z" />
+              <path transform="translate(18)" d="M12.6 2Q14 4.3 14 8H0V6H11.3Q11 3.6 9.6 2Z
+                       M0 15.3C4.4 18.4 10.1 16.5 10.8 10H13.6C13 18.8 5.6 21.4 0 18Z" />
             </svg>
           ) : (
             <>

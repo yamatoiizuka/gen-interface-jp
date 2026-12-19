@@ -981,7 +981,7 @@ h2 {
   font-weight: 600;
 }
 
-/* Equal strokes and cap heights, with a tighter aperture for Display. */
+/* Cropped e terminals share the same footprint as the weight icon. */
 .slider__icon--opsz svg {
   width: 100%;
   height: 1em;
