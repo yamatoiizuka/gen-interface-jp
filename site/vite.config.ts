@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
@@ -29,14 +29,48 @@ function readProjectVersion(path: string): string {
 
 const APP_VERSION = readProjectVersion(PYPROJECT_PATH)
 
-// https://vite.dev/config/
+// Keep unreleased preview files separate from the published static CDN.
+const variableDir = resolve(__dirname, '../dist/variable/delivery/inter-2048/webfont')
+const css = resolve(variableDir, 'vf.css')
+const files = new Set<string>()
+if (existsSync(css)) {
+  files.add('vf.css')
+  for (const [, file] of readFileSync(css, 'utf8').matchAll(/url\("\.\/(\d+\.woff2)"\)/g)) {
+    files.add(file)
+  }
+  if (files.size === 1 || [...files].some(file => !existsSync(resolve(variableDir, file)))) {
+    throw new Error('Incomplete Variable webfont. Rebuild with python -m webfont.variable')
+  }
+}
+
 export default defineConfig({
   base: './',
   define: {
+    __HAS_VARIABLE__: files.size > 0,
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
   plugins: [
     react(),
+    files.size > 0 && {
+      name: 'variable-preview',
+      configureServer(server) {
+        server.middlewares.use('/variable', (req, res, next) => {
+          const file = req.url?.slice(1).split('?')[0]
+          if (!file || !files.has(file)) return next()
+          res.setHeader('Content-Type', file === 'vf.css' ? 'text/css' : 'font/woff2')
+          res.end(readFileSync(resolve(variableDir, file)))
+        })
+      },
+      generateBundle() {
+        for (const file of files) {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'variable/' + file,
+            source: readFileSync(resolve(variableDir, file)),
+          })
+        }
+      },
+    },
     {
       // Replace `%APP_VERSION%` placeholders in index.html (Vite only
       // auto-substitutes `%VITE_*%` from env, not arbitrary tokens, so

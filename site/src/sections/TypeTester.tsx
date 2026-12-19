@@ -1,6 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
+import { DEFAULT_AXES, variableStyle, type Axes } from "../variable";
+import { VariableControls } from "./VariableControls";
 
 type TesterRow = { weight: number; label: string; en: string; jp: string };
 
@@ -50,19 +52,14 @@ const SIZE_MAX = 128;
 const SIZE_DEFAULT = 48;
 
 type TesterRowsProps = {
-  activeStyle: "normal" | "display";
+  activeStyle: "normal" | "display" | "variable";
+  axes: Axes;
   size: number;
   sep: string;
 };
 
-function createInitialValues(sep: string): Record<string, string> {
-  return Object.fromEntries(
-    ROWS.map(({ label, en, jp }) => [label, `${en}${sep}${jp}`]),
-  );
-}
-
-function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
-  const [values, setValues] = useState(() => createInitialValues(sep));
+function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
+  const [values, setValues] = useState<Record<string, string>>({});
 
   const updateValue = (label: string, value: string) => {
     setValues((prev) => ({ ...prev, [label]: value }));
@@ -70,17 +67,29 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
 
   return (
     <div className="tester__rows" style={{ fontSize: `${size / 16}rem` }}>
-      {ROWS.map(({ weight, label }) => {
-        const value = values[label] ?? "";
+      {ROWS.map(({ weight, label, en, jp }, index) => {
+        const value = values[label] ?? `${en}${sep}${jp}`;
 
         return (
           <div key={label} className="tester__row">
             <div className="tester__row-head">
               <hr className="tester__row-rule" />
-              <span className="tester__row-label">{label}</span>
+              {activeStyle !== "variable" && (
+                <span className="tester__row-label">{label}</span>
+              )}
             </div>
             <div className="tester__phrase-stack">
-              {(
+              {activeStyle === "variable" ? (
+                <textarea
+                  className="tester__row-phrase is-active"
+                  aria-label={`Variable sample ${index + 1}`}
+                  value={value}
+                  spellCheck={false}
+                  rows={1}
+                  onChange={(event) => updateValue(label, event.target.value)}
+                  style={variableStyle(axes)}
+                />
+              ) : (
                 [
                   ["normal", FAMILY_NORMAL],
                   ["display", FAMILY_DISPLAY],
@@ -91,6 +100,7 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
                 return (
                   <textarea
                     key={familyKey}
+                    aria-label={`${familyKey} ${label}`}
                     className={`tester__row-phrase${active ? " is-active" : ""}`}
                     value={value}
                     spellCheck={false}
@@ -114,7 +124,8 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
 }
 
 export function TypeTester() {
-  const [style, setStyle] = useState<"normal" | "display">("normal");
+  const [style, setStyle] = useState<TesterRowsProps["activeStyle"]>("normal");
+  const [axes, setAxes] = useState(DEFAULT_AXES);
   const [size, setSize] = useState(SIZE_DEFAULT);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const sep = isMobile ? "\n" : " ";
@@ -128,22 +139,20 @@ export function TypeTester() {
           <hr className="controls__rule" />
 
           <div className="radio-group">
-            <button
-              type="button"
-              className={`radio${style === "normal" ? " radio--active" : ""}`}
-              onClick={() => setStyle("normal")}
-            >
-              <span className="radio__circle" />
-              Normal
-            </button>
-            <button
-              type="button"
-              className={`radio${style === "display" ? " radio--active" : ""}`}
-              onClick={() => setStyle("display")}
-            >
-              <span className="radio__circle" />
-              Display
-            </button>
+            {(["normal", "display", "variable"] as const).map((key) =>
+              (key !== "variable" || __HAS_VARIABLE__) && (
+                <button
+                  key={key}
+                  type="button"
+                  className={`radio${style === key ? " radio--active" : ""}`}
+                  aria-pressed={style === key}
+                  onClick={() => setStyle(key)}
+                >
+                  <span className="radio__circle" />
+                  {key[0].toUpperCase() + key.slice(1)}
+                </button>
+              ),
+            )}
           </div>
 
           <Slider
@@ -157,10 +166,13 @@ export function TypeTester() {
                stays put as size changes from "16px" to "128px". */
             pillLabels={[`${SIZE_MAX}px`]}
           />
+          {style === "variable" && (
+            <VariableControls value={axes} onChange={setAxes} />
+          )}
         </div>
 
         <TesterRows
-          key={sep}
+          axes={axes}
           activeStyle={style}
           size={size}
           sep={sep}

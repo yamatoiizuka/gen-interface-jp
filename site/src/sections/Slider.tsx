@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 
 type Props = {
-  kind: 'size' | 'weight'
+  kind: 'size' | 'weight' | 'wght' | 'opsz'
   value: number
   min: number
   max: number
@@ -63,10 +63,14 @@ export function Slider({
   return (
     <div className={`slider${isDragging ? ' slider--dragging' : ''}`}>
       <div className="slider__main">
-        <span className={`slider__icon slider__icon--${kind}`} aria-hidden="true">
-          <span className="slider__icon-a slider__icon-a-large">A</span>
-          <span className="slider__icon-a slider__icon-a-small">A</span>
-        </span>
+        {kind === 'wght' || kind === 'opsz' ? (
+          <span className="slider__axis" aria-hidden="true">{kind}</span>
+        ) : (
+          <span className={`slider__icon slider__icon--${kind}`} aria-hidden="true">
+            <span className="slider__icon-a slider__icon-a-large">A</span>
+            <span className="slider__icon-a slider__icon-a-small">A</span>
+          </span>
+        )}
         <span
           className="slider__track"
           ref={trackRef}
@@ -75,7 +79,18 @@ export function Slider({
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
-          aria-label={kind === 'size' ? 'Font size' : 'Font weight'}
+          aria-label={kind === 'size' ? 'Font size' : kind === 'opsz' ? 'Optical size' : 'Font weight'}
+          onKeyDown={(event) => {
+            const target: Record<string, number> = {
+              Home: min, End: max,
+              ArrowLeft: value - step, ArrowDown: value - step,
+              ArrowRight: value + step, ArrowUp: value + step,
+            }
+            const next = target[event.key]
+            if (typeof next !== 'number') return
+            event.preventDefault()
+            onChange(Math.max(min, Math.min(max, next)))
+          }}
           tabIndex={0}
         >
           <hr className="slider__line" />

@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { APP_VERSION } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
+import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
+import { VariableControls } from "./VariableControls";
 
 type WeightCell = { sample: string; label: string; weight: number };
 
@@ -61,11 +63,12 @@ const TOOLS: ToolBlock[] = [
   },
 ];
 
-type FontMode = "normal" | "display" | "all";
+type FontMode = "normal" | "display" | "variable" | "all";
 
 const MODES: { key: FontMode; label: string }[] = [
   { key: "normal", label: "Normal" },
   { key: "display", label: "Display" },
+  { key: "variable", label: "Variable" },
   { key: "all", label: "All" },
 ];
 
@@ -120,8 +123,7 @@ function PreconnectLine() {
   );
 }
 
-function LinkLine({ fileName }: { fileName: string }) {
-  const url = `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${fileName}`;
+function LinkLine({ url }: { url: string }) {
   return (
     <CodeLine className="webfont__code-line--indent-2">
       <Tok type="tag-punct">{"<"}</Tok>
@@ -141,6 +143,7 @@ function CssRule({
   weight,
   weightRange,
   weightName,
+  opsz,
 }: {
   selector: ReactNode;
   family: string;
@@ -150,6 +153,7 @@ function CssRule({
   // after the font-weight value. Hidden at rest via .webfont__code--hover-only,
   // revealed while the slider is hovered or being dragged.
   weightName?: string;
+  opsz?: number;
 }) {
   return (
     <>
@@ -181,6 +185,19 @@ function CssRule({
           </span>
         ) : null}
       </CodeLine>
+      {opsz !== undefined && (
+        <>
+          <CodeLine className="webfont__code-line--indent-2">
+            <Tok type="prop">font-optical-sizing</Tok>
+            <Tok type="punct">: </Tok><Tok type="value">none</Tok><Tok type="punct">;</Tok>
+          </CodeLine>
+          <CodeLine className="webfont__code-line--indent-2">
+            <Tok type="prop">font-variation-settings</Tok>
+            <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
+            <Tok type="value" hl="weight">{String(opsz)}</Tok><Tok type="punct">;</Tok>
+          </CodeLine>
+        </>
+      )}
       <CodeLine>
         <Tok type="punct">{"}"}</Tok>
       </CodeLine>
@@ -191,9 +208,10 @@ function CssRule({
 export function Variations() {
   const [mode, setMode] = useState<FontMode>("normal");
   const [weight, setWeight] = useState(400);
-  const showNormal = mode !== "display";
-  const showDisplay = mode !== "normal";
-  const showSlider = mode !== "all";
+  const [axes, setAxes] = useState(DEFAULT_AXES);
+  const showNormal = mode === "normal" || mode === "all";
+  const showDisplay = mode === "display" || mode === "all";
+  const showSlider = mode === "normal" || mode === "display";
 
   const linkFile =
     mode === "all"
@@ -201,6 +219,13 @@ export function Variations() {
       : mode === "normal"
         ? `cdn/${weight}.css`
         : `cdn/display-${weight}.css`;
+
+  // Variations loads after the browser's initial fragment navigation.
+  useEffect(() => {
+    if (location.hash === "#variable") {
+      document.getElementById("variable")?.scrollIntoView();
+    }
+  }, []);
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
   // while it (or any part of it) is part of a non-collapsed selection so the
@@ -282,6 +307,33 @@ export function Variations() {
 
         <hr className="variations__rule" />
 
+        {__HAS_VARIABLE__ && (
+          <>
+            <link rel="stylesheet" href="./variable/vf.css" />
+            <div className="variations__row" id="variable">
+              <span className="variations__caption">Variable</span>
+              <div className="variable-specimen">
+                <div className="variable-specimen__sample" style={variableStyle(axes)}>
+                  <span>Type Design</span>{" "}<span>書体デザイン</span>
+                </div>
+                <VariableControls value={axes} onChange={setAxes} />
+                <div className="webfont__copy">
+                  <p>
+                    太さ（wght）は 100 から 800 まで、光学サイズ（opsz）は本文用の
+                    14 から見出し用の 32 まで、和文と欧文を一緒に調整できます。
+                  </p>
+                  <p>
+                    Adjust weight (wght) from 100 to 800 and optical size (opsz)
+                    from 14 for text to 32 for display. Both axes apply to
+                    Japanese and Latin together.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <hr className="variations__rule" />
+          </>
+        )}
+
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
           <div className="webfont__copy">
@@ -317,11 +369,12 @@ export function Variations() {
         <div className="variations__row">
           <div className="webfont__controls">
             <div className="radio-group">
-              {MODES.map(({ key, label }) => (
+              {MODES.filter(({ key }) => key !== "variable" || __HAS_VARIABLE__).map(({ key, label }) => (
                 <button
                   key={key}
                   type="button"
                   className={`radio${mode === key ? " radio--active" : ""}`}
+                  aria-pressed={mode === key}
                   onClick={() => setMode(key)}
                 >
                   <span className="radio__circle" />
@@ -329,6 +382,7 @@ export function Variations() {
                 </button>
               ))}
             </div>
+            {mode === "variable" && <VariableControls value={axes} onChange={setAxes} />}
             {showSlider && (
               <Slider
                 kind="weight"
@@ -344,15 +398,18 @@ export function Variations() {
           </div>
           <pre className="webfont__code">
             <CodeLine>
-              <Tok type="comment">{"<!-- index.html -->"}</Tok>
+              <Tok type="comment">{mode === "variable" ? "<!-- Local preview · index.html -->" : "<!-- index.html -->"}</Tok>
             </CodeLine>
             <CodeLine>
               <Tok type="tag-punct">{"<"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
               <Tok type="tag-punct">{">"}</Tok>
             </CodeLine>
-            <PreconnectLine />
-            <LinkLine fileName={linkFile} />
+            {mode !== "variable" && <PreconnectLine />}
+            <LinkLine url={mode === "variable"
+              ? "./variable/vf.css"
+              : `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${linkFile}`}
+            />
             <CodeLine>
               <Tok type="tag-punct">{"</"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
@@ -362,6 +419,14 @@ export function Variations() {
             <CodeLine>
               <Tok type="comment">{"/* style.css */"}</Tok>
             </CodeLine>
+            {mode === "variable" && (
+              <CssRule
+                selector={<Tok type="selector">body</Tok>}
+                family={VF_FAMILY}
+                weight={axes.wght}
+                opsz={axes.opsz}
+              />
+            )}
             {showNormal && (
               <CssRule
                 selector={<Tok type="selector">{"body"}</Tok>}

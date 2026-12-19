@@ -6,3 +6,4 @@
 // raw global so a single import covers both the version constant and the
 // download URL/label that depend on it.
 declare const __APP_VERSION__: string
+declare const __HAS_VARIABLE__: boolean

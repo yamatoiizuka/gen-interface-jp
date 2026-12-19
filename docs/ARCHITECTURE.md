@@ -425,6 +425,11 @@ Use `font-weight` 100–800 and `opsz` 14–32. No axis synchronization CSS
 is required. The release pipeline and its static web fonts are unchanged.
 See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
 
+When Vite finds the generated `vf.css` at startup, it serves the stylesheet
+and its referenced subsets under `./variable/` and includes them in the site
+build. This enables the two-axis preview in Variations, Web Fonts and Type
+Tester. Without that stylesheet, the site offers only the published static fonts.
+
 #### Input profile and earlier comparisons
 
 After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
