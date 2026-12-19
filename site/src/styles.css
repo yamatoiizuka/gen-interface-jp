@@ -975,10 +975,10 @@ h2 {
 }
 
 .slider__icon--weight .slider__icon-a-large {
-  font-weight: 300;
+  font-weight: 100;
 }
 .slider__icon--weight .slider__icon-a-small {
-  font-weight: 600;
+  font-weight: 800;
 }
 
 /* Show the actual Normal and Display terminals on a shared baseline. */
