@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { HAS_VARIABLE } from "../config";
 import { variableStyle } from "../variable";
 import { SectionHead } from "./SectionHead";
+import { VariableControls } from "./VariableControls";
 import { Slider } from "./Slider";
 
 const JP =
@@ -42,7 +43,7 @@ export function Reading() {
     () => HAS_VARIABLE && location.hash === "#variable",
   );
   const [weight, setWeight] = useState(400);
-  const [opsz, setOpsz] = useState(NORMAL);
+  const [opsz, setOpsz] = useState(variable ? 23 : NORMAL);
   // Keep the precise values when toggling back from a static comparison.
   const display = opsz >= (NORMAL + DISPLAY) / 2;
   const shownOpsz = variable ? opsz : display ? DISPLAY : NORMAL;
@@ -93,30 +94,40 @@ export function Reading() {
               Variable
             </label>
           )}
-          <Slider
-            kind="weight"
-            opsz={shownOpsz}
-            variable={variable}
-            value={shownWeight}
-            min={100}
-            max={800}
-            step={variable ? 1 : 100}
-            onChange={setWeight}
-            label={variable ? String(shownWeight) : WEIGHT_NAMES[shownWeight]}
-            pillLabels={Object.values(WEIGHT_NAMES)}
-          />
-          <Slider
-            kind="opsz"
-            weight={shownWeight}
-            variable={variable}
-            value={shownOpsz}
-            min={NORMAL}
-            max={DISPLAY}
-            step={variable ? 1 : DISPLAY - NORMAL}
-            onChange={setOpsz}
-            label={variable ? String(shownOpsz) : display ? "Display" : "Normal"}
-            pillLabels={["Normal", "Display"]}
-          />
+          {variable ? (
+            <VariableControls
+              value={{ wght: weight, opsz }}
+              onChange={(next) => {
+                setWeight(next.wght);
+                setOpsz(next.opsz);
+              }}
+            />
+          ) : (
+            <>
+              <Slider
+                kind="weight"
+                opsz={shownOpsz}
+                value={shownWeight}
+                min={100}
+                max={800}
+                step={100}
+                onChange={setWeight}
+                label={WEIGHT_NAMES[shownWeight]}
+                pillLabels={Object.values(WEIGHT_NAMES)}
+              />
+              <Slider
+                kind="opsz"
+                weight={shownWeight}
+                value={shownOpsz}
+                min={NORMAL}
+                max={DISPLAY}
+                step={DISPLAY - NORMAL}
+                onChange={setOpsz}
+                label={display ? "Display" : "Normal"}
+                pillLabels={["Normal", "Display"]}
+              />
+            </>
+          )}
         </div>
 
         <div className="reading__rows">

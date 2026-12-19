@@ -345,7 +345,6 @@ export function Variations() {
               <Slider
                 kind="weight"
                 opsz={mode === "display" ? 32 : 14}
-                variable={false}
                 value={weight}
                 min={100}
                 max={800}

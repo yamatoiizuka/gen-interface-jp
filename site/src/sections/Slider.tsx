@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react'
-import { variableStyle } from '../variable'
 
 type AxisProps =
   | { kind: 'size' }
-  | { kind: 'weight'; opsz: number; variable: boolean }
-  | { kind: 'opsz'; weight: number; variable: boolean }
+  | { kind: 'weight'; opsz: number }
+  | { kind: 'opsz'; weight: number }
 
 type Props = AxisProps & {
   value: number
@@ -30,13 +29,11 @@ function iconStyle(props: Props, endpoint: number, distance: number) {
   if (props.kind === 'size') return
   const wght = props.kind === 'weight' ? endpoint : props.weight
   const opsz = props.kind === 'opsz' ? endpoint : props.opsz
-  const font = props.variable
-    ? variableStyle({ wght, opsz })
-    : {
-        fontWeight: wght,
-        fontFamily: opsz === 32 ? '"Gen Interface JP Display", sans-serif' : '"Gen Interface JP", sans-serif',
-      }
-  return { ...font, color: axisGlyphColor(distance) }
+  return {
+    fontWeight: wght,
+    fontFamily: opsz === 32 ? '"Gen Interface JP Display", sans-serif' : '"Gen Interface JP", sans-serif',
+    color: axisGlyphColor(distance),
+  }
 }
 
 export function Slider(props: Props) {
