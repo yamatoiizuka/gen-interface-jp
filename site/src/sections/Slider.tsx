@@ -18,10 +18,9 @@ type Props = {
 // Offset the ExtraBold outlines slightly so both strokes read at icon size.
 function OpticalSizeIcon() {
   return (
-    <svg viewBox="-220 -1200 1600 1300" fill="none" strokeWidth="48" strokeLinejoin="round">
+    <svg viewBox="-220 -1200 1600 1300" fill="none" stroke="#000" strokeWidth="48" strokeLinejoin="round">
       <g transform="scale(1 -1)">
         <path
-          stroke="#f00"
           transform="translate(-35)"
           d="M431 -20Q324 -20 240.5 16.5Q157 53 109.5 126.5Q62 200 62 311Q62 404 95 467.5
              Q128 531 186 570.5Q244 610 319.5 631Q395 652 479 659Q575 668 633.5 677
@@ -35,7 +34,6 @@ function OpticalSizeIcon() {
              Q382 365 382 325Q382 286 401.5 259.5Q421 233 454.5 219.5Q488 206 532 206Z"
         />
         <path
-          stroke="#00f"
           transform="translate(65)"
           d="M421 -18Q316 -18 234 16.5Q152 51 105.5 121Q59 191 59 296Q59 385 91.5 445
              Q124 505 180.5 542.5Q237 580 311.5 599.5Q386 619 469 626Q564 635 621 644.5
