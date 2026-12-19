@@ -46,8 +46,8 @@ if (existsSync(css)) {
 export default defineConfig({
   base: './',
   define: {
-    __HAS_VARIABLE__: files.size > 0,
-    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    'import.meta.env.GEN_HAS_VARIABLE': files.size > 0,
+    'import.meta.env.GEN_APP_VERSION': JSON.stringify(APP_VERSION),
   },
   plugins: [
     react(),

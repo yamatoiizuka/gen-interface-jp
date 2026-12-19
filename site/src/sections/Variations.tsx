@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_VERSION } from "../config";
+import { APP_VERSION, HAS_VARIABLE } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
@@ -63,13 +63,12 @@ const TOOLS: ToolBlock[] = [
   },
 ];
 
-type FontMode = "normal" | "display" | "variable" | "all";
+type FontMode = "normal" | "display" | "variable";
 
 const MODES: { key: FontMode; label: string }[] = [
   { key: "normal", label: "Normal" },
   { key: "display", label: "Display" },
   { key: "variable", label: "Variable" },
-  { key: "all", label: "All" },
 ];
 
 function CodeLine({
@@ -141,14 +140,12 @@ function CssRule({
   selector,
   family,
   weight,
-  weightRange,
   weightName,
   opsz,
 }: {
   selector: ReactNode;
   family: string;
   weight: number;
-  weightRange?: string;
   // When provided, an inline weight-name comment (e.g. "Regular") is rendered
   // after the font-weight value. Hidden at rest via .webfont__code--hover-only,
   // revealed while the slider is hovered or being dragged.
@@ -172,12 +169,6 @@ function CssRule({
         <Tok type="punct">{":"}</Tok>{" "}
         <Tok type="value" hl="weight">{`${weight}`}</Tok>
         <Tok type="punct">{";"}</Tok>
-        {weightRange ? (
-          <>
-            {" "}
-            <Tok type="comment">{`/* ${weightRange} */`}</Tok>
-          </>
-        ) : null}
         {weightName ? (
           <span className="webfont__code--hover-only">
             {" "}
@@ -209,16 +200,7 @@ export function Variations() {
   const [mode, setMode] = useState<FontMode>("normal");
   const [weight, setWeight] = useState(400);
   const [axes, setAxes] = useState(DEFAULT_AXES);
-  const showNormal = mode === "normal" || mode === "all";
-  const showDisplay = mode === "display" || mode === "all";
-  const showSlider = mode === "normal" || mode === "display";
-
-  const linkFile =
-    mode === "all"
-      ? "cdn/all.css"
-      : mode === "normal"
-        ? `cdn/${weight}.css`
-        : `cdn/display-${weight}.css`;
+  const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
 
   // Variations loads after the browser's initial fragment navigation.
   useEffect(() => {
@@ -307,7 +289,7 @@ export function Variations() {
 
         <hr className="variations__rule" />
 
-        {__HAS_VARIABLE__ && (
+        {HAS_VARIABLE && (
           <>
             <link rel="stylesheet" href="./variable/vf.css" />
             <div className="variations__row" id="variable">
@@ -317,17 +299,6 @@ export function Variations() {
                   <span>Type Design</span>{" "}<span>書体デザイン</span>
                 </div>
                 <VariableControls value={axes} onChange={setAxes} />
-                <div className="webfont__copy">
-                  <p>
-                    太さ（wght）は 100 から 800 まで、光学サイズ（opsz）は本文用の
-                    14 から見出し用の 32 まで、和文と欧文を一緒に調整できます。
-                  </p>
-                  <p>
-                    Adjust weight (wght) from 100 to 800 and optical size (opsz)
-                    from 14 for text to 32 for display. Both axes apply to
-                    Japanese and Latin together.
-                  </p>
-                </div>
               </div>
             </div>
             <hr className="variations__rule" />
@@ -369,7 +340,7 @@ export function Variations() {
         <div className="variations__row">
           <div className="webfont__controls">
             <div className="radio-group">
-              {MODES.filter(({ key }) => key !== "variable" || __HAS_VARIABLE__).map(({ key, label }) => (
+              {MODES.filter(({ key }) => key !== "variable" || HAS_VARIABLE).map(({ key, label }) => (
                 <button
                   key={key}
                   type="button"
@@ -382,8 +353,9 @@ export function Variations() {
                 </button>
               ))}
             </div>
-            {mode === "variable" && <VariableControls value={axes} onChange={setAxes} />}
-            {showSlider && (
+            {mode === "variable" ? (
+              <VariableControls value={axes} onChange={setAxes} />
+            ) : (
               <Slider
                 kind="weight"
                 value={weight}
@@ -427,19 +399,15 @@ export function Variations() {
                 opsz={axes.opsz}
               />
             )}
-            {showNormal && (
+            {mode === "normal" && (
               <CssRule
-                selector={<Tok type="selector">{"body"}</Tok>}
+                selector={<Tok type="selector">body</Tok>}
                 family="Gen Interface JP"
-                weight={mode === "all" ? 400 : weight}
-                weightRange={mode === "all" ? "100–800" : undefined}
-                weightName={mode === "all" ? undefined : WEIGHT_NAMES[weight]}
+                weight={weight}
+                weightName={WEIGHT_NAMES[weight]}
               />
             )}
-            {showNormal && showDisplay && (
-              <CodeLine className="webfont__code-line--blank" />
-            )}
-            {showDisplay && (
+            {mode === "display" && (
               <CssRule
                 selector={
                   <>
@@ -449,9 +417,8 @@ export function Variations() {
                   </>
                 }
                 family="Gen Interface JP Display"
-                weight={mode === "all" ? 700 : weight}
-                weightRange={mode === "all" ? "100–800" : undefined}
-                weightName={mode === "all" ? undefined : WEIGHT_NAMES[weight]}
+                weight={weight}
+                weightName={WEIGHT_NAMES[weight]}
               />
             )}
           </pre>

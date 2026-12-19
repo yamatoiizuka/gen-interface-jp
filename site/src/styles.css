@@ -649,7 +649,7 @@ h2 {
 }
 
 /* Controls column: takes the caption-column position (liquid width) and
-   stacks the Normal/Display/All radio group above the weight slider.
+   stacks the Normal/Display/Variable radio group above the weight slider.
    The border-top is the section divider — only spans this column so the
    code pill on the right stays visually attached to the copy above it
    instead of looking like a separate section. The padding-top opens the

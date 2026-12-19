@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { HAS_VARIABLE } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 import { DEFAULT_AXES, variableStyle, type Axes } from "../variable";
@@ -61,35 +62,50 @@ type TesterRowsProps = {
 function TesterRows({ activeStyle, axes, size, sep }: TesterRowsProps) {
   const [values, setValues] = useState<Record<string, string>>({});
 
+  const [sample, setSample] = useState<string>();
+  const [lastEdited, setLastEdited] = useState<string>();
+  const fontSize = `${size / 16}rem`;
+
+  if (activeStyle === "variable") {
+    const initial = lastEdited
+      ? values[lastEdited]
+      : "Tokyo Clear 27℃\n東京 晴れ 27℃";
+    return (
+      <div className="tester__rows" style={{ fontSize }}>
+        <hr className="tester__row-rule" />
+        <textarea
+          className="tester__row-phrase is-active"
+          aria-label="Variable sample"
+          value={sample ?? initial}
+          spellCheck={false}
+          autoComplete="off"
+          rows={2}
+          onChange={(event) => setSample(event.target.value)}
+          style={variableStyle(axes)}
+        />
+        <hr className="tester__row-rule" />
+      </div>
+    );
+  }
+
   const updateValue = (label: string, value: string) => {
+    setLastEdited(label);
     setValues((prev) => ({ ...prev, [label]: value }));
   };
 
   return (
-    <div className="tester__rows" style={{ fontSize: `${size / 16}rem` }}>
-      {ROWS.map(({ weight, label, en, jp }, index) => {
+    <div className="tester__rows" style={{ fontSize }}>
+      {ROWS.map(({ weight, label, en, jp }) => {
         const value = values[label] ?? `${en}${sep}${jp}`;
 
         return (
           <div key={label} className="tester__row">
             <div className="tester__row-head">
               <hr className="tester__row-rule" />
-              {activeStyle !== "variable" && (
-                <span className="tester__row-label">{label}</span>
-              )}
+              <span className="tester__row-label">{label}</span>
             </div>
             <div className="tester__phrase-stack">
-              {activeStyle === "variable" ? (
-                <textarea
-                  className="tester__row-phrase is-active"
-                  aria-label={`Variable sample ${index + 1}`}
-                  value={value}
-                  spellCheck={false}
-                  rows={1}
-                  onChange={(event) => updateValue(label, event.target.value)}
-                  style={variableStyle(axes)}
-                />
-              ) : (
+              {(
                 [
                   ["normal", FAMILY_NORMAL],
                   ["display", FAMILY_DISPLAY],
@@ -140,7 +156,7 @@ export function TypeTester() {
 
           <div className="radio-group">
             {(["normal", "display", "variable"] as const).map((key) =>
-              (key !== "variable" || __HAS_VARIABLE__) && (
+              (key !== "variable" || HAS_VARIABLE) && (
                 <button
                   key={key}
                   type="button"
