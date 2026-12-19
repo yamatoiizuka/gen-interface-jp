@@ -15,10 +15,9 @@ type Props = {
   pillLabels?: string[]
 }
 
-// Fade each axis glyph from black to #d4d4d4 as the slider moves away.
+// Fade each axis glyph from the accent color to #d4d4d4 as the slider moves away.
 function axisGlyphColor(distance: number) {
-  const gray = Math.round(212 * distance)
-  return `rgb(${gray}, ${gray}, ${gray})`
+  return `color-mix(in srgb, var(--color-accent), #d4d4d4 ${distance * 100}%)`
 }
 
 export function Slider({
