@@ -82,6 +82,9 @@ export function Slider(props: Props) {
     window.addEventListener('pointercancel', up)
   }
 
+  const opticalHint = min < 14
+    ? 'Optical size (opsz) · Micro → Normal → Display'
+    : 'Optical size (opsz) · Normal → Display'
   const glyph = { size: 'A', weight: 'a', opsz: 'c', yaku: '「' }[kind]
   const ratio = (value - min) / (max - min)
 
@@ -90,7 +93,7 @@ export function Slider(props: Props) {
       <div className="slider__main">
         <span
           className={`slider__icon slider__icon--${kind}`}
-          title={kind === 'opsz' ? 'Optical size (opsz) · Normal → Display' : axisLabel}
+          title={kind === 'opsz' ? opticalHint : axisLabel}
           aria-hidden="true"
         >
           <span

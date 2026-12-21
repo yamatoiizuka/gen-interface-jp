@@ -1,4 +1,4 @@
-import { HAS_YAKU } from "../config";
+import { HAS_YAKU, MIN_OPSZ } from "../config";
 import { DEFAULT_AXES, type Axes } from "../variable";
 import { Slider } from "./Slider";
 
@@ -45,7 +45,7 @@ export function VariableControls({
         kind="opsz"
         weight={value.wght}
         variable
-        min={14}
+        min={MIN_OPSZ}
         max={32}
         value={value.opsz}
         label={String(value.opsz)}

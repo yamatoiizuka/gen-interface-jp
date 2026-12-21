@@ -429,6 +429,17 @@ YAKU 軸（50〜100）を追加し、既定の 83 では従来の Gen の幅を�
 ss09 を明示すると従来の代替グリフが優先される。
 `tests/test_variable_yaku.py` で送り幅、字面の範囲、仮想点の変化を検証する。
 
+#### 小サイズ向けの Micro 試作
+
+`font.variable_yaku` の後に `PYTHONPATH=src python -m font.variable_micro`、
+`PYTHONPATH=src python -m webfont.variable --micro` を実行する。Vite は
+`inter-2048/micro/webfont/` に CSS があると、この版を優先する。
+opsz は既定値 14 のまま下限を 8 に拡張する。正規化後の負側に和文の横方向の
+仮想点と HVAR の差分を追加する。8 での追加量は漢字系が 40/2048 em、
+かな・約物系が 60/2048 em で、左右に等分する。対象約物 42 文字については
+YAKU 50 と 100 で追加量を相殺する。14 未満の Inter の字形と位置は 14 のまま。
+`tests/test_variable_micro.py` で送り幅と補間を検証する。
+
 #### 入力プロファイルと過去の比較
 
 `font.variable_direct` の後、`PYTHONPATH=src python -m font.variable_compact --raw-only`

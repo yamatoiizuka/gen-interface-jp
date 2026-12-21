@@ -449,6 +449,19 @@ the advance is half an em, at 83 it matches Gen, and at 100 it is one em.
 Explicit ss09 substitutions still select the original alternates.
 `tests/test_variable_yaku.py` checks advances, extents and phantom deltas.
 
+#### Optional Micro optical sizes
+
+After `font.variable_yaku`, run `PYTHONPATH=src python -m font.variable_micro`
+and `PYTHONPATH=src python -m webfont.variable --micro`. Vite prefers
+`inter-2048/micro/webfont/` when its stylesheet exists. This profile keeps
+the opsz default at 14 and extends the minimum to 8. New negative opsz
+regions add horizontal phantom and HVAR deltas to tracked Japanese glyphs.
+At 8 the extra advance is 40/2048 em for the ideograph class and 60/2048 em
+for kana and punctuation, divided evenly between both sides. YAKU cross
+terms cancel the extra spacing at 50 and 100 for the 42 adjustable marks.
+Inter shapes and positioning stay at 14 below Normal. See
+`tests/test_variable_micro.py` for metric and interpolation checks.
+
 #### Input profile and earlier comparisons
 
 After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`

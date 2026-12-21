@@ -124,6 +124,18 @@ two-axis web fonts for eight weights at opsz 14 and 32. The 42 adjustable
 characters measured 64 px at 50 and 128 px at 100. The six excluded
 symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
+### Optional Micro experiment
+
+Extending opsz to 8 with Japanese tracking adds 182,996 bytes to the
+YAKU TTF and 38,084 bytes to its WOFF2 (5,928,668 bytes). The 132
+subsets total 8,764,620 bytes. At opsz 14, 23 and 32, all 19,558
+horizontal advances matched the previous YAKU build at all eight weights.
+
+In macOS Chrome, the split font rendered the same Latin sample across
+eight weights with identical screenshots at 8, 11, 13 and 14. At a CSS
+font size of 128 px, moving from 14 to 8 added 2.5 px to 日 and 3.75 px
+to か, 。 and ・ at weight 400 and YAKU 83.
+
 ### Kerning across subset boundaries
 
 The static 0.8.1 CSS puts period and comma in slice 118 and U+0020

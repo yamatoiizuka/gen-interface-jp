@@ -48,6 +48,20 @@ default of 83. Use 50 for half width and 100 for full width. The six
 fullwidth symbols 〒＃＄＆＊￥ are unaffected.
 Leave ss09 off to control these glyphs with the slider.
 
+### Micro preview
+
+After building the YAKU font, run the following from the repository root.
+
+```bash
+PYTHONPATH=src python -m font.variable_micro
+PYTHONPATH=src python -m webfont.variable --micro --jobs 6
+```
+
+Restart Vite to use this profile in preference to the YAKU and two-axis
+builds. The Variable sliders in Reading and Web Fonts now reach opsz 8.
+Below 14, Japanese tracking expands while Latin remains at Normal.
+Reading starts at 14. Switching to static in this range selects Normal.
+
 ## Development
 
 Run from the repository root:

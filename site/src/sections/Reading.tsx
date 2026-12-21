@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { HAS_VARIABLE } from "../config";
+import { HAS_VARIABLE, MIN_OPSZ } from "../config";
 import { usePreviewFont } from "../usePreviewFont";
 import { YakuSlider } from "./VariableControls";
 import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
@@ -101,7 +101,7 @@ export function Reading() {
             weight={shownWeight}
             variable={variable}
             value={shownOpsz}
-            min={NORMAL}
+            min={variable ? MIN_OPSZ : NORMAL}
             max={DISPLAY}
             step={variable ? 1 : DISPLAY - NORMAL}
             onChange={setOpsz}
