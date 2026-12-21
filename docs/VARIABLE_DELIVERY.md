@@ -110,6 +110,20 @@ selected strategy prioritizes matching the upstream ranges. All 132 files
 total about 8.68 MB. CSS adds about 31 KB gzipped. Byte counts are local
 measurements and vary slightly with timestamps and compression versions.
 
+### Optional YAKU experiment
+
+The three-axis build adds 136,932 bytes to the TTF, 3,608 bytes to
+the single WOFF2 (5,890,148 bytes), and 13,988 bytes across all 132
+subsets. It reuses the two-axis slice plan. The default at 66 retains
+the current spacing at every optical size. This is a piecewise control,
+so 66 is a slider position, not a percentage of the em.
+
+In macOS Chrome at 128 px, all 48 punctuation advances at 66 matched
+the two-axis web fonts for eight weights at opsz 14 and 32. At 0, 42
+measured 64 px. The other six (〒＃＄＆＊￥) use their existing ss09
+widths. At 100, all measured 128 px. The original static files and
+two-axis build remain available separately.
+
 ### Kerning across subset boundaries
 
 The static 0.8.1 CSS puts period and comma in slice 118 and U+0020

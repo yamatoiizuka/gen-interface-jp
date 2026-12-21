@@ -966,7 +966,13 @@ h2 {
   font-weight: 400;
 }
 
-/* Reserve the same width for both axes so the tracks line up. */
+/* Keep the three axis tracks aligned. */
+.slider__icon--yaku {
+  font-feature-settings: "ss09";
+  font-weight: 600;
+}
+
+.slider__icon--yaku,
 .slider__icon--weight,
 .slider__icon--opsz {
   font-size: 1.3125rem;
@@ -1761,6 +1767,7 @@ h2 {
     --slider-thumb-half: 0.56875rem; /* half of 1.1375rem thumb */
   }
   .slider__icon--size .slider__icon-a-large,
+  .slider__icon--yaku,
   .slider__icon--weight,
   .slider__icon--opsz {
     font-size: 1.70625rem; /* 1.3× of 21 */

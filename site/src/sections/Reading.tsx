@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { HAS_VARIABLE } from "../config";
 import { usePreviewFont } from "../usePreviewFont";
-import { VF_FAMILY, variableStyle } from "../variable";
+import { YakuSlider } from "./VariableControls";
+import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 
@@ -43,6 +44,7 @@ export function Reading() {
     () => HAS_VARIABLE && location.hash === "#variable",
   );
   const [weight, setWeight] = useState(400);
+  const [yaku, setYaku] = useState(DEFAULT_AXES.yaku);
   const [opsz, setOpsz] = useState(NORMAL);
   // Keep the precise values when toggling back from a static comparison.
   const display = opsz >= (NORMAL + DISPLAY) / 2;
@@ -52,7 +54,7 @@ export function Reading() {
 
   const { ref, shown, warm } = usePreviewFont(variable ? VF_FAMILY : family, shownWeight);
   const sampleStyle = shown.family === VF_FAMILY
-    ? variableStyle({ wght: weight, opsz })
+    ? variableStyle({ wght: weight, opsz, yaku })
     : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
 
   function warmAlternative() {
@@ -106,6 +108,7 @@ export function Reading() {
             label={variable ? String(shownOpsz) : display ? "Display" : "Normal"}
             pillLabels={["Normal", "Display"]}
           />
+          {variable && <YakuSlider value={yaku} onChange={setYaku} />}
         </div>
 
         <div className="reading__rows" ref={ref}>

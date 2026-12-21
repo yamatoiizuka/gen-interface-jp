@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_VERSION, HAS_VARIABLE } from "../config";
+import { APP_VERSION, HAS_VARIABLE, HAS_YAKU } from "../config";
 import { usePreviewFont } from "../usePreviewFont";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
@@ -143,6 +143,7 @@ function CssRule({
   weight,
   weightName,
   opsz,
+  yaku,
 }: {
   selector: ReactNode;
   family: string;
@@ -152,6 +153,7 @@ function CssRule({
   // revealed while the slider is hovered or being dragged.
   weightName?: string;
   opsz?: number;
+  yaku?: number;
 }) {
   return (
     <>
@@ -186,7 +188,14 @@ function CssRule({
           <CodeLine className="webfont__code-line--indent-2">
             <Tok type="prop">font-variation-settings</Tok>
             <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
-            <Tok type="value" hl="weight">{String(opsz)}</Tok><Tok type="punct">;</Tok>
+            <Tok type="value" hl="weight">{String(opsz)}</Tok>
+            {yaku !== undefined && (
+              <>
+                <Tok type="punct">, </Tok><Tok type="string">{'"YAKU"'}</Tok>{" "}
+                <Tok type="value" hl="weight">{String(yaku)}</Tok>
+              </>
+            )}
+            <Tok type="punct">;</Tok>
           </CodeLine>
         </>
       )}
@@ -390,6 +399,7 @@ export function Variations() {
                 family={family}
                 weight={axes.wght}
                 opsz={axes.opsz}
+                yaku={HAS_YAKU ? axes.yaku : undefined}
               />
             )}
             {mode === "normal" && (

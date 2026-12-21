@@ -1,0 +1,73 @@
+"""Check the optional YAKU profile against the original two-axis VF."""
+
+import pytest
+import uharfbuzz as hb
+from fontTools.ttLib import TTFont
+
+from font.build import PALT_FEATURE_CHARS
+from font.variable_yaku import DEFAULT, OUTPUT, SOURCE, WIDE
+
+pytestmark = pytest.mark.skipif(
+    not (OUTPUT.exists() and SOURCE.exists()), reason="Build font.variable_yaku first"
+)
+
+
+def test_yaku_default():
+    base = hb.Font(hb.Face(SOURCE.read_bytes()))
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    assert [(a.tag, a.default_value) for a in vf.face.axis_infos][-1] == ("YAKU", 66)
+    assert base.face.glyph_count == vf.face.glyph_count
+    for opsz in (14, 32):
+        for weight in range(100, 801, 100):
+            coords = {"wght": weight, "opsz": opsz}
+            base.set_variations(coords)
+            vf.set_variations(coords)
+            for gid in range(base.face.glyph_count):
+                assert vf.get_glyph_h_advance(gid) == base.get_glyph_h_advance(gid)
+            for char in PALT_FEATURE_CHARS:
+                gid = base.get_nominal_glyph(ord(char))
+                assert vf.get_glyph_extents(gid) == base.get_glyph_extents(gid)
+
+
+def test_yaku_spacing():
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    for weight in range(100, 801, 100):
+        for opsz in (14, 23, 32):
+            def measure(value):
+                vf.set_variations({"wght": weight, "opsz": opsz, "YAKU": value})
+                return {
+                    char: (vf.get_glyph_h_advance(gid), vf.get_glyph_extents(gid))
+                    for char in (*PALT_FEATURE_CHARS, "A", ".", "日")
+                    for gid in [vf.get_nominal_glyph(ord(char))]
+                }
+
+            low, mid, normal, high, full = map(measure, (0, 33, DEFAULT, 83, 100))
+            for char in "A.日":
+                assert low[char] == normal[char] == full[char]
+            for char in PALT_FEATURE_CHARS:
+                start, end = low[char][0], full[char][0]
+                assert end == 2048
+                if char not in WIDE:
+                    assert start == 1024
+                else:
+                    assert 1024 < start < normal[char][0]
+                assert abs(2 * mid[char][0] - start - normal[char][0]) <= 2
+                assert abs(2 * high[char][0] - normal[char][0] - end) <= 2
+                box = low[char][1]
+                assert 0 <= box.x_bearing <= start - box.width
+                # HarfBuzz rounds the two bounding edges independently.
+                widths = [m[char][1].width for m in (low, normal, full)]
+                assert max(widths) - min(widths) <= 1
+
+
+def test_yaku_changes_only_horizontal_phantoms():
+    with TTFont(OUTPUT) as vf:
+        cmap = vf.getBestCmap()
+        for char in PALT_FEATURE_CHARS:
+            tuples = vf["gvar"].variations[cmap[ord(char)]]
+            yaku = [t for t in tuples if "YAKU" in t.axes]
+            assert len(yaku) == 4
+            for t in yaku:
+                assert not any(t.coordinates[:-4])
+                assert not any(t.coordinates[-2:])
+                assert all(delta[1] == 0 for delta in t.coordinates[-4:-2])

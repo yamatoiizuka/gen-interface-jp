@@ -55,7 +55,7 @@ def plan(supported):
 
 
 def write_subset(task):
-    path, points, selectors = task
+    source, path, points, selectors = task
     # X and o preserve macOS rasterization. Keep a GDEF mark class in
     # the two slices containing combining tone marks and kana diacritics.
     internal = {ord("X"), ord("o")}
@@ -63,7 +63,7 @@ def write_subset(task):
         internal.add(0x301)
     opts = web._subset_options()
     opts.glyph_names = True
-    font = subset.load_font(str(OUTPUT), opts)
+    font = subset.load_font(str(source), opts)
     worker = subset.Subsetter(options=opts)
     worker.populate(unicodes=sorted(points | internal | selectors))
     worker.subset(font)
@@ -71,20 +71,21 @@ def write_subset(task):
     return path.stat().st_size
 
 
-def build(jobs=4):
-    with TTFont(OUTPUT) as font:
+def build(jobs=4, source=OUTPUT):
+    dest = source.parent / "webfont"
+    with TTFont(source) as font:
         rules = plan(set(font.getBestCmap()))
         selectors = {
             u for table in font["cmap"].tables for u in getattr(table, "uvsDict", {})
         }
-    DEST.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=True)
     tasks = []
     css = []
     for index, (text, points) in enumerate(rules):
         if not points:
             continue
-        path = DEST / f"{index:03}.woff2"
-        tasks.append((path, points, selectors))
+        path = dest / f"{index:03}.woff2"
+        tasks.append((source, path, points, selectors))
         css.append(
             web.font_face_css_minified(
                 "Gen Interface JP VF", "100 800", f"./{path.name}", text
@@ -92,11 +93,16 @@ def build(jobs=4):
         )
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         total = sum(pool.map(write_subset, tasks))
-    (DEST / "vf.css").write_text("\n".join(css), encoding="utf-8")
-    print(DEST, len(tasks), total)
+    (dest / "vf.css").write_text("\n".join(css), encoding="utf-8")
+    print(dest, len(tasks), total)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
-    build(parser.parse_args().jobs)
+    parser.add_argument("--yaku", action="store_true", help="Use the three-axis prototype")
+    args = parser.parse_args()
+    source = OUTPUT
+    if args.yaku:
+        from font.variable_yaku import OUTPUT as source
+    build(args.jobs, source)

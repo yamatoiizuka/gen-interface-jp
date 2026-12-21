@@ -3,6 +3,7 @@ import { variableStyle } from '../variable'
 
 type AxisProps =
   | { kind: 'size' }
+  | { kind: 'yaku' }
   | { kind: 'weight'; opsz: number; variable: boolean }
   | { kind: 'opsz'; weight: number; variable: boolean }
 
@@ -28,6 +29,7 @@ function axisGlyphColor(distance: number) {
 // Each pair shows its own endpoints at the other axis's current value.
 function iconStyle(props: Props, endpoint: number, distance: number) {
   if (props.kind === 'size') return
+  if (props.kind === 'yaku') return { color: axisGlyphColor(distance) }
   const wght = props.kind === 'weight' ? endpoint : props.weight
   const opsz = props.kind === 'opsz' ? endpoint : props.opsz
   const font = props.variable
@@ -43,6 +45,7 @@ export function Slider(props: Props) {
   const { kind, value, min, max, step = 1, onChange, label, pillLabels } = props
   const axisLabel = {
     size: 'Font size',
+    yaku: 'Punctuation width (YAKU)',
     weight: 'Font weight',
     opsz: 'Optical size',
   }[kind]
@@ -79,7 +82,7 @@ export function Slider(props: Props) {
     window.addEventListener('pointercancel', up)
   }
 
-  const glyph = { size: 'A', weight: 'a', opsz: 'c' }[kind]
+  const glyph = { size: 'A', weight: 'a', opsz: 'c', yaku: '「' }[kind]
   const ratio = (value - min) / (max - min)
 
   return (
@@ -100,7 +103,7 @@ export function Slider(props: Props) {
             className={kind === 'size' ? 'slider__icon-a slider__icon-a-small' : undefined}
             style={iconStyle(props, max, 1 - ratio)}
           >
-            {glyph}
+            {kind === 'yaku' ? '」' : glyph}
           </span>
         </span>
         <span

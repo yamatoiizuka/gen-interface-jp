@@ -33,6 +33,20 @@ focusing a family control starts loading its subsets. Selection waits for
 the requested files before swapping the preview. Late results from older
 selections are ignored. Both variable axes reuse the same files.
 
+### Optional punctuation width
+
+After building the two-axis VF, run these commands at the repository root.
+
+```bash
+PYTHONPATH=src python -m font.variable_yaku
+PYTHONPATH=src python -m webfont.variable --yaku --jobs 6
+```
+
+Restart Vite. When `inter-2048/yaku/webfont/vf.css` is present, Reading and
+Web Fonts expose a third slider in Variable mode. The Gen label marks the
+default of 66. Use 0 for compact punctuation and 100 for full width.
+Leave ss09 off to control these glyphs with the slider.
+
 ## Development
 
 Run from the repository root:

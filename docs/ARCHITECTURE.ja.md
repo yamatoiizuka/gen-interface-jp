@@ -417,6 +417,18 @@ Reading、Web Fonts、Type Tester ではホバー、フォーカス、選択時�
 CSS がない環境では公開済みの
 静的フォントのみを表示する。
 
+#### オプションの約物幅軸
+
+`font.variable_inter` の後に `PYTHONPATH=src python -m font.variable_yaku`、
+`PYTHONPATH=src python -m webfont.variable --yaku` を実行する。
+試作は `inter-2048/yaku/` に出力し、分割版の CSS がある場合は LP が優先して使う。
+横組み ss09 の置換元 48 文字に YAKU 軸（0〜100）を追加し、既定の 66 では
+従来の Gen の幅を保つ。横方向の仮想点と HVAR の送り幅だけを変え、
+opsz との交差項で両端のトラッキングを相殺する。0 では 42 文字を半角にし、
+輪郭の広い 〒＃＄＆＊￥ ははみ出しを避けるため ss09 の幅にとどめる。
+100 では全 48 文字を全角にする。ss09 を明示すると従来の代替グリフが優先される。
+`tests/test_variable_yaku.py` で送り幅、字面の範囲、仮想点の変化を検証する。
+
 #### 入力プロファイルと過去の比較
 
 `font.variable_direct` の後、`PYTHONPATH=src python -m font.variable_compact --raw-only`

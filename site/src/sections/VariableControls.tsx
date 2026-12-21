@@ -1,5 +1,25 @@
-import type { Axes } from "../variable";
+import { HAS_YAKU } from "../config";
+import { DEFAULT_AXES, type Axes } from "../variable";
 import { Slider } from "./Slider";
+
+export function YakuSlider({ value, onChange }: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  if (!HAS_YAKU) return null;
+  const label = value === DEFAULT_AXES.yaku ? "Gen" : String(value);
+  return (
+    <Slider
+      kind="yaku"
+      min={0}
+      max={100}
+      value={value}
+      label={label}
+      pillLabels={["100", "Gen"]}
+      onChange={onChange}
+    />
+  );
+}
 
 export function VariableControls({
   value,
@@ -32,6 +52,7 @@ export function VariableControls({
         pillLabels={["32"]}
         onChange={(opsz) => onChange({ ...value, opsz })}
       />
+      <YakuSlider value={value.yaku} onChange={(yaku) => onChange({ ...value, yaku })} />
     </div>
   );
 }

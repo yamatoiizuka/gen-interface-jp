@@ -436,6 +436,19 @@ Different subset boundaries can change kerning even for identical advances.
 Without that stylesheet,
 the site offers only the published static fonts.
 
+#### Optional punctuation width axis
+
+After `font.variable_inter`, run `PYTHONPATH=src python -m font.variable_yaku`
+and `PYTHONPATH=src python -m webfont.variable --yaku`. The prototype lives
+in `inter-2048/yaku/`. The site picks it up when its webfont CSS exists.
+The 48 horizontal ss09 base glyphs use YAKU 0–100 with the existing Gen
+metrics at 66. Only horizontal phantom points and HVAR advances vary.
+Cross terms with opsz cancel optical tracking at both ends. At 0, 42
+glyphs have a half-em advance. The wider 〒＃＄＆＊￥ keep their ss09
+advances to avoid overhang. At 100 all 48 have a one-em advance.
+Explicit ss09 substitutions still select the original alternates.
+`tests/test_variable_yaku.py` checks advances, extents and phantom deltas.
+
 #### Input profile and earlier comparisons
 
 After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
