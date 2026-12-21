@@ -58,7 +58,7 @@ PYTHONPATH=src python -m webfont.variable --micro --jobs 6
 ```
 
 Restart Vite to use this profile in preference to the YAKU and two-axis
-builds. The Variable sliders in Reading and Web Fonts now reach opsz 10.
+builds. The Variable sliders in Reading and Web Fonts now reach opsz 8.
 Below 14, Japanese tracking expands while Latin remains at Normal.
 Reading starts at 14. Switching to static in this range selects Normal.
 

@@ -3,7 +3,7 @@
 ## Current draft — inter-2048/micro
 
 The delivery candidate combines Normal and Display in one 2048 UPM font
-(13.12 MB TTF, 5.93 MB WOFF2). Use wght 100–800, opsz 10–32 and
+(13.12 MB TTF, 5.93 MB WOFF2). Use wght 100–800, opsz 8–32 and
 YAKU 50–100. The defaults are 400, 14 and 83. Below opsz 14, only
 Japanese tracking changes. YAKU adjusts 42 punctuation characters. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
 Values outside the supported range can give unintended Japanese weights.
@@ -129,14 +129,16 @@ symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
 ### Micro stage
 
-Extending opsz to 10 with Japanese tracking adds 182,996 bytes to the
-YAKU TTF and 39,724 bytes to its WOFF2 (5,930,308 bytes). The 132
-subsets total 8,764,288 bytes. At opsz 14, 23 and 32, all 19,558
+Extending opsz to 8 with Japanese tracking adds 182,996 bytes to the
+YAKU TTF and 38,324 bytes to its WOFF2 (5,928,908 bytes). The 132
+subsets total 8,764,960 bytes. At opsz 14, 23 and 32, all 19,558
 horizontal advances matched the previous YAKU build at all eight weights.
+At opsz 8, all advances matched the former opsz 10 endpoint across all
+eight weights at YAKU 50, 83 and 100.
 
 In macOS Chrome, the split font rendered the same Latin sample across
-eight weights with identical screenshots at 10, 11, 12, 13 and 14. At a CSS
-font size of 128 px, moving from 14 to 10 added 1.6875 px to 日 and 2.5 px
+eight weights with identical screenshots at every integer opsz from 8 to 14. At a CSS
+font size of 128 px, moving from 14 to 8 added 1.6875 px to 日 and 2.5 px
 to か, 。 and ・ at weight 400 and YAKU 83.
 
 ### Kerning across subset boundaries

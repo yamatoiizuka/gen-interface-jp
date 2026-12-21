@@ -101,7 +101,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
     profile = parser.add_mutually_exclusive_group()
-    profile.add_argument("--micro", action="store_true", help="Use YAKU with opsz 10–32")
+    profile.add_argument("--micro", action="store_true", help="Use YAKU with opsz 8–32")
     profile.add_argument("--yaku", action="store_true", help="Use the three-axis prototype")
     args = parser.parse_args()
     source = OUTPUT

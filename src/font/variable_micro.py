@@ -12,7 +12,7 @@ from .variable_delivery import encode
 from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
-MICRO = 10
+MICRO = 8
 
 
 def japanese_glyphs(font):
