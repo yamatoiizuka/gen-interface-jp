@@ -1,10 +1,11 @@
 # Gen Interface JP variable delivery
 
-## Current draft — inter-2048
+## Current draft — inter-2048/micro
 
 The delivery candidate combines Normal and Display in one 2048 UPM font
-(12.80 MB TTF, 5.89 MB WOFF2). Regular is the default. Use wght 100–800 and
-opsz 14–32. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
+(13.12 MB TTF, 5.93 MB WOFF2). Use wght 100–800, opsz 10–32 and
+YAKU 50–100. The defaults are 400, 14 and 83. Below opsz 14, only
+Japanese tracking changes. YAKU adjusts 42 punctuation characters. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
 Values outside the supported range can give unintended Japanese weights.
 
 Run from the repository root with the development dependencies and vendor
@@ -16,13 +17,15 @@ python -m font.variable_direct
 python -m font.variable_compact --raw-only
 python -m font.variable_delivery
 python -m font.variable_inter
-python -m webfont.variable --jobs 6
+python -m font.variable_yaku
+python -m font.variable_micro
+python -m webfont.variable --micro --jobs 6
 python -m pytest -q
 ```
 
 The last two build commands write `GenInterfaceJP-VF.{ttf,woff2}` and
 `webfont/vf.css` plus numbered WOFF2 files under
-`dist/variable/delivery/inter-2048/`. Install the CSS and its sibling fonts
+`dist/variable/delivery/inter-2048/micro/`. Install the CSS and its sibling fonts
 together. Preserve rule order and let the browser choose subsets on demand.
 
 ```css
@@ -30,7 +33,7 @@ body {
   font-family: "Gen Interface JP VF", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14;
+  font-variation-settings: "opsz" 14, "YAKU" 83;
 }
 h1 {
   font-weight: 700;
@@ -110,7 +113,7 @@ selected strategy prioritizes matching the upstream ranges. All 132 files
 total about 8.68 MB. CSS adds about 31 KB gzipped. Byte counts are local
 measurements and vary slightly with timestamps and compression versions.
 
-### Optional YAKU experiment
+### YAKU stage
 
 The three-axis build adds 136,624 bytes to the TTF, 4,044 bytes to
 the single WOFF2 (5,890,584 bytes), and 14,848 bytes across all 132
@@ -124,7 +127,7 @@ two-axis web fonts for eight weights at opsz 14 and 32. The 42 adjustable
 characters measured 64 px at 50 and 128 px at 100. The six excluded
 symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
-### Optional Micro experiment
+### Micro stage
 
 Extending opsz to 10 with Japanese tracking adds 182,996 bytes to the
 YAKU TTF and 39,724 bytes to its WOFF2 (5,930,308 bytes). The 132
