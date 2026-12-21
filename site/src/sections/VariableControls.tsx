@@ -11,7 +11,7 @@ export function YakuSlider({ value, onChange }: {
   return (
     <Slider
       kind="yaku"
-      min={0}
+      min={50}
       max={100}
       value={value}
       label={label}

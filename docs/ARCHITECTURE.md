@@ -441,11 +441,11 @@ the site offers only the published static fonts.
 After `font.variable_inter`, run `PYTHONPATH=src python -m font.variable_yaku`
 and `PYTHONPATH=src python -m webfont.variable --yaku`. The prototype lives
 in `inter-2048/yaku/`. The site picks it up when its webfont CSS exists.
-The 48 horizontal ss09 base glyphs use YAKU 0–100 with the existing Gen
-metrics at 66. Only horizontal phantom points and HVAR advances vary.
-Cross terms with opsz cancel optical tracking at both ends. At 0, 42
-glyphs have a half-em advance. The wider 〒＃＄＆＊￥ keep their ss09
-advances to avoid overhang. At 100 all 48 have a one-em advance.
+The YAKU axis covers 42 horizontal
+ss09 base glyphs. The fullwidth symbols 〒＃＄＆＊￥ retain their original
+spacing throughout. Only horizontal phantom points and HVAR advances
+vary. Cross terms with opsz cancel optical tracking at both ends. At 50
+the advance is half an em, at 83 it matches Gen, and at 100 it is one em.
 Explicit ss09 substitutions still select the original alternates.
 `tests/test_variable_yaku.py` checks advances, extents and phantom deltas.
 

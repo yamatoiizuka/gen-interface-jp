@@ -44,7 +44,8 @@ PYTHONPATH=src python -m webfont.variable --yaku --jobs 6
 
 Restart Vite. When `inter-2048/yaku/webfont/vf.css` is present, Reading and
 Web Fonts expose a third slider in Variable mode. The Gen label marks the
-default of 66. Use 0 for compact punctuation and 100 for full width.
+default of 83. Use 50 for half width and 100 for full width. The six
+fullwidth symbols 〒＃＄＆＊￥ are unaffected.
 Leave ss09 off to control these glyphs with the slider.
 
 ## Development

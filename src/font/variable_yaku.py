@@ -11,8 +11,9 @@ from .variable_delivery import encode
 from .variable_inter import OUTPUT as SOURCE, STORES
 
 OUTPUT = SOURCE.parent / "yaku" / SOURCE.name
-DEFAULT = round(100 * (1 - RUNTIME_PALT_BASE_SCALE))
-WIDE = "〒＃＄＆＊￥"
+DEFAULT = round(100 - 50 * RUNTIME_PALT_BASE_SCALE)
+# Fullwidth symbols outside the half-em punctuation group keep Gen spacing.
+PUNCTUATION = tuple(c for c in PALT_FEATURE_CHARS if c not in "〒＃＄＆＊￥")
 LOW = (-1, -1, 0)
 HIGH = (0, 1, 1)
 
@@ -37,7 +38,7 @@ def add_axis(font):
     axis = Axis()
     axis.axisTag = "YAKU"
     axis.axisNameID = font["name"].addName("Punctuation Width")
-    axis.minValue, axis.defaultValue, axis.maxValue = 0, DEFAULT, 100
+    axis.minValue, axis.defaultValue, axis.maxValue = 50, DEFAULT, 100
     fvar = font["fvar"]
     fvar.axes.append(axis)
     for instance in fvar.instances:
@@ -74,11 +75,11 @@ def add_spacing(font):
         regions.Region.append(buildVarRegion(support, ["wght", "opsz", "YAKU"]))
     regions.RegionCount = len(regions.Region)
     rows = []
-    for char in PALT_FEATURE_CHARS:
+    for char in PUNCTUATION:
         name = cmap[ord(char)]
         width, left = metrics[name]
         narrow, bearing = metrics[ss09[name]]
-        minimum = narrow if char in WIDE else em // 2
+        minimum = em // 2
         # Follow ss09's asymmetric placement for opening/closing brackets.
         # Extrapolate its bearing slope in the opposite direction at full width.
         slope = (left - bearing) / (width - narrow)

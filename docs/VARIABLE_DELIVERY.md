@@ -112,17 +112,17 @@ measurements and vary slightly with timestamps and compression versions.
 
 ### Optional YAKU experiment
 
-The three-axis build adds 136,932 bytes to the TTF, 3,608 bytes to
-the single WOFF2 (5,890,148 bytes), and 13,988 bytes across all 132
-subsets. It reuses the two-axis slice plan. The default at 66 retains
-the current spacing at every optical size. This is a piecewise control,
-so 66 is a slider position, not a percentage of the em.
+The three-axis build adds 136,624 bytes to the TTF, 4,044 bytes to
+the single WOFF2 (5,890,584 bytes), and 14,848 bytes across all 132
+subsets. It reuses the two-axis slice plan. YAKU runs from 50 to 100.
+The default of 83 corresponds to the existing 34% reduction of the
+half-em spacing difference before tracking. Actual default advances
+preserve Gen's optical tracking and can vary by character.
 
-In macOS Chrome at 128 px, all 48 punctuation advances at 66 matched
-the two-axis web fonts for eight weights at opsz 14 and 32. At 0, 42
-measured 64 px. The other six (〒＃＄＆＊￥) use their existing ss09
-widths. At 100, all measured 128 px. The original static files and
-two-axis build remain available separately.
+In macOS Chrome at 128 px, all 48 tested advances at 83 matched the
+two-axis web fonts for eight weights at opsz 14 and 32. The 42 adjustable
+characters measured 64 px at 50 and 128 px at 100. The six excluded
+symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
 ### Kerning across subset boundaries
 
