@@ -434,9 +434,9 @@ ss09 を明示すると従来の代替グリフが優先される。
 `font.variable_yaku` の後に `PYTHONPATH=src python -m font.variable_micro`、
 `PYTHONPATH=src python -m webfont.variable --micro` を実行する。Vite は
 `inter-2048/micro/webfont/` に CSS があると、この版を優先する。
-opsz は既定値 14 のまま下限を 8 に拡張する。正規化後の負側に和文の横方向の
-仮想点と HVAR の差分を追加する。8 での追加量は漢字系が 40/2048 em、
-かな・約物系が 60/2048 em で、左右に等分する。対象約物 42 文字については
+opsz は既定値 14 のまま下限を 10 に拡張する。正規化後の負側に和文の横方向の
+仮想点と HVAR の差分を追加する。10 での追加量は漢字系が 27/2048 em、
+かな・約物系が 40/2048 em で、左右にほぼ等分する。対象約物 42 文字については
 YAKU 50 と 100 で追加量を相殺する。14 未満の Inter の字形と位置は 14 のまま。
 `tests/test_variable_micro.py` で送り幅と補間を検証する。
 

@@ -15,7 +15,7 @@ def test_original_range():
     base = hb.Font(hb.Face(SOURCE.read_bytes()))
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
     axis = vf.face.axis_infos[1]
-    assert (axis.tag, axis.min_value, axis.default_value, axis.max_value) == ("opsz", 8, 14, 32)
+    assert (axis.tag, axis.min_value, axis.default_value, axis.max_value) == ("opsz", 10, 14, 32)
     assert vf.face.glyph_count == base.face.glyph_count
     for w in range(100, 801, 100):
         for o in (14, 23, 32):
@@ -39,13 +39,15 @@ def test_micro_tracking():
                 }
 
             normal = measure(14)
-            for opsz in (8, 11):
+            for opsz in (10, 11, 12, 13):
                 small = measure(opsz)
                 for char, (width, box) in normal.items():
                     if char.isascii() or char == "〰" or (char in PUNCTUATION and yaku != 83):
                         assert small[char] == normal[char]
                         continue
-                    extra = (40 if char in "日漢字　" else 60) * (14 - opsz) // 6
-                    assert small[char][0] == width + extra
+                    scale = (14 - opsz) / 4
+                    advance, left = (27, 13) if char in "日漢字　" else (40, 20)
+                    extra = advance * scale
+                    assert abs(small[char][0] - width - extra) <= 0.5
                     if box and box.width:
-                        assert abs(small[char][1].x_bearing - box.x_bearing - extra / 2) <= 1
+                        assert abs(small[char][1].x_bearing - box.x_bearing - left * scale) <= 1

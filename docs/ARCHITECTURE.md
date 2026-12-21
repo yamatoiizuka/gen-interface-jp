@@ -454,10 +454,10 @@ Explicit ss09 substitutions still select the original alternates.
 After `font.variable_yaku`, run `PYTHONPATH=src python -m font.variable_micro`
 and `PYTHONPATH=src python -m webfont.variable --micro`. Vite prefers
 `inter-2048/micro/webfont/` when its stylesheet exists. This profile keeps
-the opsz default at 14 and extends the minimum to 8. New negative opsz
+the opsz default at 14 and extends the minimum to 10. New negative opsz
 regions add horizontal phantom and HVAR deltas to tracked Japanese glyphs.
-At 8 the extra advance is 40/2048 em for the ideograph class and 60/2048 em
-for kana and punctuation, divided evenly between both sides. YAKU cross
+At 10 the extra advance is 27/2048 em for the ideograph class and 40/2048 em
+for kana and punctuation, divided as evenly as possible. YAKU cross
 terms cancel the extra spacing at 50 and 100 for the 42 adjustable marks.
 Inter shapes and positioning stay at 14 below Normal. See
 `tests/test_variable_micro.py` for metric and interpolation checks.

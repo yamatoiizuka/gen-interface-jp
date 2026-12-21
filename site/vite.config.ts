@@ -50,7 +50,7 @@ export default defineConfig({
   base: './',
   define: {
     'import.meta.env.GEN_HAS_YAKU': Boolean(profile),
-    'import.meta.env.GEN_MIN_OPSZ': profile === 'micro' ? 8 : 14,
+    'import.meta.env.GEN_MIN_OPSZ': profile === 'micro' ? 10 : 14,
     'import.meta.env.GEN_HAS_VARIABLE': files.size > 0,
     'import.meta.env.GEN_APP_VERSION': JSON.stringify(APP_VERSION),
   },

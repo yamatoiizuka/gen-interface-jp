@@ -12,7 +12,7 @@ from .variable_delivery import encode
 from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
-MICRO = 8
+MICRO = 10
 
 
 def japanese_glyphs(font):
@@ -74,11 +74,11 @@ def add_micro(font):
         # Preserve the existing two tracking classes, including the
         # ideographic space and variants. Split the extra width evenly.
         if name in punctuation:
-            changes = [60, -60, -60]  # Keep both YAKU endpoints exact.
+            changes = [40, -40, -40]  # Keep both YAKU endpoints exact.
         elif data.VarRegionIndex == [0] and row[0] in (-56, -57):
-            changes = [40]
+            changes = [27]
         elif data.VarRegionIndex == [0] and row[0] in (-85, -86):
-            changes = [60]
+            changes = [40]
         else:
             raise ValueError(f"Unexpected optical spacing for {name}: {row}")
         if old not in indices:
@@ -90,7 +90,7 @@ def add_micro(font):
         count = len(tuples[0].coordinates) - 4
         for support, delta in zip(supports, changes):
             half = delta // 2
-            points = [None] * count + [(-half, 0), (half, 0), None, None]
+            points = [None] * count + [(-half, 0), (delta - half, 0), None, None]
             tuples.append(TupleVariation(support, points))
     store.VarDataCount = len(store.VarData)
 

@@ -126,14 +126,14 @@ symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
 ### Optional Micro experiment
 
-Extending opsz to 8 with Japanese tracking adds 182,996 bytes to the
-YAKU TTF and 38,084 bytes to its WOFF2 (5,928,668 bytes). The 132
-subsets total 8,764,620 bytes. At opsz 14, 23 and 32, all 19,558
+Extending opsz to 10 with Japanese tracking adds 182,996 bytes to the
+YAKU TTF and 39,724 bytes to its WOFF2 (5,930,308 bytes). The 132
+subsets total 8,764,288 bytes. At opsz 14, 23 and 32, all 19,558
 horizontal advances matched the previous YAKU build at all eight weights.
 
 In macOS Chrome, the split font rendered the same Latin sample across
-eight weights with identical screenshots at 8, 11, 13 and 14. At a CSS
-font size of 128 px, moving from 14 to 8 added 2.5 px to 日 and 3.75 px
+eight weights with identical screenshots at 10, 11, 12, 13 and 14. At a CSS
+font size of 128 px, moving from 14 to 10 added 1.6875 px to 日 and 2.5 px
 to か, 。 and ・ at weight 400 and YAKU 83.
 
 ### Kerning across subset boundaries
