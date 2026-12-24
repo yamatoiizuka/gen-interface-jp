@@ -235,8 +235,14 @@ ID 17 の Thin に合わせられる。ID 16 は Gen Interface JP Variable、STA
 SemiBold / Bold / ExtraBold、続いて同じ順の Display 8種。
 ファイルを軸指定なしで開いた輪郭は100、Regular の CTFontDescriptor では400を明示した
 輪郭と12字すべてで一致した。14 pt では opsz 14、2048 pt では自動で32。
-CTFontCopyFullName は両方とも末尾が Thin Regular と表示されたため、選択結果は
-名前だけで判定せず、軸値・輪郭・PostScript 名で確認した。
+CoreText は name ID 4 に各インスタンスの名前を足してフルネームを作るため、全インスタンスに
+Thin が挟まる（Gen Interface JP Variable Thin Bold、PostScript 名は
+GenInterfaceJPVariable-Thin_Bold）。既定と Regular はどちらも末尾が Thin Regular になる。
+Noto Sans JP Variable も同じ名前の付け方で同じ結果になるので、そのままにしている。
+ID 25 に PostScript 名の接頭辞 GenInterfaceJPVariable を入れた。
+軸を読まないネイティブアプリやフォントの見本は Thin で表示される。Web 配信は CSS の
+font-weight で決まるので影響しない。
+FreeType 2.13.3 では700で外接矩形が1単位ずれる字がある（送り幅は一致）。
 
 HarfBuzz と CoreText の最大差（輪郭座標 / 送り、フォント単位）は
 50・100・800・900で0 / 0、200・300・500・600で0.0078125 / 0、

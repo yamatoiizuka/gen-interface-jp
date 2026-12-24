@@ -48,6 +48,11 @@ def test_inter_axis_in_built_font():
         assert font["avar"].segments["wght"] == weight_map(font)
         names = font["name"]
         assert names.getDebugName(3).endswith(";GenInterfaceJPVariable-Thin")
+        assert names.getDebugName(1) == names.getDebugName(4) == "Gen Interface JP Variable Thin"
+        assert (names.getDebugName(16), names.getDebugName(17)) == ("Gen Interface JP Variable", "Thin")
+        assert (names.getDebugName(6), names.getDebugName(25)) == (
+            "GenInterfaceJPVariable-Thin", "GenInterfaceJPVariable")
+        assert font["OS/2"].usWeightClass == 100
         assert "Thin" not in names.getDebugName(10)
         assert "Inter Regular" not in names.getDebugName(10)
         assert "Inter Weight" not in {r.toUnicode() for r in names.names}

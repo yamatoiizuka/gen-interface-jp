@@ -124,6 +124,8 @@ def build(grid, target):
     for record in vf["name"].names:
         if record.nameID in names:
             record.string = names[record.nameID]
+    # Variations PostScript name prefix, as in Noto Sans JP Variable.
+    vf["name"].setName("GenInterfaceJPVariable", 25, 3, 1, 0x409)
     fb = FontBuilder(font=vf)
     fb.setupFvar([("wght", 100, 100, 800, "Weight"),
                   ("opsz", 14, 14, 32, "Optical size")],
