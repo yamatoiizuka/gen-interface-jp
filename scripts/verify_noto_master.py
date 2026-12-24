@@ -15,7 +15,10 @@ from font.noto_master import BASELINE, MASTER, NotoSource, noto_positions
 from font.variable import GRID
 
 
-def check(args, names=None):
+BASELINE_DIR = Path(DIST_TTF).parents[1] / "dist-baseline/ttf-0.8.1"
+
+
+def check(args, names=None, root=BASELINE_DIR):
     path, size, weights = args
     font = TTFont(path)
     hbfont = hb.Font(hb.Face(path.read_bytes()))
@@ -23,8 +26,6 @@ def check(args, names=None):
     positions = noto_positions()
     if names is None:
         names = TTFont(MASTER).getGlyphOrder()
-    previous = Path(DIST_TTF).with_name("ttf-0.8.1")
-    root = previous if previous.exists() else Path(DIST_TTF)
     refs = {w: TTFont(root / p.relative_to(DIST_TTF)) for family, w, _, p in GRID
             if family["interOpsz"] == size and w in weights}
     locations = {}
@@ -82,6 +83,8 @@ if __name__ == "__main__":
     parser.add_argument("path", nargs="?", type=Path, default=MASTER)
     parser.add_argument("--ends", action="store_true")
     args = parser.parse_args()
+    if not BASELINE_DIR.is_dir():
+        parser.error(f"Missing reference fonts: {BASELINE_DIR}")
     groups = [[100, 800]] if args.ends else [[100, 200, 300, 400], [500, 600, 700, 800]]
     with ProcessPoolExecutor(max_workers=4) as pool:
         for size, rows in pool.map(check, [(args.path, size, group)

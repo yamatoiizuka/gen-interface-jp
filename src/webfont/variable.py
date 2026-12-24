@@ -1,4 +1,4 @@
-"""Build a separate, offline set of variable web fonts for the draft."""
+"""Subset the three-axis Micro font for the site."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -6,7 +6,7 @@ from concurrent.futures import ProcessPoolExecutor
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-from font.variable_inter import OUTPUT
+from font.variable_micro import OUTPUT
 
 from . import build as web
 
@@ -94,19 +94,11 @@ def build(jobs=4, source=OUTPUT):
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         total = sum(pool.map(write_subset, tasks))
     (dest / "vf.css").write_text("\n".join(css), encoding="utf-8")
-    print(dest, len(tasks), total)
+    print(dest, len(tasks), "WOFF2 bytes", total, "CSS bytes", (dest / "vf.css").stat().st_size)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
-    profile = parser.add_mutually_exclusive_group()
-    profile.add_argument("--micro", action="store_true", help="Use YAKU with opsz 8–32")
-    profile.add_argument("--yaku", action="store_true", help="Use the three-axis prototype")
-    args = parser.parse_args()
-    source = OUTPUT
-    if args.micro:
-        from font.variable_micro import OUTPUT as source
-    elif args.yaku:
-        from font.variable_yaku import OUTPUT as source
-    build(args.jobs, source)
+    parser.add_argument("--micro", action="store_true", help="Use the Micro font (default)")
+    build(parser.parse_args().jobs)

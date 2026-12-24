@@ -40,15 +40,15 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --frozen --extra dev
 
-      - name: Run Python tests
-        run: uv run --frozen --extra dev pytest
-
-      - name: Install site dependencies
+      - name: Install and lint site dependencies
         working-directory: site
-        run: npm ci
+        run: npm ci && npm run lint
 
-      - name: Build Pages artifact
-        run: make site
+      - name: Build fonts and Pages artifact
+        run: make preview
+
+      - name: Test generated fonts and subsets
+        run: uv run --frozen --extra dev pytest
 
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5.0.0

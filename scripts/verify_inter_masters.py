@@ -1,4 +1,4 @@
-"""Compare both VF grids with static Gen's Inter and the compatible direct instances."""
+"""Compare the eight Inter knots with static Gen's Inter and the compatible direct instances."""
 from concurrent.futures import ProcessPoolExecutor
 from string import ascii_letters
 
@@ -11,7 +11,7 @@ from fontTools.varLib.models import supportScalar
 from font.noto_master import latin_names
 from font.variable import GRID, location
 from font.variable_direct import master_path
-from font.variable_inter import SEVEN, OUTPUT
+from font.variable_inter import OUTPUT
 
 
 def instantiate(font, names, loc):
@@ -88,5 +88,5 @@ def check(args):
 
 if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=4) as pool:
-        for row in pool.map(check, [(p, row) for p in (OUTPUT, SEVEN) for row in GRID]):
+        for row in pool.map(check, [(OUTPUT, row) for row in GRID]):
             print(*row, flush=True)

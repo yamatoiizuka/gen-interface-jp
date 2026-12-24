@@ -117,6 +117,13 @@ class NotoSource:
         return g.coordinates, delta, shifts
 
 
+def adjusted_points(points, delta, shifts, scale, t, size):
+    shift = round(shifts[size] - shifts[14])
+    return [(round(scale * (x + t * dx) + shifts[14]) + shift,
+             round(scale * (y + t * dy) + BASELINE))
+            for (x, y), (dx, dy) in zip(points, delta, strict=True)]
+
+
 def build():
     font = TTFont(DIRECT / VF.name)
     del font["gvar"]
@@ -147,23 +154,17 @@ def build():
         if glyph.numberOfContours:
             points, delta, shifts = source.geometry(name)
             assert len(points) == len(glyph.coordinates), name
-        # Phantom advances follow the same eight samples as HVAR, including
-        # when exporting a static instance with a gvar-only instancer.
-        widths = [m["hmtx"][name][0] for _, _, m in grid]
-        width_deltas = metrics.getDeltas(widths)
+        # Widths follow all eight HVAR knots. Vertical origins follow the
+        # outline model, omitting intermediate direct rounding noise.
+        width_deltas = metrics.getDeltas([m["hmtx"][name][0] for _, _, m in grid])
         for size, w, master in outlines:
             coords = []
             if glyph.numberOfContours:
-                t = positions[w]
-                shift = round(shifts[size] - shifts[14])
-                coords = [(round(a * (x + t * dx) + shifts[14]) + shift,
-                           round(a * (y + t * dy) + BASELINE))
-                          for (x, y), (dx, dy) in zip(points, delta, strict=True)]
-            width = width_deltas[0]
+                coords = adjusted_points(points, delta, shifts, a, positions[w], size)
             height, tsb = master["vmtx"][name]
             top = getattr(master["glyf"][name], "yMax", 0) + tsb
             instances.append(GlyphCoordinates(coords + [
-                (0, 0), (width, 0), (0, top), (0, top - height)]))
+                (0, 0), (width_deltas[0], 0), (0, top), (0, top - height)]))
         base, *deltas = model.getDeltas(instances)
         font["glyf"]._setCoordinates(name, base.copy(), font["hmtx"].metrics, font["vmtx"].metrics)
         variations[name] = []

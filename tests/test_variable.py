@@ -1,4 +1,4 @@
-"""Regression tests for the local VF experiment."""
+"""Regression tests for the direct VF grid."""
 from fontTools.misc.fixedTools import floatToFixedToFloat
 
 from font.variable import GRID, grid_model, location
@@ -34,7 +34,7 @@ def test_direct_sources_are_isolated(tmp_path, monkeypatch):
     doc = direct.DesignSpaceDocument.fromfile(tmp_path / "GenInterfaceJP.designspace")
     assert len(doc.sources) == len(doc.instances) == len(GRID) == 16
     assert doc.findDefault().name == "GenInterfaceJP-Regular"
-    assert calls == [((direct.direct_grid(), tmp_path / direct.VF.name), {"direct": True})]
+    assert calls == [((direct.direct_grid(), tmp_path / direct.VF.name), {})]
     for src, (family, w, _, path) in zip(doc.sources, GRID):
         assert src.path == str(tmp_path / "masters" / path.parent.name / path.name)
         assert src.designLocation == {"Weight": w, "Optical size": family["interOpsz"]}

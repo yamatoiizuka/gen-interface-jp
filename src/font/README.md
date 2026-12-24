@@ -1,35 +1,28 @@
-# Font Baking
+# Gen Interface JP font build
 
-This is the core pipeline for Gen Interface JP.
+Run commands at the repository root with the development dependencies
+(`uv sync --frozen --extra dev`) and the bundled fonts in `vendor/fonts/`.
+Install site dependencies with `npm ci --prefix site` before building the site.
 
-It builds the downloadable font families by merging Inter / Inter Display with
-proportional Noto Sans JP, then applying the spacing and metric adjustments
-defined for this project.
+| Target | Outputs |
+| --- | --- |
+| `make masters` | Compatible Inter/Noto grid and adjusted Japanese master |
+| `make font` | Sixteen static TTFs in `dist/ttf/` |
+| `make variable` | Two-axis, YAKU and Micro TTFs and WOFF2s in `dist/variable/` |
+| `make variable-webfont` | Micro CSS and 132 slices in `dist/variable/micro/webfont/` |
+| `make preview` | Static TTFs, variable fonts, subsets and `site/dist/` |
+| `make webfont` | Static webfont package input in `dist/webfont/gen-interface-jp/` |
 
-Source fonts are read from `vendor/fonts/`:
+The targets build their prerequisites. For incremental work after `make masters`,
+run `PYTHONPATH=src .venv/bin/python -m font.build normal Regular` to regenerate
+one static face. Keep `dist/variable/direct/` (including `work/` and `masters/`)
+and `dist/variable/master/` together. Rebuild both after vendor or spacing changes.
 
-```text
-vendor/fonts/
-  Inter-4.1/
-  Noto_Sans_JP/
-```
+`variable_direct` uses vendor variable inputs at eight weights and two optical
+sizes. `noto_master` evaluates the original Noto outlines with the spacing
+decisions from that grid. Static exports use official Inter faces except at
+the two adjusted edges. Variable builds reuse the complete direct Inter grid
+and map it to the Japanese weight curve. The site consumes Micro.
 
-Outputs:
-
-```text
-dist/ttf/
-```
-
-Use the Makefile entry point:
-
-```bash
-make font
-```
-
-Direct module execution:
-
-```bash
-PYTHONPATH=src python3 -m font.build
-```
-
-Generated outputs stay under `dist/` and are not committed.
+See [architecture](../../docs/ARCHITECTURE.md) and
+[variable delivery](../../docs/VARIABLE_DELIVERY.md) for checks and limitations.

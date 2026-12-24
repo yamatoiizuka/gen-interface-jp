@@ -7,6 +7,7 @@ venv/
 
 # Build output
 dist/
+dist-baseline/
 
 # Scratch verification pages
 scratch.*.html

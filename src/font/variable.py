@@ -1,21 +1,16 @@
-"""Local two-axis experiment. Keep all output separate from release inputs."""
+"""Compile the compatible direct masters and define the shared variation model."""
 from copy import deepcopy
-from io import BytesIO
 from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.ttLib import TTFont
 from fontTools.varLib import _add_BASE, _add_HVAR, _add_VVAR, _add_MVAR, _add_gvar, _merge_OTL
-from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.varLib.models import VariationModel
-from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
 
-from .build import (DIST, FAMILIES, INTER_VARIABLE, INTER_VARIABLE_EDGE_WEIGHTS,
-                    WEIGHTS, _final_ttf_path)
+from .build import DIST, FAMILIES, WEIGHTS, _final_ttf_path
 
-OUT = Path(DIST) / "variable" / "final"
-VF = OUT / "GenInterfaceJP-VF.ttf"
+ROOT = Path(DIST) / "variable"
+VF = ROOT / "two-axis" / "GenInterfaceJP-VF.ttf"
 GRID = [(family, w, name, Path(_final_ttf_path(family, name)))
         for family in FAMILIES.values() for w, name, _ in WEIGHTS]
 
@@ -30,19 +25,8 @@ def signature(g):
     return getattr(g, "endPtsOfContours", []), getattr(g, "flags", [])
 
 
-def normalize(font, inter, replacements):
+def normalize(font):
     glyf = font["glyf"]
-    glyphs = inter.getGlyphSet() if replacements else None
-    for n, source in replacements.items():
-        # Decompose only incompatible Latin glyphs to avoid component name
-        # collisions between the upstream and merged glyph orders.
-        recording = DecomposingRecordingPen(glyphs)
-        glyphs[source].draw(recording)
-        pen = TTGlyphPen(None)
-        recording.replay(pen)
-        glyf[n] = pen.glyph()
-        glyf[n].recalcBounds(glyf)
-
     # TrueType variable fonts require xMin == lsb. Preserve the position
     # of each component when its own local origin moves.
     shifts = {n: lsb - getattr(glyf[n], "xMin", 0)
@@ -80,7 +64,7 @@ def grid_model(tags, weights=None):
     return model
 
 
-def build(grid=GRID, target=VF, *, direct=False):
+def build(grid, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     masters = [TTFont(path) for *_, path in grid]
     default = next(i for i, (f, w, _, _) in enumerate(grid)
@@ -90,7 +74,7 @@ def build(grid=GRID, target=VF, *, direct=False):
     for f in masters:
         if f.getGlyphOrder() != order or f.getBestCmap() != base.getBestCmap():
             raise ValueError("Incompatible glyph order or cmap")
-        if direct and f.reader["GSUB"] != base.reader["GSUB"]:
+        if f.reader["GSUB"] != base.reader["GSUB"]:
             raise ValueError("Inconsistent substitution tables in direct masters")
     incompatible = []
     tables = [f["glyf"] for f in masters]
@@ -98,41 +82,24 @@ def build(grid=GRID, target=VF, *, direct=False):
         control = signature(tables[0][n])
         if any(signature(t[n]) != control for t in tables[1:]):
             incompatible.append(n)
-    if direct and incompatible:
-        raise ValueError(f"Unexpected incompatible VF masters: {incompatible[:20]}")
-    replacements = {}
     if incompatible:
-        upstream = TTFont(INTER_VARIABLE)
-        cmap = upstream.getBestCmap()
-        mapped = {n: cmap[c] for c, n in base.getBestCmap().items() if c in cmap}
-        for n in incompatible:
-            replacements[n] = mapped.get(n, n.removesuffix(".sub").removesuffix(".lat"))
-    print("Rebuilding", len(replacements), "glyphs", flush=True)
-    for f, (family, w, name, path) in zip(masters, grid):
-        print(path.name, flush=True)
-        inter = None
-        if replacements:
-            weight = INTER_VARIABLE_EDGE_WEIGHTS.get(name, {}).get("wght", w)
-            instance = instantiateVariableFont(upstream, location(family, weight))
-            buf = BytesIO()
-            instance.save(buf)
-            inter = TTFont(buf)
-        normalize(f, inter, replacements)
-        del f["GSUB"]  # UI name IDs differ. Reuse Regular's substitution table.
+        raise ValueError(f"Unexpected incompatible VF masters: {incompatible[:20]}")
+    for f in masters:
+        normalize(f)
+        del f["GSUB"]
     vf = deepcopy(base)
-    if direct:
-        family_name = "Gen Interface JP Variable"
-        ps_name = "GenInterfaceJPVariable-Regular"
-        names = {
-            1: family_name,
-            3: vf["name"].getDebugName(3).replace(grid[default][-1].stem, ps_name),
-            4: family_name,
-            6: ps_name,
-            16: family_name,
-        }
-        for record in vf["name"].names:
-            if record.nameID in names:
-                record.string = names[record.nameID]
+    family_name = "Gen Interface JP Variable"
+    ps_name = "GenInterfaceJPVariable-Regular"
+    names = {
+        1: family_name,
+        3: vf["name"].getDebugName(3).replace(grid[default][-1].stem, ps_name),
+        4: family_name,
+        6: ps_name,
+        16: family_name,
+    }
+    for record in vf["name"].names:
+        if record.nameID in names:
+            record.string = names[record.nameID]
     fb = FontBuilder(font=vf)
     fb.setupFvar([("wght", 100, 400, 800, "Weight"),
                   ("opsz", 14, 14, 32, "Optical size")],
@@ -159,5 +126,9 @@ def build(grid=GRID, target=VF, *, direct=False):
     vf.save(target)
 
 
-if __name__ == "__main__":
-    build()
+def encode(path):
+    with TTFont(path) as font:
+        font.flavor = "woff2"
+        woff = path.with_suffix(".woff2")
+        font.save(woff)
+    print(path.name, path.stat().st_size, woff.name, woff.stat().st_size, flush=True)

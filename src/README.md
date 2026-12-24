@@ -17,6 +17,7 @@ and release packaging are built from those font outputs.
 Common entry points:
 
 ```bash
+make preview
 make font
 make webfont
 make webfont-benchmark
@@ -27,6 +28,7 @@ make site
 Direct module execution is also possible when `src/` is on `PYTHONPATH`:
 
 ```bash
+make masters
 PYTHONPATH=src python3 -m font.build
 PYTHONPATH=src python3 -m webfont.build --all
 PYTHONPATH=src python3 -m release.build

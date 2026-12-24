@@ -17,50 +17,17 @@ SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 
 ## Variable preview
 
-Follow the [variable delivery build](../docs/VARIABLE_DELIVERY.md) through
-`webfont.variable` before starting Vite. Open `/#variable` on the dev server.
-Reading opens with Variable checked. Its sliders adjust weight (100–800) and
-optical size (14–32) in single units. Unchecking selects the nearest static
-weight and family (Normal at 14, Display at 32). Web Fonts applies its
-own settings to both language samples and the CSS example. Vite serves the generated subsets at `./variable/` and
-copies them into the site build when the generated stylesheet is present.
-Restart Vite after generating the fonts. A checkout without these files
-keeps the static site and its published CDN examples.
+Run `npm ci --prefix site` and `make site` at the repository root to build
+the [Micro preview](../docs/VARIABLE_DELIVERY.md). Vite serves the generated
+`dist/variable/micro/webfont/` files under `./variable/` and copies the CSS
+and its referenced WOFF2 files to `site/dist/variable/`. Running Vite directly
+without these assets leaves the static CDN examples available.
 
-Reading, Web Fonts and Type Tester use `document.fonts.load` with the
-sample text, including the current edits in each tester row. Hovering or
-focusing a family control starts loading its subsets. Selection waits for
-the requested files before swapping the preview. Late results from older
-selections are ignored. Both variable axes reuse the same files.
-
-### Optional punctuation width
-
-After building the two-axis VF, run these commands at the repository root.
-
-```bash
-PYTHONPATH=src python -m font.variable_yaku
-PYTHONPATH=src python -m webfont.variable --yaku --jobs 6
-```
-
-Restart Vite. When `inter-2048/yaku/webfont/vf.css` is present, Reading and
-Web Fonts expose a third slider in Variable mode. The Gen label marks the
-default of 83. Use 50 for half width and 100 for full width. The six
-fullwidth symbols 〒＃＄＆＊￥ are unaffected.
-Leave ss09 off to control these glyphs with the slider.
-
-### Micro preview
-
-After building the YAKU font, run the following from the repository root.
-
-```bash
-PYTHONPATH=src python -m font.variable_micro
-PYTHONPATH=src python -m webfont.variable --micro --jobs 6
-```
-
-Restart Vite to use this profile in preference to the YAKU and two-axis
-builds. The Variable sliders in Reading and Web Fonts now reach opsz 8.
-Below 14, Japanese tracking expands while Latin remains at Normal.
-Reading starts at 14. Switching to static in this range selects Normal.
+Open `/#variable` to enable Variable in Reading. The font axes are weight
+100–800, optical size 8–32 and punctuation width 50–100. The font defaults
+are 400, 14 and 83. Below opsz 14 only Japanese tracking expands. Web Fonts
+has separate controls for its sample and CSS example. Type Tester uses
+Normal and Display rows. Reload Vite after regenerating the fonts.
 
 ## Development
 
@@ -70,8 +37,7 @@ Run from the repository root:
 make serve
 ```
 
-This only starts the Vite development server. Font display depends on the
-published npm CSS.
+This generates Micro subsets before starting Vite.
 
 To run directly inside `site/`:
 
@@ -91,8 +57,7 @@ make site
 small checked-in TTF subsets before Vite bundles the site.
 
 `make site` writes the Vite static build to `site/dist/`, which is also the
-GitHub Pages artifact uploaded by `.github/workflows/pages.yml`. It does not
-bundle font files for site display.
+GitHub Pages artifact uploaded by `.github/workflows/pages.yml`. It includes the local Micro preview.
 
 ## Download URL
 

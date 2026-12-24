@@ -9,10 +9,11 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
-from .variable_delivery import encode
-from .variable_inter import OUTPUT as SOURCE, STORES
+from .variable import encode
+from .noto_master import STORES
+from .variable_inter import OUTPUT as SOURCE
 
-OUTPUT = SOURCE.parent / "yaku" / SOURCE.name
+OUTPUT = SOURCE.parent.parent / "yaku" / SOURCE.name
 DEFAULT = round(100 - 50 * RUNTIME_PALT_BASE_SCALE)
 # Fullwidth symbols outside the half-em punctuation group keep Gen spacing.
 PUNCTUATION = tuple(c for c in PALT_FEATURE_CHARS if c not in "〒＃＄＆＊￥")

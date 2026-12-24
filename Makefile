@@ -10,14 +10,14 @@ PYTHONPATH := src
 PY := PYTHONPATH=$(PYTHONPATH) $(PYTHON)
 
 # One font job per weight (each bakes Noto once for both families).
-FONT_JOBS ?= 8
-WEBFONT_JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+FONT_JOBS ?= 4
+WEBFONT_JOBS ?= 6
 NPM_PACKAGE_DIR := dist/release/npm
 NPM_PUBLISH_FLAGS ?= --access public
 NPM_CACHE ?= $(CURDIR)/.npm-cache
 
 .PHONY: all clean \
-        font verify-edge-instances \
+        masters font variable variable-webfont preview verify-edge-instances \
         webfont webfont-benchmark \
         release npm-pack npm-publish-dry-run npm-publish \
         site serve
@@ -32,10 +32,25 @@ all: release
 
 # Outputs land under dist/ttf/<Family>/. Web delivery goes through
 # `make webfont` (subset WOFF2 served via unicode-range), not full WOFF2.
-font:
+masters:
+	$(PY) -m font.variable_direct
+	$(PY) -m font.noto_master
+
+font: masters
 	$(PY) -m font.build --jobs $(FONT_JOBS)
 
-verify-edge-instances:
+variable: masters
+	$(PY) -m font.variable_inter
+	$(PY) -m font.variable_yaku
+	$(PY) -m font.variable_micro
+
+variable-webfont: variable
+	$(PY) -m webfont.variable --micro --jobs $(WEBFONT_JOBS)
+
+# Static fonts and the complete local site, without release packaging.
+preview: font site
+
+verify-edge-instances: masters
 	$(PY) -m font.build --jobs $(FONT_JOBS) all Thin ExtraBold
 	$(PY) -m font.verify_edge_instances
 
@@ -54,7 +69,7 @@ webfont: font
 # Independent of `make webfont` (which is the --all multi-weight path
 # whose manifest shape differs from what benchmark.mjs reads). Only the
 # normal Regular TTF is needed, so the other 15 TTFs are not rebuilt.
-webfont-benchmark:
+webfont-benchmark: masters
 	$(PY) -m font.build normal Regular
 	$(PY) -m webfont.build --clean --strategy google-japanese --jobs $(WEBFONT_JOBS)
 	$(NODE) src/webfont/benchmark.mjs
@@ -87,11 +102,11 @@ npm-publish: release
 # site/dist/ is also the GitHub Pages artifact (.github/workflows/pages.yml
 # uploads it directly), so this single target serves both local builds and
 # Pages deployments.
-site:
+site: variable-webfont
 	cd site && npm run build
 
 # Local Vite dev server.
-serve:
+serve: variable-webfont
 	cd site && npm run dev
 
 

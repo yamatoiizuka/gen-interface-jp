@@ -8,7 +8,7 @@ from fontTools.unicodedata import script
 from fontTools.varLib.builder import buildVarData, buildVarRegion
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
-from .variable_delivery import encode
+from .variable import encode
 from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, optical_only, vary_halt
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name

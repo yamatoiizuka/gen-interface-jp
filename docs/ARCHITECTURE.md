@@ -1,155 +1,46 @@
 # Gen Interface JP — Architecture
 
-## Overview
+## Shared masters and outputs
 
-Gen Interface JP is a font build pipeline (no app, no UI). A `make` target
-turns vendor sources into distributable TTF / WOFF2 / npm artifacts. Each
-weight passes through three Python stages, then a static demo site
-consumes the published webfont package.
+`make preview` builds 16 static fonts and the local demo site with variable fonts.
+The static package and variable preview share one adjusted Japanese source.
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│  Source                                                            │
-│    vendor/fonts/Inter-4.1/extras/ttf/Inter-{Weight}.ttf            │
-│    vendor/fonts/Inter-4.1/extras/ttf/InterDisplay-{Weight}.ttf     │
-│    vendor/fonts/Inter-4.1/InterVariable.ttf                        │
-│    vendor/fonts/Noto_Sans_JP/NotoSansJP-VariableFont_wght.ttf      │
-└─────────────────────────────┬──────────────────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  font/build.py  (one job per weight)            │
-        │                                                 │
-        │   [1/3] Bake — font-baker, base-only            │
-        │         Noto wght axis → static TTF             │
-        │         metadataMode=inheritBase                │
-        │         output.upm=2048                         │
-        │         (shared by both families)               │
-        │             ↓  then per family:                 │
-        │   [2/3] Proportionalise — proportional.py       │
-        │      palt → hmtx + yakumono ss09                │
-        │         tracking (hmtx + normal-family vmtx)    │
-        │         + strip extreme bbox                    │
-        │             ↓                                   │
-        │   [3/3] Merge — font-baker                      │
-        │         Inter (sub) + proportional Noto (base)  │
-        │         subFont.excludeCodepoints keeps         │
-        │         CJK-conventional symbols on Noto        │
-        │         output.upm=2048, metricsSource=sub      │
-        │         project version + manufacturer stamp    │
-        │         in-memory patch, saved once:            │
-        │           coverage order, vmtx, ss09/halt/vhal, │
-        │           default-ignorable cmap fillers        │
-        │         validate final cmap / glyph references  │
-        │             ↓                                   │
-        │   dist/ttf/  (one TTF per family × weight)      │
-        │                                                  │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  webfont/build.py — unicode-range subsetting    │
-        │     google-japanese strategy (default) →        │
-        │     all.css + per-weight CSS + WOFF2 chunks     │
-        │     dist/webfont/gen-interface-jp/              │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  release/build.py — packaging                   │
-        │     dist/release/github/   → GitHub Releases    │
-        │     dist/release/npm/      → npm publish        │
-        │     dist/release/webfonts/ → GitHub Pages       │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  site/  — Vite static demo                      │
-        │     loads webfont via jsDelivr (npm CDN)        │
-        │     deployed to GitHub Pages                    │
-        └─────────────────────────────────────────────────┘
+```text
+Noto Sans JP Variable + InterVariable.ttf
+  └─ font.variable_direct → dist/variable/direct/{work,masters} + GenInterfaceJP-VF.ttf
+       └─ font.noto_master → dist/variable/master/NotoJP-adjusted.ttf
+            ├─ font.build + Inter / Inter Display → dist/ttf/
+            │    └─ webfont.build → dist/webfont/gen-interface-jp/ → release.build
+            └─ font.variable_inter → dist/variable/two-axis/
+                 └─ font.variable_yaku → dist/variable/yaku/
+                      └─ font.variable_micro → dist/variable/micro/
+                           └─ webfont.variable → micro/webfont/ → site/dist/variable/
 ```
 
-## Data Flow
+### 1. Build masters and combine scripts
 
-### 1. Build a Font Weight (`font.build`)
+1. `font.variable_direct` applies the spacing policy below at eight Noto weights. It
+   samples InterVariable at 125, 200, 300, 400, 500, 600, 700 and 775 for opsz 14 and 32.
+   It saves pre-merge fonts in `work/`, 16 merged masters and a compatible two-axis VF.
+2. `font.noto_master` rebuilds Japanese outlines from Noto's two endpoints. It uses
+   the change in lsb during spacing and rounds once after converting to 2048 UPM,
+   scaling by 0.925 and raising the baseline by 51. Display translates Normal by
+   an integer. Outlines include the bearing shift. IUP tolerance is zero and
+   horizontal advances retain all eight samples. The top and bottom phantom
+   points interpolate between weights 100, 400 and 800, avoiding per-weight
+   rounding fluctuations in the intermediate direct fonts.
+3. For static fonts, `font.build` instantiates the adjusted Japanese gvar and
+   reuses direct's pre-merge layout. It merges the official
+   static Inter faces, using InterVariable at 125 and 775 for the two edges.
+   The Japanese merge uses scale 1 and baselineOffset 0. After punctuation
+   substitution setup, top bearings use the instantiated phantom origins and final bounds.
+4. For variable fonts, combine all eight direct Inter knots with adjusted Japanese
+   outlines. Remap gvar and the HVAR, VVAR, GDEF (GPOS) and BASE stores to the Japanese
+   avar curve. Weight spans 100–800 with default 400. YAKU adds punctuation width
+   50–100 (default 83). Micro extends opsz to 8–32 (default 14). Each stage writes
+   TTF and WOFF2.
 
-```
-For each weight in WEIGHTS:
-  → font-baker bake: variable Noto → static TTF
-                    (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
-                    inheritBase passes designer/OFL/version
-                    through; only weight is stamped. The bake does not
-                    depend on the family, so both families reuse it.
-For each family in FAMILIES at that weight:
-  → choose Inter source:
-      - ExtraLight through Bold use vendor static Inter/InterDisplay TTFs
-      - Thin and ExtraBold are instantiated from InterVariable.ttf:
-          Gen Interface JP         : opsz=14, wght=125 / 775
-          Gen Interface JP Display : opsz=32, wght=125 / 775
-        The generated static instances are stamped back to usWeightClass
-        100 / 800 so output metadata follows the public weight names, not
-        the internal wght-axis coordinates.
-  → load the shared inst, read baseline palt and vhal from Noto Variable and scale
-    both to the active 2048-UPM build grid
-  → bake Noto palt at full strength except ss09 yakumono,
-    whose palt is split into a 34% baked base + 66% ss09 residual
-    (glyphs without palt keep metrics)
-  → make_proportional bakes palt → hmtx (ss09 yakumono via reduced_palt)
-    and removes palt/vpal/halt/vhal/vkrn;
-    horizontal palt residuals and baseline vhal records are held for final
-    ss09 alternates while vertical vpal/vkrn behavior is not exposed
-  → _apply_tracking widens advances + half-balances LSB
-    using reverse-cmap kana / punctuation classification
-    except repeatable no-gap symbols in family["trackingIgnore"]
-  → normal-family vertical tracking adds +9 design units to Japanese
-    vmtx advances before the Inter merge; Display stays at +0
-  → _apply_glyph_spacing applies family["glyphSpacing"] sidebearing tweaks
-  → _strip_extreme_glyphs neutralises vertical iteration marks 〱-〵
-    (1000-UPM design thresholds: yMax > 1200 / yMin < -400)
-  → font-baker merge: Inter source + proportional Noto
-                     subFont.excludeCodepoints = SUB_EXCLUDE_CODEPOINTS
-                     keeps CJK-conventional symbols on Noto;
-                     font-baker also auto-renames glyph-name collisions
-                     (e.g. Inter U+0298 vs Noto U+25CE both `uni25CE`)
-                     family/weight stamped to "Gen Interface JP …"
-                     output.upm=2048 preserves Inter's native grid
-                     metricsSource=sub anchors hhea on Inter
-                     project version stamped into name metadata
-                     manufacturer / manufacturerURL stamped
-  → load the merged TTF once and patch it in memory (saved once at the
-    end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
-    (fontTools reorderGlyphs), then rescale Japanese vmtx against the
-    in-memory proportional Noto
-  → install yakumono-only ss09 against final glyph names: horizontal
-    alternates use palt residuals, while vertical-form alternates use full
-    baseline vhal deltas; without optional spacing, vertical writing stays
-    on the basic full-width grid
-  → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
-    so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
-    chws and vchw are intentionally absent
-  → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
-    and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
-    prevent literal composers from rendering tofu for emoji variation
-    selectors or ZWJ after a base text symbol resolved to Gen Interface JP;
-    format 14 UVS data is not modified.
-  → save, then reload and validate final TTF integrity: .notdef at GID 0,
-    maxp count, cmap targets, composite components, and GSUB/GPOS compilation
-```
-
-`font.build --jobs N` dispatches one job per weight in parallel; each job
-bakes Noto once and then builds every selected family from that bake. The
-Makefile uses `FONT_JOBS ?= 8`, so `make font` builds the full 2-family ×
-8-weight TTF matrix with one worker per weight. Jobs run as plain child
-interpreters (`src/parallel.py`) rather than `ProcessPoolExecutor`, whose
-spawn path has hung on macOS/pyenv (issue #33). SIGINT / SIGTERM are
-deferred while the runner is active (`deferred_signals`): they are recorded,
-checked at safe points, and re-raised only after every started child has been
-terminated and reaped (kill fallback after 10 s). A recorded signal wins
-over a child failure, which is kept as its `__cause__`. Handler swaps always run
-to completion: if a handler raises midway (for example a SIGINT taken by
-another thread, which Python still handles on the main thread), the swap is
-retried and the interruption re-raised only once every handler is set.
-Blocking both signals with `pthread_sigmask` on the calling thread narrows the
-window further where available, but is not relied on. The same cleanup applies on a child failure. `webfont.build` holds the deferral across its whole temp task
-directory lifetime. The shared Noto bake is
-scoped by weight; proportional intermediates are scoped by family and weight.
+See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
 ### 2. Subset for the Web (`webfont.build`)
 
@@ -179,7 +70,7 @@ require dist/ttf/ + dist/webfont/gen-interface-jp/
   → manifest.json with version, tag, asset URLs
 ```
 
-## Build Pipeline (`font/build.py`)
+## Direct master preparation (`font/build.py`)
 
 ### Stage 1 — Bake variable to static
 
@@ -348,213 +239,6 @@ are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
 CSS `text-spacing-trim` activates in either writing mode. Contextual `chws`
 and `vchw` are not created.
 
-### Local variable font experiment
-
-Run the following modules in order with the development dependencies installed.
-
-```sh
-PYTHONPATH=src python -m font.variable
-PYTHONPATH=src python -m font.variable_export
-PYTHONPATH=src python -m font.variable_size
-```
-
-The first command uses the 16 current TTFs as source masters for one
-`wght` (100–800, default 400) and `opsz` (14–32, default 14) font.
-It aligns horizontal origins, rebuilds incompatible glyphs from Inter
-Variable at the tuned weights, and shares Regular's GSUB. The second
-command uses ofl-font-baker's instance and metadata helpers on the VF
-and checks the results against the original TTFs. Outline comparisons
-expand composites and normalize the origin by the left sidebearing.
-The last command compares full TTF and WOFF2 sizes with two single-axis
-fonts derived by pinning optical size. All output stays in `dist/variable/final/`.
-This experiment uses internal fontTools and baker APIs and runs separately
-from the release pipeline.
-
-#### Shared masters from the vendor variable fonts
-
-```sh
-PYTHONPATH=src python -m font.variable_direct
-PYTHONPATH=src python -m font.variable_export --direct
-PYTHONPATH=src python -m font.variable_size --direct
-```
-
-The first command needs only the two vendor fonts and the project settings.
-It samples Inter Variable at both optical sizes and all eight weights (125
-and 775 at the edges), and shares one Noto Sans JP instance per tuned
-weight. It runs the usual spacing, merging and layout passes in
-`dist/variable/direct/`. The TTFs in `masters/` are both standalone static
-outputs and the 16 sources listed in `GenInterfaceJP.designspace`.
-The VF compiler uses the same grid in memory, checks compatibility and
-rejects unexpected outline substitutions. The designspace records the
-locations, while the Python compiler also handles origin alignment and
-local interpolation supports. The source files are compiled TTFs, so this
-workflow does not require an editable Glyphs or UFO source tree.
-
-The export command creates a second set in `static/` from the combined VF.
-It compares these with both the shared masters and the current release
-TTFs in `dist/ttf/`, and compares the shared masters with the release.
-Only comparison needs the release TTFs. The size command measures the
-combined and optical-size-pinned fonts. The designspace test checks that
-all sources are isolated from the release tree.
-
-#### Compact variable experiment
-
-After building the direct masters, run `PYTHONPATH=src python -m font.variable_compact`
-and `PYTHONPATH=src python -m font.variable_size --compact`. Files stay in
-`dist/variable/compact/`. Thin (100) is the default. The shared avar map
-combines the Gen weight calibration with Noto’s axis mapping. Simple glyphs
-with seven weight peaks and fixed horizontal phantom points can keep only
-the last weight delta when the maximum rounded coordinate error at the
-peaks is at most 4 units (2048 UPM). Optical and cross terms stay intact.
-The build checks every HarfBuzz horizontal advance against all 16 direct
-masters. The bound applies to weight deltas before optical interpolation.
-Outlines and bearings can change. Keep the direct masters for static output.
-
-#### Inter Variable and Google Fonts delivery prototype
-
-The selected 5.98 MB WOFF2 builds on the 2048-A-exact profile below. With
-the direct masters present, run `PYTHONPATH=src python -m font.variable_inter`
-and then `PYTHONPATH=src python -m webfont.variable --jobs 6`. The first
-command attaches Inter 4.1 outlines, advances and positioning limited to
-125–775, then rebases the Japanese variation data on Regular. Glyphs whose
-interpolated Regular is 6 or more units from the static Regular master,
-measured at build time, store that master as their default. The second generates
-`dist/variable/delivery/inter-2048/webfont/vf.css` and 132 WOFF2 files.
-The 120 Japanese ranges follow the vendored slice file. Four overlapping
-script rules follow Noto Sans JP v57 in CSS priority order. Eight additional
-ranges cover Gen-only characters. Keep glyph names and vertical data.
-Use `font-weight` 100–800 and `opsz` 14–32. No axis synchronization CSS
-is required. Gen 100 and 800 are the normalized axis endpoints for both
-scripts, so out-of-range weights clamp together. The release pipeline and its static web fonts are unchanged.
-See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
-
-When Vite finds the generated `vf.css` at startup, it serves the stylesheet
-and its referenced subsets under `./variable/` and includes them in the site
-build. Web Fonts exposes both axes. Reading switches between both
-variable axes and eight static weights in Normal and Display.
-Reading, Web Fonts and Type Tester load subsets for the sample text on
-hover, focus or selection and retain the previous face until loading succeeds.
-Different subset boundaries can change kerning even for identical advances.
-Without that stylesheet,
-the site offers only the published static fonts.
-
-#### Optional punctuation width axis
-
-After `font.variable_inter`, run `PYTHONPATH=src python -m font.variable_yaku`
-and `PYTHONPATH=src python -m webfont.variable --yaku`. The prototype lives
-in `inter-2048/yaku/`. The site picks it up when its webfont CSS exists.
-The YAKU axis covers 42 horizontal
-ss09 base glyphs. The fullwidth symbols 〒＃＄＆＊￥ retain their original
-spacing throughout. Only horizontal phantom points and HVAR advances
-vary. Cross terms with opsz cancel optical tracking at both ends. At 50
-the advance is half an em, at 83 it matches Gen, and at 100 it is one em.
-Explicit ss09 substitutions still select the original alternates.
-Variation deltas on the GPOS `halt` values cancel the YAKU moves, so halt
-and Chromium's `text-spacing-trim` reach the same half-width form at any
-YAKU value. The Micro stage extends those deltas for its cross terms.
-`tests/test_variable_yaku.py` checks advances, extents, phantom deltas and halt.
-
-#### Optional Micro optical sizes
-
-After `font.variable_yaku`, run `PYTHONPATH=src python -m font.variable_micro`
-and `PYTHONPATH=src python -m webfont.variable --micro`. Vite prefers
-`inter-2048/micro/webfont/` when its stylesheet exists. This profile keeps
-the opsz default at 14 and extends the minimum to 8. New negative opsz
-regions add horizontal phantom and HVAR deltas to tracked Japanese glyphs.
-At 8 the extra advance is 27/2048 em for the ideograph class and 40/2048 em
-for kana and punctuation, divided as evenly as possible. YAKU cross
-terms cancel the extra spacing at 50 and 100 for the 42 adjustable marks.
-Inter shapes and positioning stay at 14 below Normal. See
-`tests/test_variable_micro.py` for metric and interpolation checks.
-
-#### Input profile and earlier comparisons
-
-After `font.variable_direct`, run `PYTHONPATH=src python -m font.variable_compact --raw-only`
-and `PYTHONPATH=src python -m font.variable_delivery`. The default 2048 A
-TTF and WOFF2 are written under `dist/variable/delivery/2048-A-exact/`.
-The compiler reads the 2048 UPM all-peaks input and reduces intermediate
-weight peaks in memory, skipping the 14.07 MB file. It keeps Inter's grid.
-Only the optional 1000 UPM comparison rescales the font.
-
-A keeps the Strict Latin settings and scales the previous non-Latin peak
-and IUP tolerances by 2.048 to 3.584 and 5.12. B keeps 1.75 and 2.5 on
-the finer grid. The compiler removes small cross-axis corrections outside
-the selected Latin set. Uniform horizontal optical shifts may use phantom
-points unless a composite references the glyph. All profiles use post
-format 3. The default weight is 100.
-
-`--compare` also builds the original 2048 A, 2048 B and all four 1000 UPM Latin controls.
-`PYTHONPATH=src python -m font.variable_export --delivery` bakes A's
-16 static instances and checks horizontal advances against the existing
-static files. These are experimental outputs. The release pipeline stays
-unchanged. See [delivery measurements](VARIABLE_DELIVERY.md) for the
-per-instance results and Canvas comparisons.
-
-The default 2048-A-exact profile keeps A's outline tolerances. It removes
-a weight peak only when the right minus left phantom x delta is exactly
-linear across that interval, separately for weight and optical cross terms.
-Equal translations can still be simplified. Export writes `advances.json`
-and fails if any horizontal advance differs between the live VF and its
-16 exports. Differences from release TTFs are recorded separately.
-
-#### Japanese weight editor
-
-```sh
-PYTHONPATH=src python -m font.weight_editor
-python3 -m http.server 8080 --bind 127.0.0.1
-```
-
-Open `http://127.0.0.1:8080/scripts/weight_editor.html`. The page pairs
-Inter Variable at 100–800 with Noto Sans JP and lets the Japanese Thin and
-ExtraBold endpoints move as Noto wght values. Inter's own weight curve
-places the Japanese intermediate weights between those endpoints. Regular
-sits at their midpoint, or at a value of its own when the checkbox is
-off. Each row can show the current release mapping underneath.
-
-The build step writes a Japanese font with a linear `JPWT` axis that
-reaches past Noto Thin and Black, so the endpoints can be extrapolated.
-It applies the project scale, baseline offset and tracking in CSS. Spacing
-is approximate and the fonts stay in `dist/variable/weight-editor/`. The
-editor reads every constant from `editor.json`, which the build step
-derives from `font.build` and the two vendor fonts.
-
-#### Editable source experiment
-
-The first two commands below initialize local sources once. They refuse
-to overwrite edits. The Inter setup downloads the pinned 4.1 archive
-(9221beed3), verifies its checksum and uses uv with Python 3.11 to install
-the build subset of the upstream lockfile in a separate environment.
-Edit the six masters referenced by
-`dist/variable/ufo/inter-9221beed3/build/ufo-editable/Inter-Roman.designspace`.
-The rebuild copies them into a staging directory, applies the stored
-component filters and runs Inter's static and variable Makefile targets.
-
-The Noto UFOs under `dist/variable/ufo/noto/` are derived from the bundled
-VF at 100 and 900, not upstream editing files. Keep simple quadratic
-contours compatible and preserve widths, glyph names and the character
-set. The importer checks both endpoints without rounding inferred points.
-It retains the source layout, metric variations and unchanged gvar records.
-It rounds edited coordinates to the integer grid and rebuilds their deltas.
-The subset round-trip and a point edit are covered in `tests/test_ufo.py`.
-
-`font.ufo_build` produces independent branches in `dist/variable/ufo/`.
-The release-style branch (`release-static/`) uses hinted static Inter
-inputs for 200–700 and the tuned Inter VF instances at the edges. The
-variable branch (`masters/`) uses Inter VF instances throughout. Changed
-point counts in the release-style static TTFs prevent using every one of
-them directly as interpolation masters. Local outputs are ignored by Git.
-Back up edited UFOs outside the build tree before cleaning it.
-
-```sh
-sh scripts/prepare_inter_ufo.sh
-PYTHONPATH=src python -m font.noto_ufo export
-# Rebuild after editing
-(cd dist/variable/ufo/inter-9221beed3 && build/venv/bin/python ../../../../scripts/inter_ufo.py)
-PYTHONPATH=src python -m font.noto_ufo rebuild
-PYTHONPATH=src python -m font.ufo_build
-python scripts/compare_fonts.py dist/ttf dist/variable/ufo/release-static
-```
-
 ## Proportional Metrics (`font/proportional.py`)
 
 CJK fonts ship full-width: every glyph occupies the same em-square
@@ -679,7 +363,7 @@ That layout closure preserves the final font's GSUB `ss09` and GPOS
 `text-spacing-trim` in both writing modes in the shipped webfonts; `chws` and
 `vchw` remain absent.
 Subset WOFF2 generation honors `--jobs` (default: CPU count; the Makefile
-passes `WEBFONT_JOBS`, also the CPU count). fontTools subsetting is pure
+passes `WEBFONT_JOBS`, default 6). fontTools subsetting is pure
 Python, so threads serialize on the GIL; for `jobs > 1` the tasks are sharded
 round-robin into plain child interpreters (`python -m webfont.build
 --subset-worker <tasks.json>`, run through `src/parallel.py`). This avoids the
@@ -756,14 +440,13 @@ when stamping final TTF version records, so font bodies and release artifacts
 do not diverge. The `manifest.json` next to the github / npm / webfonts dirs
 records release URLs for downstream tooling.
 
-## Site (`site/`)
+## Variable subsets and site
 
-Vite static site under `site/`. Loads the published webfont package via
-jsDelivr's npm CDN at runtime — i.e. the live site uses the same npm
-artifact a third-party consumer would, exercising the package end-to-end.
-It uses the `cdn/*.css` entrypoints because the site links directly to
-jsDelivr.
-GitHub Pages deploys the build via `.github/workflows/pages.yml`.
+`webfont.variable --micro` preserves the order and overlaps of 120 Japanese and four
+additional Google Fonts ranges, then splits remaining coverage into eight files.
+Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
+`site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
+npm ci, lint, make preview and pytest in that order to test generated artifacts.
 
 `site/index.html` includes the Google Search Console ownership verification
 meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
@@ -774,7 +457,7 @@ after verification so URL inspection and reindexing requests remain available.
 `tests/test_variable.py` checks named instances after F2DOT14 rounding and bilinear interpolation between masters.
 
 ```bash
-PYTHONPATH=src python3 -m pytest        # full suite (~10s)
+PYTHONPATH=src python3 -m pytest        # full suite
 ```
 
 Tests live under `tests/`, split by surface:
@@ -784,7 +467,7 @@ Tests live under `tests/`, split by surface:
   hand-built minimal TrueType (`FontBuilder`) for whole-font mutation
   tests where 17 000 Noto glyphs would be wasteful.
 - **`tests/test_font_build.py`** — CLI build selection / shared-bake and
-  family-scoped intermediate paths, Japanese vertical body scaling, UPM design-unit scaling,
+  Japanese vertical body scaling, UPM design-unit scaling,
   project-version
   metadata forwarding
   (`SOURCE_UPM = 1000`, `TARGET_UPM = 2048`), `_glyph_codepoint`, `_reverse_cmap`,
@@ -817,19 +500,18 @@ Tests live under `tests/`, split by surface:
   per-bucket placement, Google-Japanese strategy parsing including the
   closing-brace-inside-comment edge case.
 
-| File | Tests | Verifies |
-|---|---|---|
-| `test_font_build.py` | 113 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
-| `test_proportional.py` | 30 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
-| `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
-| `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
-| `test_webfont_build.py` | 42 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, subset plan placement / non-overlap / coverage, strategy parser edge cases |
+Variable tests check all direct knots, clamping, halt, vertical shaping, CSS ranges
+and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8.1/`.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 8` (one job per weight) |
+| `make masters` | Build direct and adjusted Japanese masters |
+| `make variable` | Build through Micro from the shared masters |
+| `make variable-webfont` | Generate Micro subsets and CSS |
+| `make preview` | Build static fonts and the variable demo site |
+| `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |
 | `make release` | Build GitHub zips + npm + Pages package (depends on `webfont`) |
@@ -839,7 +521,7 @@ Tests live under `tests/`, split by surface:
 | `make site` | Build the demo site (`site/dist/` doubles as the GitHub Pages artifact) |
 | `make serve` | Local Vite dev server for the site |
 | `make clean` | Remove `dist/` and `site/dist/` |
-| `python3 -m font.build --jobs 8 [family] [weight ...]` | Build the full matrix or a slice in parallel (e.g. `normal Regular`) |
+| `python3 -m font.build --jobs 4 [family] [weight ...]` | Build the full matrix or a slice in parallel (e.g. `normal Regular`) |
 | `python3 -m font.verify_edge_instances` | Verify built Thin / ExtraBold edge outputs |
 | `python3 -m pytest` | Run the test suite |
 

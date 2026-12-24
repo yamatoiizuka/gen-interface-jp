@@ -30,10 +30,7 @@ function readProjectVersion(path: string): string {
 const APP_VERSION = readProjectVersion(PYPROJECT_PATH)
 
 // Keep unreleased preview files separate from the published static CDN.
-const delivery = resolve(__dirname, '../dist/variable/delivery/inter-2048')
-const profile = ['micro', 'yaku'].find(name =>
-  existsSync(resolve(delivery, name, 'webfont/vf.css')))
-const variableDir = resolve(delivery, profile ?? '', 'webfont')
+const variableDir = resolve(__dirname, '../dist/variable/micro/webfont')
 const css = resolve(variableDir, 'vf.css')
 const files = new Set<string>()
 if (existsSync(css)) {
@@ -49,8 +46,8 @@ if (existsSync(css)) {
 export default defineConfig({
   base: './',
   define: {
-    'import.meta.env.GEN_HAS_YAKU': Boolean(profile),
-    'import.meta.env.GEN_MIN_OPSZ': profile === 'micro' ? 8 : 14,
+    'import.meta.env.GEN_HAS_YAKU': files.size > 0,
+    'import.meta.env.GEN_MIN_OPSZ': files.size > 0 ? 8 : 14,
     'import.meta.env.GEN_HAS_VARIABLE': files.size > 0,
     'import.meta.env.GEN_APP_VERSION': JSON.stringify(APP_VERSION),
   },

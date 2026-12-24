@@ -49,7 +49,7 @@ def halt(font):
 
 
 def compare():
-    old = OUTPUT.parent.parent / "delivery/inter-2048/micro" / OUTPUT.name
+    old = OUTPUT.parents[3] / "dist-baseline/variable/delivery/inter-2048/micro" / OUTPUT.name
     a, b = [hb.Font(hb.Face(p.read_bytes())) for p in (old, MICRO)]
     assert a.face.glyph_count == b.face.glyph_count
     def cmap_ids(path):
@@ -59,6 +59,7 @@ def compare():
     current = TTFont(MICRO)
     jp = {current.getGlyphID(n) for n in TTFont(MASTER).getGlyphOrder()}
     tracking = {}
+    mismatches = 0
     for o, w in product((8, 14, 32), range(100, 801, 100)):
         values = []
         for y in (50, 83, 100):
@@ -72,11 +73,14 @@ def compare():
                 tracking[w, y] = diffs
             if o == 14:
                 assert tracking[w, y] == diffs
+            mismatches += sum(count for (script, _), count in errors.items() if script == "JP")
             if errors:
                 print("advance mismatch", o, w, y, errors)
             values.append(halt(b))
         print(o, w, values)
         assert len(set(values)) == 1
+    if mismatches:
+        raise SystemExit(f"{mismatches} Japanese advance mismatches")
 
 
 if __name__ == "__main__":

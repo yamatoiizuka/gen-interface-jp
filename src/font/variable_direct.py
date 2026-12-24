@@ -3,9 +3,9 @@ from concurrent.futures import ProcessPoolExecutor
 from fontTools.designspaceLib import DesignSpaceDocument
 
 from . import build as pipeline
-from .variable import GRID, OUT, WEIGHTS, VF, build
+from .variable import GRID, ROOT, WEIGHTS, VF, build
 
-DIRECT = OUT.parent / "direct"
+DIRECT = ROOT / "direct"
 WORK = DIRECT / "work"
 MASTERS = DIRECT / "masters"
 
@@ -50,7 +50,7 @@ def compile_variable():
         doc.addInstanceDescriptor(name=path.stem, designLocation=coords,
                                   familyName=family["familyName"], styleName=name)
     doc.write(DIRECT / "GenInterfaceJP.designspace")
-    build(grid, DIRECT / VF.name, direct=True)
+    build(grid, DIRECT / VF.name)
 
 
 if __name__ == "__main__":
