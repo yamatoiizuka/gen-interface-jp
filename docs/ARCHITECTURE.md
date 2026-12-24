@@ -497,6 +497,27 @@ Equal translations can still be simplified. Export writes `advances.json`
 and fails if any horizontal advance differs between the live VF and its
 16 exports. Differences from release TTFs are recorded separately.
 
+#### Japanese weight editor
+
+```sh
+PYTHONPATH=src python -m font.weight_editor
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:8080/scripts/weight_editor.html`. The page pairs
+Inter Variable at 100–800 with Noto Sans JP and lets the Japanese Thin and
+ExtraBold endpoints move as Noto wght values. Inter's own weight curve
+places the Japanese intermediate weights between those endpoints. Regular
+sits at their midpoint, or at a value of its own when the checkbox is
+off. Each row can show the current release mapping underneath.
+
+The build step writes a Japanese font with a linear `JPWT` axis that
+reaches past Noto Thin and Black, so the endpoints can be extrapolated.
+It applies the project scale, baseline offset and tracking in CSS. Spacing
+is approximate and the fonts stay in `dist/variable/weight-editor/`. The
+editor reads every constant from `editor.json`, which the build step
+derives from `font.build` and the two vendor fonts.
+
 #### Editable source experiment
 
 The first two commands below initialize local sources once. They refuse

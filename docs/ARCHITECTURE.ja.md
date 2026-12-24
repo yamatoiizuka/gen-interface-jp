@@ -472,6 +472,25 @@ A は欧文の高精度設定（Strict）を維持し、対象欧文以外の節
 横送り幅が 16 地点のいずれかで異なる場合はエラーにする。現行静的版との
 差は別途記録する。
 
+#### 和文ウェイト エディター
+
+```sh
+PYTHONPATH=src python -m font.weight_editor
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+`http://127.0.0.1:8080/scripts/weight_editor.html` を開く。Inter Variable の
+100〜800 と Noto Sans JP を組み合わせ、和文の Thin と ExtraBold を Noto の wght
+換算で動かせる。中間ウェイトの和文は、Inter 自身のウェイトカーブに沿って両端の間に
+置かれる。Regular は両端の中点か、チェックを外せば個別の値にできる。各行の下段に
+現行リリースの対応を並べて表示できる。
+
+ビルド手順は、Noto の Thin と Black の外側まで届く線形の `JPWT` 軸を持つ和文
+フォントを書き出すので、両端を外挿できる。縮小率・ベースライン・トラッキングは
+CSS で当てている。字間は近似で、フォントは `dist/variable/weight-editor/` に置く。
+エディターが使う定数はすべて `editor.json` から読み、その値はビルド手順が
+`font.build` と 2 つの元フォントから取り出す。
+
 #### 編集用 UFO を使う試作
 
 下の最初の 2 コマンドは初回のみ実行し、既存の編集データは上書きしない。
