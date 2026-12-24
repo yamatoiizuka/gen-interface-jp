@@ -37,7 +37,7 @@ body {
 
 | Axis | Range | Default | Effect |
 | --- | --- | ---: | --- |
-| wght | 100–800 | 400 | Eight Japanese avar knots, shared clamping for both scripts |
+| wght | 100–800 | 100 | Eight Japanese avar knots, shared clamping for both scripts |
 | opsz | 8–32 | 14 | Extra Japanese tracking below 14, Display at 32 |
 | YAKU | 50–100 | 83 | Half to full width for 42 punctuation characters |
 
@@ -45,11 +45,19 @@ Leave ss09 off to adjust punctuation with YAKU. The six symbols 〒＃＄＆＊�
 keep Gen spacing. The static CDN package and the local variable site assets
 have independent distribution paths.
 
+The default PostScript name is `GenInterfaceJPVariable-Thin`. STAT still
+marks Regular as standard. CoreText opens the file at Thin and selects
+400 via the Regular descriptor. It lists the eight weights in ascending
+order, then the same eight Display styles. The full name ends in “Thin
+Regular” in both cases on the tested Mac. Check the variation coordinates
+or outlines to distinguish them. At 2048 pt CoreText auto-selects opsz 32.
+Reading explicitly requests 400 / 14 / 83.
+
 ## Static compatibility and vertical layout
 
 Japanese outlines use two endpoints. Horizontal advances retain all eight
 named weights. At each optical size, the upper and lower phantom points
-interpolate between weights 100, 400 and 800. This omits intermediate
+interpolate between weights 100 and 800. This omits intermediate
 rounding fluctuations in the direct fonts. Vertical advances stay unchanged.
 Static export computes each top bearing from the instantiated origin and
 the final outline, including alternates created during the merge.
@@ -64,16 +72,14 @@ The following differences matter when checking a new build.
   xMax increases by 27–29 units. Empty glyphs with a 28-unit left bearing
   now have zero. OS/2 is unchanged.
 - Japanese display positions differ by up to 3 units, exceeding the 2-unit
-  target. Compare old x as `x − xMin + lsb`. Of the glyph instances at 3,
-  outline rounding contributed 1 and bearing rounding 2 in 5,909 Normal and
-  81 Display cases. The reverse split occurred in 520 and 815 cases.
-  Outline differences include old double rounding and the new interpolation
-  and integer Display shift.
+  target. Compare old x as `x − xMin + lsb`. Among 265,504 nonempty Japanese glyph
+  instances the counts at absolute differences 0, 1, 2 and 3 are 370,
+  157,694, 99,527 and 7,913. The maximum error against unrounded Noto
+  stays below one unit. At Regular it rises from 0.5 to 0.966475.
 - Top bearings in `vmtx` follow the new outlines. Minimum top and bottom
-  bearings in `vhea` change by at most one unit. Compared with 0.8.1,
-  the absolute Japanese vertical origin differences across 265,936 glyph
-  instances are 0 for 166,342, 1 for 82,304, 2 for 17,000 and 3 for 290.
-  Only the five intermediate weights differ. All vertical advances match.
+  bearings in `vhea` change by at most one unit. The vertical origin
+  differences at 0, 1, 2 and 3 units are 152,116, 107,172, 6,642 and 6
+  respectively, including empty glyphs. All vertical advances match.
 - An existing Latin composite issue affects upright Latin in vertical text.
   With `USE_MY_METRICS`, HarfBuzz can take the vertical origin from a
   component. At either weight endpoint, 1,218 composites differ between
@@ -88,14 +94,13 @@ Local clean build on 2026-12-24. The first three rows each use
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 16,330,852 | 7,589,132 |
-| yaku | 16,500,212 | 7,594,476 |
-| micro | 16,683,468 | 7,624,176 |
-| micro/webfont (132 files) | | 10,927,976 |
+| two-axis | 13,510,220 | 5,690,836 |
+| yaku | 13,679,516 | 5,694,756 |
+| micro | 13,862,708 | 5,723,648 |
+| micro/webfont (132 files) | | 8,979,476 |
 
-All slices together cost 2,668,216 bytes more than the previous 8,259,760
-(+32.3%). The three-point origin model saves 147,048 bytes over the
-eight-point trial. CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
+The slices save 1,948,500 bytes (17.8%) over the Regular-default build.
+They cost 719,716 bytes more than the old 8,259,760-byte delivery (+8.7%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -144,9 +149,10 @@ are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 | wght | Path coordinates including controls | Advance |
 | ---: | ---: | ---: |
 | 50, 100 | 0 | 0 |
+| 200, 300, 500, 600 | 0.0078125 | 0 |
 | 250 | 0.0078125 | 0.5 at opsz 8 or 14, 0 at 32 |
-| 400 | 0 | 0 |
-| 600 | 0.00775146484375 | 0 |
+| 400 | 0.03125 | 0.017945 |
+| 700 | 0.03125 | 0.020686 |
 | 800, 900 | 0 | 0 |
 
 These measurements leave small intermediate differences. They do not test

@@ -2,12 +2,13 @@
 from copy import deepcopy
 from pathlib import Path
 
+import uharfbuzz as hb
 from fontTools.fontBuilder import FontBuilder
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
 from fontTools.varLib import _add_BASE, _add_HVAR, _add_VVAR, _add_MVAR, _add_gvar, _merge_OTL
 from fontTools.varLib.models import VariationModel
 
-from .build import DIST, FAMILIES, WEIGHTS, _final_ttf_path
+from .build import NOTO_VARIABLE, DIST, FAMILIES, WEIGHTS, _final_ttf_path
 
 ROOT = Path(DIST) / "variable"
 VF = ROOT / "two-axis" / "GenInterfaceJP-VF.ttf"
@@ -46,12 +47,34 @@ def normalize(font):
             g.xMax += dx
 
 
+def noto_positions():
+    font = hb.Font(hb.Face(Path(NOTO_VARIABLE).read_bytes()))
+    result = {}
+    for w, _, source in WEIGHTS:
+        font.set_variations({"wght": source})
+        result[w] = font.get_var_coords_normalized()[0]
+    return result
+
+
+def weight_map(font):
+    # Ask HarfBuzz for the input to avar using just the serialized fvar.
+    # At 700 this differs from rounding (700 - 100) / 700 directly.
+    raw = font["fvar"].compile(font)
+    face = hb.Face.create_for_tables(lambda _, tag, data: raw if tag == "fvar" else b"", None)
+    plain = hb.Font(face)
+    mapping = {-1: -1}
+    for w, peak in noto_positions().items():
+        plain.set_variations({"wght": w})
+        mapping[plain.get_var_coords_normalized()[0]] = peak
+    return mapping
+
+
 def grid_model(tags, weights=None):
     # Each non-default peak fades to zero at its two neighbours. This
     # keeps all scalars integral at named instances, including opsz cross
     # terms. Nested supports can accumulate half-unit rounding errors.
     if weights is None:
-        weights = [(w - 400) / (300 if w < 400 else 400) for w, _, _ in WEIGHTS]
+        weights = list(noto_positions().values())
     model = VariationModel([dict(wght=w, opsz=o) for o in (0, 1)
                             for w in weights], axisOrder=tags)
     for region in model.supports:
@@ -68,7 +91,7 @@ def build(grid, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     masters = [TTFont(path) for *_, path in grid]
     default = next(i for i, (f, w, _, _) in enumerate(grid)
-                   if location(f, w) == {"wght": 400, "opsz": 14})
+                   if location(f, w) == {"wght": 100, "opsz": 14})
     base = masters[default]
     order = base.getGlyphOrder()
     for f in masters:
@@ -89,11 +112,12 @@ def build(grid, target):
         del f["GSUB"]
     vf = deepcopy(base)
     family_name = "Gen Interface JP Variable"
-    ps_name = "GenInterfaceJPVariable-Regular"
+    style = grid[default][2]
+    ps_name = f"GenInterfaceJPVariable-{style}"
     names = {
-        1: family_name,
+        1: f"{family_name} {style}",
         3: vf["name"].getDebugName(3).replace(grid[default][-1].stem, ps_name),
-        4: family_name,
+        4: f"{family_name} {style}",
         6: ps_name,
         16: family_name,
     }
@@ -101,7 +125,7 @@ def build(grid, target):
         if record.nameID in names:
             record.string = names[record.nameID]
     fb = FontBuilder(font=vf)
-    fb.setupFvar([("wght", 100, 400, 800, "Weight"),
+    fb.setupFvar([("wght", 100, 100, 800, "Weight"),
                   ("opsz", 14, 14, 32, "Optical size")],
                  [dict(location=location(f, w), stylename=(
                      ("Display " if f["interOpsz"] == 32 else "") + name))
@@ -111,6 +135,8 @@ def build(grid, target):
         dict(tag="opsz", name="Optical size", values=[
             dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
     tags = ["wght", "opsz"]
+    vf["avar"] = newTable("avar")
+    vf["avar"].segments = {"wght": weight_map(vf), "opsz": {-1: -1, 0: 0, 1: 1}}
     model = grid_model(tags)
     for fn in (_add_BASE, _merge_OTL, _add_MVAR, _add_HVAR, _add_VVAR):
         print(fn.__name__, flush=True)

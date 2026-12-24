@@ -18,9 +18,9 @@ def test_named_locations_survive_f2dot14_rounding():
 
 
 def test_bilinear_interpolation():
-    model = grid_model(["wght", "opsz"])
+    model = grid_model(["wght", "opsz"], [i / 7 for i in range(8)])
     values = [location(f, w)["opsz"] * w for f, w, *_ in GRID]
-    assert model.interpolateFromMasters({"wght": 0.375, "opsz": 0.5}, values) == 550 * 23
+    assert model.interpolateFromMasters({"wght": 4.5 / 7, "opsz": 0.5}, values) == 550 * 23
 
 
 def test_direct_sources_are_isolated(tmp_path, monkeypatch):
@@ -33,7 +33,7 @@ def test_direct_sources_are_isolated(tmp_path, monkeypatch):
     direct.compile_variable()
     doc = direct.DesignSpaceDocument.fromfile(tmp_path / "GenInterfaceJP.designspace")
     assert len(doc.sources) == len(doc.instances) == len(GRID) == 16
-    assert doc.findDefault().name == "GenInterfaceJP-Regular"
+    assert doc.findDefault().name == "GenInterfaceJP-Thin"
     assert calls == [((direct.direct_grid(), tmp_path / direct.VF.name), {})]
     for src, (family, w, _, path) in zip(doc.sources, GRID):
         assert src.path == str(tmp_path / "masters" / path.parent.name / path.name)

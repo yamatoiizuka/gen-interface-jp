@@ -22,7 +22,10 @@ and `dist/variable/master/` together. Rebuild both after vendor or spacing chang
 sizes. `noto_master` evaluates the original Noto outlines with the spacing
 decisions from that grid. Static exports use official Inter faces except at
 the two adjusted edges. Variable builds reuse the complete direct Inter grid
-and map it to the Japanese weight curve. The site consumes Micro.
+on the Japanese weight curve. Thin (100) is the default at 2048 UPM.
+Japanese outlines and vertical origins interpolate between Thin and Black.
+Static export uses the same endpoints. STAT marks Regular (400) as standard.
+The site consumes Micro.
 
 See [architecture](../../docs/ARCHITECTURE.md) and
 [variable delivery](../../docs/VARIABLE_DELIVERY.md) for checks and limitations.

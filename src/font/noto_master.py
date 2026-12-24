@@ -1,56 +1,18 @@
 """Japanese VF from Noto outlines and the spacing decisions of the direct build."""
-from pathlib import Path
-
-import uharfbuzz as hb
 from fontTools import subset
-from fontTools.misc.fixedTools import floatToFixedToFloat
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.varLib.iup import iup_delta, iup_delta_optimize
 
 from .build import (BASELINE_OFFSET, INTER_VARIABLE, NOTO_VARIABLE, SCALE,
-                    SUB_EXCLUDE_CODEPOINTS, TARGET_UPM, WEIGHTS, _scale_design_unit)
-from .variable import VF, grid_model
+                    SUB_EXCLUDE_CODEPOINTS, TARGET_UPM, _scale_design_unit)
+from .variable import VF, grid_model, noto_positions
 from .variable_direct import DIRECT, WORK, direct_grid
 
 MASTER = DIRECT.parent / "master" / "NotoJP-adjusted.ttf"
 STORES = ("HVAR", "VVAR", "GDEF", "BASE")
 BASELINE = _scale_design_unit(BASELINE_OFFSET)
-
-
-def noto_positions():
-    font = hb.Font(hb.Face(Path(NOTO_VARIABLE).read_bytes()))
-    result = {}
-    for w, _, source in WEIGHTS:
-        font.set_variations({"wght": source})
-        result[w] = font.get_var_coords_normalized()[0]
-    return result
-
-
-def weight_map():
-    positions = noto_positions()
-    k = positions[400]
-    return {
-        floatToFixedToFloat((w - 400) / (300 if w < 400 else 400), 14):
-        floatToFixedToFloat((t - k) / (k if w < 400 else 1 - k), 14)
-        for w, t in positions.items()
-    }
-
-
-def calibrate(font):
-    """Move the direct grid's serialized peaks and support edges together."""
-    mapping = weight_map()
-    font["avar"] = newTable("avar")
-    font["avar"].segments = {"wght": mapping, "opsz": {-1: -1, 0: 0, 1: 1}}
-    for tag in STORES:
-        store = font[tag].table.VarStore
-        if store:
-            for region in store.VarRegionList.Region:
-                axis = region.VarRegionAxis[0]
-                axis.StartCoord = mapping[axis.StartCoord]
-                axis.PeakCoord = mapping[axis.PeakCoord]
-                axis.EndCoord = mapping[axis.EndCoord]
 
 
 def inter_names(it, byname, cmap):
@@ -127,7 +89,6 @@ def adjusted_points(points, delta, shifts, scale, t, size):
 def build():
     font = TTFont(DIRECT / VF.name)
     del font["gvar"]
-    calibrate(font)
     names = set(font.getGlyphOrder()) - latin_names(font)
     sub = subset.Subsetter(options=subset.Options(
         glyph_names=True, notdef_outline=True, layout_features=["*"], layout_closure=False,
@@ -139,12 +100,11 @@ def build():
     print("Japanese glyphs", len(names), flush=True)
     source = NotoSource()
     positions = noto_positions()
-    # Three bases per optical size: Regular is evaluated on the same line
-    # before rounding. Display translates every point by the same integer.
-    model = grid_model(["wght", "opsz"], [-1, 0, 1])
-    metrics = grid_model(["wght", "opsz"], list(weight_map().values()))
+    # Both vertical phantoms follow the single Thin-to-Black outline line.
+    model = grid_model(["wght", "opsz"], [0, 1])
+    metrics = grid_model(["wght", "opsz"], list(positions.values()))
     grid = [(family["interOpsz"], w, TTFont(path)) for family, w, _, path in direct_grid()]
-    outlines = [row for row in grid if row[1] in (100, 400, 800)]
+    outlines = [row for row in grid if row[1] in (100, 800)]
     a = SCALE * source.scale
     font["gvar"] = newTable("gvar")
     variations = font["gvar"].variations

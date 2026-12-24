@@ -16,8 +16,27 @@ import CoreText
 
 let url = URL(fileURLWithPath: CommandLine.arguments[1])
 let cg = CGFont(CGDataProvider(url: url as CFURL)!)!
+let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL)! as! [CTFontDescriptor]
+let styles = descriptors.map { CTFontDescriptorCopyAttribute($0, kCTFontStyleNameAttribute) as! String }
+print("styles", styles.joined(separator: ", "))
+guard let i = styles.firstIndex(of: "Regular") else { exit(1) }
+let regular = descriptors[i]
+for size: CGFloat in [14, 2048] {
+    for desc in [nil, regular] {
+        let f = CTFontCreateWithGraphicsFont(cg, size, nil, desc)
+        let axes = CTFontCopyVariation(f) as? [Int: NSNumber] ?? [:]
+        let weight = desc == nil ? 100 : 400
+        let requested = CTFontDescriptorCreateWithAttributes([kCTFontVariationAttribute: [0x77676874: weight]] as CFDictionary)
+        let explicit = CTFontCreateWithGraphicsFont(cg, size, nil, requested)
+        for arg in CommandLine.arguments.dropFirst(3) {
+            let gid = CGGlyph(arg)!
+            precondition(CTFontCreatePathForGlyph(f, gid, nil) == CTFontCreatePathForGlyph(explicit, gid, nil))
+        }
+        print("font", size, CTFontCopyPostScriptName(f), CTFontCopyFullName(f), axes[0x77676874]?.stringValue ?? "default", axes[0x6f70737a]?.stringValue ?? "default")
+    }
+}
 for size in CommandLine.arguments[2].split(separator: ",").map({Int($0)!}) {
-    for weight in [50, 100, 250, 400, 600, 800, 900] {
+    for weight in [50, 100, 200, 250, 300, 400, 500, 600, 700, 800, 900] {
         let variations = [0x77676874: weight, 0x6f70737a: size]
         let attrs = [kCTFontVariationAttribute: variations] as CFDictionary
         let desc = CTFontDescriptorCreateWithAttributes(attrs)
@@ -68,6 +87,9 @@ def verify(path, sizes):
     errors = defaultdict(list)
     commands = {"moveTo": "M", "lineTo": "L", "qCurveTo": "Q", "closePath": "Z"}
     for line in data.splitlines():
+        if line.startswith(("styles ", "font ")):
+            print(line)
+            continue
         size, weight, gid, advance, *tokens = line.split()
         font.set_variations({"wght": int(weight), "opsz": int(size)})
         pen = RecordingPen()

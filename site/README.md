@@ -25,7 +25,8 @@ without these assets leaves the static CDN examples available.
 
 Open `/#variable` to enable Variable in Reading. The font axes are weight
 100–800, optical size 8–32 and punctuation width 50–100. The font defaults
-are 400, 14 and 83. Below opsz 14 only Japanese tracking expands. Web Fonts
+are 100, 14 and 83. Reading explicitly requests weight 400, opsz 14 and
+YAKU 83 through CSS. Below opsz 14 only Japanese tracking expands. Web Fonts
 has separate controls for its sample and CSS example. Type Tester uses
 Normal and Display rows. Reload Vite after regenerating the fonts.
 

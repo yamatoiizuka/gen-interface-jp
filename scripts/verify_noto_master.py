@@ -1,6 +1,7 @@
 """Check serialized Japanese outlines (raw points) and HarfBuzz advances."""
 import argparse
-from collections import Counter
+from array import array
+from math import ceil
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -28,6 +29,7 @@ def check(args, names=None, root=BASELINE_DIR):
         names = TTFont(MASTER).getGlyphOrder()
     refs = {w: TTFont(root / p.relative_to(DIST_TTF)) for family, w, _, p in GRID
             if family["interOpsz"] == size and w in weights}
+    exports = {w: TTFont(p) for f, w, _, p in GRID if f["interOpsz"] == size and w in weights}
     locations = {}
     results = {}
     for w, ref in refs.items():
@@ -39,7 +41,7 @@ def check(args, names=None, root=BASELINE_DIR):
                   for n in names),
             v=sum(-hbfont.get_glyph_v_advance(font.getGlyphID(n)) != ref["vmtx"][n][0]
                   for n in names),
-            phantom=0, position=0, exact=0, static=0, shifts=Counter(),
+            phantom=0, position=0, exact=0, static=0, errors=array("d"),
         )
     a = source.scale * SCALE
     for n in names:
@@ -67,14 +69,15 @@ def check(args, names=None, root=BASELINE_DIR):
             t = positions[w]
             shift = shifts[size] - shifts[14]
             r["position"] = max(r["position"], abs(round(shift) - shift))
-            static = ref["glyf"][n]
-            dx = ref["hmtx"][n][1] - static.xMin
-            r["shifts"][dx] += 1
+            static = exports[w]["glyf"][n]
             for (x, y), (u, v), (du, dv), (sx, sy) in zip(
                     coords[:-4], points, delta, static.coordinates, strict=True):
-                r["exact"] = max(r["exact"], abs(x - round(shift) - (a * (u + t * du) + shifts[14])),
-                                 abs(y - (a * (v + t * dv) + BASELINE)))
-                r["static"] = max(r["static"], abs(x - sx - dx), abs(y - sy))
+                r["errors"].append(max(abs(x - round(shift) - (a * (u + t * du) + shifts[14])),
+                                 abs(y - (a * (v + t * dv) + BASELINE))))
+                r["static"] = max(r["static"], abs(x - sx), abs(y - sy))
+    for r in results.values():
+        values = sorted(r.pop("errors"))
+        r["exact"], r["median"], r["p95"] = (values[ceil(len(values)*q)-1] for q in (1, .5, .95))
     return size, results
 
 

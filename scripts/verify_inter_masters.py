@@ -63,7 +63,7 @@ def check(args):
 
     for n in names:
         actual = gen.get_glyph_h_advance(font.getGlyphID(n))
-        errors["advance"].append((abs(actual - static["hmtx"][n][0]), n))
+        errors["advance"].append((abs(actual - direct["hmtx"][n][0]), n))
         c = font["glyf"][n].getCoordinates(font["glyf"])[0]
         if not c:
             continue

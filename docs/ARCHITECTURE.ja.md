@@ -25,13 +25,13 @@ Noto Sans JP Variable + InterVariable.ttf
 2. `font.noto_master` が元の Noto の両端から和文を作り直す。加工前後の lsb 差を使い、
    2048 UPM 換算、0.925倍、縦方向の+51をまとめて丸める。Display は Normal の整数平行移動。
    左余白を輪郭に含め、IUP 許容差は0。横送りは8点を保持する。
-   上下の仮想点は100 / 400 / 800の3点から補間し、中間ウェイトの丸めの揺れは保持しない。
+   上下の仮想点は100 / 800の両端から補間し、中間ウェイトの丸めの揺れは保持しない。
 3. 静的版は `font.build` が調整済み和文の gvar を展開し、direct の合成前レイアウトを使う。
    縦原点は展開した仮想点から復元する。公式の静的 Inter を合成する。両端だけは InterVariable の125 / 775を使う。
    和文の再合成では scale 1、baselineOffset 0。約物の処理後に最終輪郭から上余白を求める。
 4. 可変版は direct の欧文8点と調整済み和文を合わせる。和文基準の avar に沿って
-   gvar、HVAR、VVAR、GPOS が参照する GDEF、BASE の支持区間を移す。wght は100–800、
-   既定400。YAKU は50–100（既定83）、Micro は opsz を8–32（既定14）に広げる。
+   gvar、HVAR、VVAR、GPOS が参照する GDEF、BASE の支持区間を direct 生成時からそろえる。wght は100–800、
+   既定は Thin（100）。和文の輪郭差分は Thin→Black の1本。YAKU は50–100（既定83）、Micro は opsz を8–32（既定14）に広げる。
    各段で TTF と WOFF2 を出力する。
 
 詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。

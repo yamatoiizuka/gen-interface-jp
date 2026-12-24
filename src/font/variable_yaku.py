@@ -1,5 +1,6 @@
 """Add an optional horizontal punctuation spacing axis to the Inter VF."""
 
+from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.ttLib.tables._f_v_a_r import Axis
@@ -154,10 +155,13 @@ def add_spacing(font):
         slope = (left - bearing) / (width - narrow)
         shifts = [round((target - width) * slope) for target in (minimum, em)]
         if char == "？":
-            # Its ss09 alternate is wider than half an em. Center the
-            # narrower endpoint to avoid overhang at Bold and ExtraBold.
-            glyph = font["glyf"][name]
-            shifts[0] = round((minimum - glyph.xMin - glyph.xMax) / 2)
+            # Its ss09 alternate is wider than half an em. Center Regular
+            # there: centering the Thin default overhangs at ExtraBold.
+            glyphs = font.getGlyphSet(location={"wght": 400})
+            pen = ControlBoundsPen(glyphs)
+            glyphs[name].draw(pen)
+            left, _, right, _ = pen.bounds
+            shifts[0] = round((minimum - left - right) / 2)
         tuples = font["gvar"].variations[name]
         optical, = (v for v in tuples if v.axes == {"opsz": HIGH})
         # Display moves the outline itself. Cancel this translation at

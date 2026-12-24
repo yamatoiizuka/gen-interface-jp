@@ -27,7 +27,7 @@ Noto Sans JP Variable + InterVariable.ttf
    scaling by 0.925 and raising the baseline by 51. Display translates Normal by
    an integer. Outlines include the bearing shift. IUP tolerance is zero and
    horizontal advances retain all eight samples. The top and bottom phantom
-   points interpolate between weights 100, 400 and 800, avoiding per-weight
+   points interpolate between weights 100 and 800, avoiding per-weight
    rounding fluctuations in the intermediate direct fonts.
 3. For static fonts, `font.build` instantiates the adjusted Japanese gvar and
    reuses direct's pre-merge layout. It merges the official
@@ -35,8 +35,9 @@ Noto Sans JP Variable + InterVariable.ttf
    The Japanese merge uses scale 1 and baselineOffset 0. After punctuation
    substitution setup, top bearings use the instantiated phantom origins and final bounds.
 4. For variable fonts, combine all eight direct Inter knots with adjusted Japanese
-   outlines. Remap gvar and the HVAR, VVAR, GDEF (GPOS) and BASE stores to the Japanese
-   avar curve. Weight spans 100–800 with default 400. YAKU adds punctuation width
+   outlines. The direct grid uses the same normalized Noto positions in gvar, HVAR,
+   VVAR, GDEF (GPOS) and BASE. Weight spans 100–800 with Thin (100) as the
+   default. A single Thin-to-Black delta serves Japanese outlines. YAKU adds punctuation width
    50–100 (default 83). Micro extends opsz to 8–32 (default 14). Each stage writes
    TTF and WOFF2.
 

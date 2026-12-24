@@ -1455,9 +1455,10 @@ def _bake_noto_instance(
 def _apply_adjusted_master(font, weight, opsz):
     """Keep pre-merge names and layout so font-baker resolves collisions as before."""
     from merge_fonts import _scale_gpos_lookup
-    from .noto_master import MASTER, weight_map
+    from .noto_master import MASTER
+    from .variable import noto_positions
 
-    normalized = dict(zip((w for w, _, _ in WEIGHTS), weight_map().values(), strict=True))
+    normalized = noto_positions()
     limits = instancer.NormalizedAxisLimits({"wght": normalized[weight], "opsz": (opsz - 14) / 18})
     with TTFont(MASTER) as master:
         instancer.instantiateGvar(master, limits, optimize=False)
@@ -1781,9 +1782,9 @@ def _parallel_task_command(task: BuildTask) -> list[str]:
 
 
 def _check_masters():
-    from . import noto_master, variable_direct
+    from . import noto_master, variable, variable_direct
 
-    inputs = [Path(__file__), Path(noto_master.__file__), Path(variable_direct.__file__),
+    inputs = [Path(__file__), Path(noto_master.__file__), Path(variable.__file__), Path(variable_direct.__file__),
               Path(NOTO_VARIABLE), Path(INTER_VARIABLE), *Path(INTER_DIR).glob("*.ttf")]
     newest = max(p.stat().st_mtime_ns for p in inputs)
     direct = [variable_direct.DIRECT / variable_direct.VF.name]

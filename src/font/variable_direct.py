@@ -40,7 +40,7 @@ def direct_grid():
 
 def compile_variable():
     doc = DesignSpaceDocument()
-    doc.addAxisDescriptor(name="Weight", tag="wght", minimum=100, default=400, maximum=800)
+    doc.addAxisDescriptor(name="Weight", tag="wght", minimum=100, default=100, maximum=800)
     doc.addAxisDescriptor(name="Optical size", tag="opsz", minimum=14, default=14, maximum=32)
     grid = direct_grid()
     for family, weight, name, path in grid:

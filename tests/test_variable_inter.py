@@ -8,18 +8,16 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import INTER_VARIABLE
-from font.noto_master import MASTER, weight_map
-from font.variable import GRID, location
+from font.noto_master import MASTER
+from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
 from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan
 
 
 def test_weight_calibration():
-    points = weight_map()
-    assert all(points[x] == x for x in (-1, 0, 1))
-    assert list(points) == sorted(points)
-    assert list(points.values()) == sorted(points.values())
+    peaks = list(noto_positions().values())
+    assert peaks == sorted(set(peaks)) and (peaks[0], peaks[-1]) == (0, 1)
 
 
 def test_google_rule_priority():
@@ -40,17 +38,16 @@ def test_inter_axis_in_built_font():
     gen = hb.Font(hb.Face(OUTPUT.read_bytes()))
     axis = gen.face.axis_infos[0]
     assert [a.tag for a in gen.face.axis_infos] == ["wght", "opsz"]
-    assert (axis.min_value, axis.default_value, axis.max_value) == (100, 400, 800)
+    assert (axis.min_value, axis.default_value, axis.max_value) == (100, 100, 800)
     optical = gen.face.axis_infos[1]
     assert (optical.min_value, optical.default_value, optical.max_value) == (14, 14, 32)
-    assert len(weight_map()) == 8
-    for w, peak in zip(range(100, 801, 100), weight_map().values(), strict=True):
+    for w, peak in noto_positions().items():
         gen.set_variations({"wght": w})
         assert gen.get_var_coords_normalized()[0] == peak
     with TTFont(OUTPUT) as font:
-        assert font["avar"].segments["wght"] == weight_map()
+        assert font["avar"].segments["wght"] == weight_map(font)
         names = font["name"]
-        assert names.getDebugName(3).endswith(";GenInterfaceJPVariable-Regular")
+        assert names.getDebugName(3).endswith(";GenInterfaceJPVariable-Thin")
         assert "Thin" not in names.getDebugName(10)
         assert "Inter Regular" not in names.getDebugName(10)
         assert "Inter Weight" not in {r.toUnicode() for r in names.names}
@@ -86,10 +83,7 @@ def assert_endpoint_weight_spans(font):
         for t in font["gvar"].variations[name]
         if set(t.axes) == {"wght"} and any(p is not None for p in t.coordinates[:-4])
     )
-    # Horizontal advances use eight knots. Both outline peaks must be
-    # axis endpoints. An interior outline peak would let the
-    # Japanese weight fall back to Regular beyond it.
-    assert spans == [(-1, -1, 0), (0, 1, 1)]
+    assert spans == [(0, 1, 1)]
 
 
 @pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
@@ -101,7 +95,7 @@ def test_endpoint_weight_spans():
 
 @pytest.mark.skipif(not OUTPUT.exists(), reason="Build the Inter grid first")
 def test_inter_supports():
-    expected = set(weight_map().values()) - {0}
+    expected = set(noto_positions().values()) - {0}
     with TTFont(OUTPUT) as font:
         assert {v.axes["wght"][1] for v in font["gvar"].variations["A"]
                 if "wght" in v.axes} == expected
@@ -139,7 +133,7 @@ def test_adjusted_outlines(size):
     from scripts.verify_noto_master import check
 
     if not (MASTER.exists() and OUTPUT.exists() and (WORK / "Thin" / "Noto.ttf").exists()
-            and all(p.exists() for *_, p in direct_grid())):
+            and all(p.exists() for *_, p in GRID + direct_grid())):
         pytest.skip("Build direct, adjusted and variable fonts first")
     names = ["uni6771", "uni3042", "uni3001.ss09", "uni2035.orig", "uni30FB",
              "uni30FB.ss09", "Iota", "space"]
@@ -147,7 +141,7 @@ def test_adjusted_outlines(size):
     for w, result in results.items():
         assert result["exact"] <= (0.5 if w in (100, 800) else 1)
         assert result["position"] <= 0.5
-        assert result["phantom"] == 0
+        assert result["phantom"] == result["static"] == 0
 
 
 @pytest.mark.parametrize("row", GRID)
@@ -158,6 +152,7 @@ def test_inter_knots_match_direct(row):
         pytest.skip("Build direct, static and variable fonts first")
     _, _, _, kern, errors, _ = check((OUTPUT, row))
     assert kern == 0
+    assert errors["advance"][2][0] == 0
     assert errors["direct"][2][0] == 0
 
 
