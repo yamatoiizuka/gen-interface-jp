@@ -659,6 +659,7 @@ class TestMakeProportional:
             pytest.skip("subset palt does not cover U+3001 / U+3042")
 
         before_aw, before_lsb = noto_subset["hmtx"][punct_glyph]
+        points = noto_subset["glyf"][punct_glyph].coordinates.copy()
         before_baked_aw = noto_subset["hmtx"][baked_glyph][0]
         x_placement, x_advance = palt[punct_glyph]
 
@@ -668,6 +669,7 @@ class TestMakeProportional:
             reduced_palt_scale=0.34,
         )
 
+        assert noto_subset["glyf"][punct_glyph].coordinates == points
         assert noto_subset["hmtx"][punct_glyph] == (
             before_aw + round(x_advance * 0.34),
             before_lsb + round(x_placement * 0.34),

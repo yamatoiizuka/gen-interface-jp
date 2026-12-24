@@ -115,8 +115,8 @@ WEIGHTS の各ウェイトに対して:
                      manufacturer / manufacturerURL を刻印
   → merge 後の TTF を一度だけ読み込み、メモリ上で patch して最後に 1 回
     保存する: まず GSUB/GPOS coverage を merge 後の glyph ID 順に正規化
-    (fontTools reorderGlyphs) し、メモリ上の proportional Noto を基準に
-    和文 vmtx を再スケール
+    (fontTools reorderGlyphs) し、Noto Variable の元の点列から
+    和文の輪郭と縦原点を計算する
   → final glyph 名に対して yakumono-only ss09 を生成: 横方向 alternate は
     palt 残差、縦組み form alternate は baseline vhal の全量を使う;
     optional spacing 無効時の縦組みは基本の全角ベタ組を維持
@@ -209,7 +209,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    FeatureVariation に切り替わる。Gen Interface JP では全 output weight で
    baseline palt の coverage と値を維持し、太ウェイトだけ kana / fullwidth
    Latin が急に詰まらないようにする。
-   XPlacement / XAdvance を LSB / advance に加算しアウトラインをシフト。
+   XPlacement / XAdvance を LSB / advance に加算する。輪郭の横移動は合成後に行う。
    Noto の palt エントリは
    原則として全量で焼き込むが、`PALT_FEATURE_CHARS` の約物は分割する。
    palt 調整量の 34% を `hmtx` に焼き込んでデフォルトでもある程度
@@ -303,18 +303,33 @@ UPM 変換ではなく光学的な CJK デザインスケールとして残し�
 Inter の cap-height と揃うように Noto を縮める — 欧文/CJK 混植で CJK を少し
 小さくして釣り合いを取る、という慣例的な配分。
 
-merge 後は和文の縦書き body metrics も再計算する。Noto 由来の `vmtx`
-advanceHeight は `SCALE` で縮小し、top sidebearing は merge 前の縦 origin に
-同じベースライン基準の transform (`originY * SCALE + BASELINE_OFFSET`) を
-掛けた位置から逆算する。これにより、アウトラインだけが縮小されているのに
-縦組みの仮想ボディが元の 2048 正方のまま残る状態を避ける。merge 前の
-source `vmtx` advance に入っている縦方向 tracking も同じ scale で引き継がれる。
-ASCII Latin は
-元の vertical metrics を維持し、かな / CJK / 全角 / 和文約物 / vertical-form
-alternate だけが Noto scale に追従する。font-baker が merge 時に Noto/base
-glyph を rename した場合は、final glyph と source glyph を共有 Unicode
-codepoint 経由で対応付け、source 側の値から計算した metric を final の
-renamed glyph に書き戻す。
+#### 和文の輪郭を最後に 1 回だけ丸める
+
+中間ファイルはレイアウト、送り幅、グリフを空にする判断に使う。
+各ウェイトで 1 回、fontTools の `instantiateVariableFont` が対応する Noto の
+`wght` で 1000 UPM の輪郭を補間し、`OVERLAP_SIMPLE` を設定する。
+両ファミリーでこのインスタンスをメモリ上で共有し、合成後に
+`_write_noto_geometry` で丸めるまで小数座標を保つ。横移動量 `s` は
+palt、トラッキングの半分、`glyphSpacing` を適用する前後の LSB の差
+（2048 UPM）で、Normal と Display それぞれの値を使う。
+
+```text
+x' = round(0.925 × (2.048 × x + s))
+y' = round(0.925 × 2.048 × y + 51)
+```
+
+最終 LSB は xMin に揃え、空のグリフでは 0 とする。合成時に cmap から
+外れて名前が変わるスロットも元のグリフ ID で対応付ける。U+30FB の分割と
+`.orig` への改名には元の Noto の点列を使う。`ss09` は完成した輪郭を複製し、
+従来どおり最終単位の整数で調整する。
+
+Noto の縦原点 `O` は全ウェイトで一定。和文の縦書き本文では
+`round(0.925 × 2.048 × O + 51)` とする。縦トラッキングは送り幅にだけ加え、
+従来の倍率を適用する。本文以外では、補間した元の yMax から求めた
+`2.048 × (O − yMax)` を変換後の輪郭上端（空なら 0）に足してから丸める。
+これで元の上サイドベアリングを光学縮小せずに保てる。縦原点から最終 yMax を
+引いた値を TSB に記録する。Inter の輪郭とメトリクスは、Noto の縦書き本文の
+メトリクスを使う U+2025 も含め、従来の合成方針を維持する。
 
 `output.version` は共有 helper `project_metadata.project_version()` 経由で
 `pyproject.toml` から読み、final TTF の nameID 5 と nameID 3 に
@@ -361,8 +376,7 @@ production build では横方向の `ss09` target に `PALT_FEATURE_CHARS`
 Noto の `vpal` / `vkrn` 挙動は final runtime surface へ持ち込まない。
 これにより、焼き込み済みの kana / Latin に palt が二重適用されることを
 避けながら、optional 約物 spacing は横・縦の `ss09` に集約する。
-TrueType アウトラインのみ対応 (palt のベイクは `glyf` に書き戻すので
-CFF は対象外)。
+最終的な輪郭の書き出しには TrueType の `glyf` が必要になる。
 Inter との merge では base 側 glyph が rename されることがあるため、
 ビルドは merge 前に横方向の残差と encode 済み vhal record を codepoint 単位で保持し、merge 後の
 final cmap / glyph order に対して retarget する。この codepoint retarget は
@@ -571,6 +585,9 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   baseline vhal と縦方向 ss09/vhal retarget、final TTF integrity validation、
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
+- **`scripts/verify_static_rounding.py`** は静的版全体について、各点の誤差、
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した 0.8.1 と比較する。
+  実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
   GSUB / GPOS 表面を保ち、variation table を残さず、指定 `wght` / `opsz`

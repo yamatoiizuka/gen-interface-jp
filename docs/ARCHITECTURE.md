@@ -115,8 +115,8 @@ For each family in FAMILIES at that weight:
                      manufacturer / manufacturerURL stamped
   → load the merged TTF once and patch it in memory (saved once at the
     end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
-    (fontTools reorderGlyphs), then rescale Japanese vmtx against the
-    in-memory proportional Noto
+    (fontTools reorderGlyphs), then write Japanese outlines and vertical origins
+    directly from the Noto variable source
   → install yakumono-only ss09 against final glyph names: horizontal
     alternates use palt residuals, while vertical-form alternates use full
     baseline vhal deltas; without optional spacing, vertical writing stays
@@ -209,7 +209,8 @@ Four sub-passes, all in-place on the inst:
    to a heavier FeatureVariation set; Gen Interface JP intentionally keeps
    the baseline palt coverage and values across every output weight so heavy
    weights do not abruptly tighten kana / fullwidth Latin.
-   XPlacement/XAdvance pairs are added to LSB / advance, outlines shifted.
+   XPlacement and XAdvance are added to LSB and advance. The outline shift
+   is applied after the merge.
    Most Noto palt entries are
    baked at full strength, but yakumono listed in `PALT_FEATURE_CHARS`
    is split: 34% of the palt adjustment is baked into `hmtx` so the glyph is
@@ -270,7 +271,7 @@ Four sub-passes, all in-place on the inst:
    character to a `(lsb_delta, rsb_delta)` pair, authored at 1000 UPM and
    scaled before application: `lsb_delta` increases
    hmtx LSB and advance by the same amount, while `rsb_delta` only grows
-   advance on the right. Outline coordinates are never touched. Populate
+   advance on the right. This step only edits metrics. Populate
    sparingly — each entry hand-tuned for one glyph against a specific
    neighbour rhythm. It resolves targets through cmap because the setting is
    also a user-facing codepoint policy. Refer to `FAMILIES` in `font/build.py` for the
@@ -313,17 +314,34 @@ lines up in width with Inter's cap-height — a
 typographic convention for Latin/CJK pairing where CJK is slightly down-scaled
 to feel proportionate.
 
-After the merge, Japanese vertical body metrics are recomputed as well:
-Noto-source `vmtx` advance heights are scaled by `SCALE`, and top sidebearings
-are derived from the pre-merge vertical origin after applying the same
-baseline-based transform (`originY * SCALE + BASELINE_OFFSET`). This keeps the
-vertical writing body from staying at the original 2048-square while the
-outline has been optically scaled down. Any pre-merge vertical tracking already
-present in the source `vmtx` advance is carried through this same scale. ASCII Latin keeps its original vertical
-metrics; kana, CJK, fullwidth forms, Japanese punctuation, and vertical-form
-alternates follow the Noto scale. If font-baker renamed a Noto/base glyph
-during merge, the metric pass resolves the source glyph through the shared
-Unicode codepoint and writes the scaled metric back to the final renamed glyph.
+#### Single rounding of Japanese outlines
+
+The baked instances supply layout, advances and the decisions about which
+glyphs to empty. Once per weight, fontTools `instantiateVariableFont`
+evaluates the tuned Noto `wght` at 1000 UPM and sets `OVERLAP_SIMPLE`.
+Both families read this instance in memory so fractional coordinates
+survive until `_write_noto_geometry` rounds them after the merge.
+Each family uses its own change in LSB
+across palt, half tracking and `glyphSpacing` as the 2048-UPM shift `s`.
+
+```text
+x' = round(0.925 × (2.048 × x + s))
+y' = round(0.925 × 2.048 × y + 51)
+```
+
+The final LSB equals xMin (zero for empty slots). The merge preserves base
+glyph IDs, including slots that lose their cmap names. The U+30FB split and
+`.orig` copies use the original Noto points. The existing `ss09` pass copies
+these finished glyphs and applies integer adjustments in final units.
+
+Noto's vertical origin `O` is constant across weights. Japanese body glyphs
+use `round(0.925 × 2.048 × O + 51)`. Vertical tracking only changes the
+advance, which retains its existing scaling. Elsewhere the unscaled top
+bearing is preserved by adding `2.048 × (O − yMax)` to the transformed ink
+top before rounding, using the interpolated source yMax and a zero ink top
+for empty slots. Subtract the final yMax to obtain the stored TSB. Inter
+outlines and metrics retain their merge policy, including the Noto body
+metrics on U+2025.
 
 `output.version` is read from `pyproject.toml` via the shared
 `project_metadata.project_version()` helper, so final TTF nameID 5 and
@@ -372,8 +390,7 @@ records.
 Encoded records are captured by codepoint and unmapped vertical alternates by
 glyph name. Noto `vpal` / `vkrn` behavior is not carried into the final runtime
 surface. This avoids double-applying palt to baked kana / Latin while exposing
-optional yakumono spacing through horizontal and vertical `ss09`. Only TrueType outlines are supported
-— palt baking writes back to `glyf`, not CFF.
+optional yakumono spacing through horizontal and vertical `ss09`. The final outline pass requires TrueType `glyf`.
 Because the Inter merge can rename colliding base glyphs, the build captures
 horizontal residuals and encoded vhal records by codepoint before the merge,
 then retargets them against the final cmap / glyph order afterward. This codepoint retargeting
@@ -587,6 +604,9 @@ Tests live under `tests/`, split by surface:
   baseline-vhal and ss09/vhal retarget checks, final TTF integrity validation, and
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
+- **`scripts/verify_static_rounding.py`** compares the full static matrix with
+  a saved 0.8.1 tree, including per-point errors, vertical origins, table
+  changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
   instances keep the vendor static cmap / GSUB / GPOS surface, contain no

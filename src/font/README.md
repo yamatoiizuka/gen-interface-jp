@@ -33,3 +33,28 @@ PYTHONPATH=src python3 -m font.build
 ```
 
 Generated outputs stay under `dist/` and are not committed.
+
+## Static Japanese outlines
+
+Each weight uses the original Noto variable outlines at its tuned axis
+position. The build combines UPM conversion, optical scaling, baseline and
+family-specific spacing before rounding each coordinate once. The baked
+instances supply layout and metrics. No separately built masters are required.
+
+To check all 16 TTFs, retain `dist/intermediate/` from the same build and
+pass the saved 0.8.1 TTF directory containing both family folders. The
+verification script uses the development dependency `uharfbuzz`.
+
+```bash
+make font FONT_JOBS=6
+PYTHONPATH=src .venv/bin/python scripts/verify_static_rounding.py /path/to/ttf-0.8.1
+```
+
+`visible` counts nonempty glyphs by maximum absolute coordinate change
+after applying the old LSB. `origins` counts absolute vertical origin changes
+including empty slots. `HB-dy` counts signed changes in vertical y_offset.
+The script checks every Japanese point flag (including `OVERLAP_SIMPLE`)
+and contour endpoint against 0.8.1. It also rejects visible shifts over
+3 units horizontally or 1 vertically, and vertical origin shifts over 2.
+The script reports timestamps, checksum and the automatic head flag for
+LSB equal to xMin alongside the bounding box changes.
