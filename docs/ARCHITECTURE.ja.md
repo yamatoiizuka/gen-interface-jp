@@ -396,16 +396,16 @@ HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合す�
 
 #### Inter Variable と Google Fonts 準拠の配信試作
 
-採用候補は下記の 2048-A-exact を入力にした 5.89 MB の WOFF2。
+採用候補は下記の 2048-A-exact を入力にした 5.87 MB の WOFF2。
 直接入力版のマスターを残し、`PYTHONPATH=src python -m font.variable_inter`、
 `PYTHONPATH=src python -m webfont.variable --jobs 6` の順に実行する。
-Inter 4.1 の輪郭・送り幅・位置調整を復元し、和文の補間基準を Regular に移す。
+Inter 4.1 の輪郭・送り幅・位置調整を 125〜775 に制限して取り込み、和文の補間基準を Regular に移す。
 配信用の `vf.css` と WOFF2 132個は `dist/variable/delivery/inter-2048/webfont/`
 に出力する。日本語120区画はリポジトリに固定した Google Fonts の分割定義を使う。
 Noto Sans JP v57 と同じ順序で欧文などの重複する4区画を続け、Gen 独自の文字を
 末尾8区画に収める。グリフ名と縦組み用データを保持する。利用範囲は
 `wght` 100〜800 と `opsz` 14〜32。和欧文の軸を同期する CSS は不要。
-macOS Chrome で和文の太さを保つため、細い側と太い側の gvar 補間範囲を明示する。
+Gen の 100 と 800 は和欧文共通の軸端なので、範囲外のウェイトは和欧文そろって端に固定される。
 静的版のリリースと配信経路は変更しない。[計測結果と制約](VARIABLE_DELIVERY.md)も参照。
 
 Vite 起動時に生成済みの `vf.css` があると、CSS と参照先の分割ファイルを
@@ -427,7 +427,10 @@ YAKU 軸（50〜100）を追加し、既定の 83 では従来の Gen の幅を�
 横方向の仮想点と HVAR の送り幅だけを変え、opsz との交差項で両端の
 トラッキングを相殺する。50 では半角、100 では全角にする。
 ss09 を明示すると従来の代替グリフが優先される。
-`tests/test_variable_yaku.py` で送り幅、字面の範囲、仮想点の変化を検証する。
+GPOS `halt` の値には YAKU の移動を打ち消す変分を持たせ、どの YAKU 値でも
+halt と Chromium の `text-spacing-trim` が同じ半角幅になるようにする。
+Micro 段はその変分に交差項の分を追加する。
+`tests/test_variable_yaku.py` で送り幅、字面の範囲、仮想点の変化、halt を検証する。
 
 #### 小サイズ向けの Micro 試作
 

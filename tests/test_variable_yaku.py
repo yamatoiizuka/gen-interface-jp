@@ -70,3 +70,34 @@ def test_yaku_changes_only_horizontal_phantoms():
                 assert not any(t.coordinates[:-4])
                 assert not any(t.coordinates[-2:])
                 assert all(delta[1] == 0 for delta in t.coordinates[-4:-2])
+
+
+def shape_halt(font, coords):
+    font.set_variations(coords)
+    result = {}
+    for char in PUNCTUATION:
+        buf = hb.Buffer()
+        buf.add_str(char)
+        buf.guess_segment_properties()
+        hb.shape(font, buf, {"halt": True})
+        gid = buf.glyph_infos[0].codepoint
+        pos = buf.glyph_positions[0]
+        ink = font.get_glyph_extents(gid).x_bearing + pos.x_offset
+        result[char] = (pos.x_advance, ink)
+    return result
+
+
+def test_halt_is_independent_of_yaku():
+    base = hb.Font(hb.Face(SOURCE.read_bytes()))
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    for weight in (100, 400, 800):
+        for opsz in (14, 23, 32):
+            coords = {"wght": weight, "opsz": opsz}
+            expected = shape_halt(base, coords)
+            assert shape_halt(vf, coords) == expected
+            for yaku in (50, 66.5, 91.5, 100):
+                got = shape_halt(vf, {**coords, "YAKU": yaku})
+                for char, (advance, ink) in expected.items():
+                    # The advance and each ink edge round independently.
+                    assert abs(got[char][0] - advance) <= 1
+                    assert abs(got[char][1] - ink) <= 2

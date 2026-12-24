@@ -4,7 +4,9 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.ttLib.tables._f_v_a_r import Axis
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
-from fontTools.varLib.builder import buildVarData, buildVarRegion, buildVarRegionAxis
+from fontTools.otlLib.builder import buildSinglePos, buildValue
+from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRegion,
+                                      buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
 from .variable_delivery import encode
@@ -57,6 +59,64 @@ def add_axis(font):
         regions.RegionAxisCount += 1
 
 
+def halt_values(font):
+    gpos = font["GPOS"].table
+    index, = {i for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "halt"
+              for i in r.Feature.LookupListIndex}
+    lookup = gpos.LookupList.Lookup[index]
+    values = {}
+    for table in lookup.SubTable:
+        table = getattr(table, "ExtSubTable", table)
+        for i, name in enumerate(table.Coverage.glyphs):
+            values[name] = table.Value if table.Format == 1 else table.Value[i]
+    return lookup, values
+
+
+def vary_halt(font, supports, moves):
+    """Cancel phantom moves under halt, so it yields the same half-width form.
+
+    moves maps a glyph to one (left phantom dx, advance dw) pair per support.
+    """
+    lookup, values = halt_values(font)
+    store = font["GDEF"].table.VarStore
+    regions = store.VarRegionList
+    tags = [a.axisTag for a in font["fvar"].axes]
+    start = len(regions.Region)
+    regions.Region.extend(buildVarRegion(support, tags) for support in supports)
+    regions.RegionCount = len(regions.Region)
+    added = list(range(start, regions.RegionCount))
+    fields = (("XPlacement", "XPlaDevice", 1), ("XAdvance", "XAdvDevice", -1))
+    if not any(hasattr(values[name], device) for name in moves for _, device, _ in fields):
+        # First pass. Give every glyph its own record and device pair.
+        outer = len(store.VarData)
+        rows = []
+        for name, pairs in moves.items():
+            old = values[name]
+            record = {}
+            for i, (field, device, sign) in enumerate(fields):
+                record[field] = getattr(old, field, 0)
+                record[device] = buildVarDevTable((outer << 16) | len(rows))
+                rows.append([sign * pair[i] for pair in pairs])
+            values[name] = buildValue(record)
+        store.VarData.append(buildVarData(added, rows, optimize=False))
+        store.VarDataCount = len(store.VarData)
+        if lookup.LookupType != 1:
+            raise ValueError("Expected a plain single adjustment lookup for halt")
+        lookup.SubTable = buildSinglePos(values, font.getReverseGlyphMap())
+        lookup.SubTableCount = len(lookup.SubTable)
+        return
+    # Later passes extend the rows of the existing devices in place.
+    outer, = {getattr(values[name], device).StartSize
+              for name in moves for _, device, _ in fields}
+    data = store.VarData[outer]
+    rows = [row + [0] * len(added) for row in data.Item]
+    for name, pairs in moves.items():
+        for i, (_, device, sign) in enumerate(fields):
+            row = rows[getattr(values[name], device).EndSize]
+            row[-len(added):] = [sign * pair[i] for pair in pairs]
+    store.VarData[outer] = buildVarData(data.VarRegionIndex + added, rows, optimize=False)
+
+
 def add_spacing(font):
     add_axis(font)
     cmap = font.getBestCmap()
@@ -75,6 +135,7 @@ def add_spacing(font):
         regions.Region.append(buildVarRegion(support, ["wght", "opsz", "YAKU"]))
     regions.RegionCount = len(regions.Region)
     rows = []
+    moves = {}
     for char in PUNCTUATION:
         name = cmap[ord(char)]
         width, left = metrics[name]
@@ -97,10 +158,11 @@ def add_spacing(font):
         if data.VarRegionIndex != [0] or data.Item[index & 65535] != [b - a]:
             raise ValueError(f"Unexpected advance model for {char}")
         row = [b - a]
-        for support, (dx, dw) in zip(supports[1:], [
+        moves[name] = [
             (-shifts[0], minimum - width), (-shifts[1], em - width),
             (-a, a - b), (-a, a - b),
-        ]):
+        ]
+        for support, (dx, dw) in zip(supports[1:], moves[name]):
             # Only the horizontal phantom points move. Leave the outline,
             # vertical metrics and ss09 alternate untouched.
             points = [None] * (len(optical.coordinates) - 4)
@@ -111,6 +173,7 @@ def add_spacing(font):
         rows.append(row)
     store.VarData.append(buildVarData(list(range(start, regions.RegionCount)), rows))
     store.VarDataCount = len(store.VarData)
+    vary_halt(font, supports[1:], moves)
 
 
 def build():

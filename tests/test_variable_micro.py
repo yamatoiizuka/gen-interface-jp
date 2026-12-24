@@ -51,3 +51,18 @@ def test_micro_tracking():
                     assert abs(small[char][0] - width - extra) <= 0.5
                     if box and box.width:
                         assert abs(small[char][1].x_bearing - box.x_bearing - left * scale) <= 1
+
+
+def test_halt_keeps_micro_tracking_across_yaku():
+    from test_variable_yaku import shape_halt
+
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    for weight in (100, 400, 800):
+        for opsz in (8, 11):
+            coords = {"wght": weight, "opsz": opsz}
+            expected = shape_halt(vf, coords)
+            for yaku in (50, 100):
+                got = shape_halt(vf, {**coords, "YAKU": yaku})
+                for char, (advance, ink) in expected.items():
+                    assert abs(got[char][0] - advance) <= 1
+                    assert abs(got[char][1] - ink) <= 2

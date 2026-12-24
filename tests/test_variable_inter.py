@@ -8,7 +8,7 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import INTER_VARIABLE
-from font.variable_inter import OUTPUT, inter_weight, weight_map
+from font.variable_inter import OUTPUT, inter_position, inter_weight, weight_map
 from webfont.variable import DEST, parse_range, plan
 
 
@@ -44,39 +44,55 @@ def test_google_rule_priority():
 @pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
 def test_inter_axis_in_built_font():
     gen = hb.Font(hb.Face(OUTPUT.read_bytes()))
-    inter = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
+    axis = gen.face.axis_infos[0]
     assert [a.tag for a in gen.face.axis_infos] == ["wght", "opsz"]
+    assert (axis.min_value, axis.default_value, axis.max_value) == (100, 400, 800)
+    position, low, high = inter_position()
+    assert (round(low, 4), round(high, 4)) == (0.9167, 0.705)
     for w in range(100, 801):
         gen.set_variations({"wght": w})
-        inter.set_variations({"wght": inter_weight(w)})
-        assert (
-            gen.get_var_coords_normalized()[0] == inter.get_var_coords_normalized()[1]
-        )
+        assert abs(gen.get_var_coords_normalized()[0] - position(w)) <= 2 / 16384
 
 
-def assert_explicit_weight_spans(font):
+@pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
+def test_weight_range_clamps_both_scripts():
+    gen = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    inter = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
+
+    def measure(font, w, char):
+        font.set_variations({"wght": w})
+        gid = font.get_nominal_glyph(ord(char))
+        box = font.get_glyph_extents(gid)
+        return font.get_glyph_h_advance(gid), box.x_bearing, box.width, box.height
+
+    for inside, outside in ((100, 1), (800, 1000)):
+        for char in "東あa":
+            assert measure(gen, outside, char) == measure(gen, inside, char)
+        # Latin stays within one unit of Inter at 125 and 775.
+        for char in "aHg&":
+            ours = measure(gen, inside, char)
+            theirs = measure(inter, inter_weight(inside), char)
+            assert all(abs(a - b) <= 1 for a, b in zip(ours, theirs))
+    assert measure(gen, 100, "東") != measure(gen, 400, "東") != measure(gen, 800, "東")
+
+
+def assert_endpoint_weight_spans(font):
     name = font.getBestCmap()[ord("東")]
     spans = sorted(
         t.axes["wght"]
         for t in font["gvar"].variations[name]
         if "wght" in t.axes
     )
-    # CoreText attenuates both spans if the outer edge equals the peak
-    # and fontTools omits intermediate coordinates during serialization.
-    inter = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
-
-    def peak(weight):
-        inter.set_variations({"wght": inter_weight(weight)})
-        return inter.get_var_coords_normalized()[1]
-
-    assert spans == [(-1, peak(100), 0), (0, peak(800), 1)]
+    # Both peaks are axis endpoints. A peak inside the range would let the
+    # Japanese weight fall back to Regular beyond it.
+    assert spans == [(-1, -1, 0), (0, 1, 1)]
 
 
 @pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
-def test_explicit_weight_spans():
+def test_endpoint_weight_spans():
     for path in (OUTPUT, OUTPUT.with_suffix(".woff2")):
         with TTFont(path) as font:
-            assert_explicit_weight_spans(font)
+            assert_endpoint_weight_spans(font)
 
 
 def vertical(font, cp):
@@ -102,7 +118,7 @@ def test_variable_webfont_output():
         with TTFont(DEST / f"{i:03}.woff2") as t:
             assert points <= set(t.getBestCmap())
             if ord("東") in points:
-                assert_explicit_weight_spans(t)
+                assert_endpoint_weight_spans(t)
             assert {"vhea", "vmtx", "VVAR", "BASE"} <= set(t.keys())
             assert t["post"].formatType == 2
             assert t["avar"].segments == original["avar"].segments

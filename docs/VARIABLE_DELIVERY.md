@@ -3,10 +3,10 @@
 ## Current draft — inter-2048/micro
 
 The delivery candidate combines Normal and Display in one 2048 UPM font
-(13.12 MB TTF, 5.93 MB WOFF2). Use wght 100–800, opsz 8–32 and
+(12.71 MB TTF, 5.91 MB WOFF2). The axes are wght 100–800, opsz 8–32 and
 YAKU 50–100. The defaults are 400, 14 and 83. Below opsz 14, only
-Japanese tracking changes. YAKU adjusts 42 punctuation characters. The fvar bounds 99.375 and 801 leave room for endpoint mapping.
-Values outside the supported range can give unintended Japanese weights.
+Japanese tracking changes. YAKU adjusts 42 punctuation characters. Values
+outside the fvar range clamp Japanese and Latin weights together.
 
 Run from the repository root with the development dependencies and vendor
 fonts. Keep the direct masters for glyph mapping.
@@ -46,9 +46,9 @@ h1 {
 The reference for Latin is now Inter Variable 4.1. The Thin and ExtraBold
 targets are 125 and 775, with linear transitions to 200 and 700. We observed
 lighter rendering with avar 2 in macOS Chrome. The avar 1 build keeps post
-format 2 and restores Inter's own tuples and positioning. A temporary
-Inter axis isolates the Japanese rebase and disappears before serialization
-of the final font. The 4.10 MB prototype required CSS to synchronize axes.
+format 2 and reuses Inter's own tuples and positioning, limited to
+125–775. A temporary Inter axis isolates the Japanese rebase and disappears
+before serialization of the final font. The 4.10 MB prototype required CSS to synchronize axes.
 
 The Japanese input uses 4-unit base and 6-unit delta grids for eligible
 glyphs. The compiler repairs inferred points at the heavy endpoint and
@@ -56,19 +56,37 @@ stores separate deltas below and above Regular. This costs more space and
 approximates Japanese interpolation. The further 4.46 MB experiment
 introduced additional rounding and was set aside.
 
-`src/font/inter_weight.tsv` stores the measured avar 1 mapping in F2Dot14
-units. Each integer weight has a pair of nearby knots selected against
-HarfBuzz normalized coordinates and CoreText paths. Recheck this data,
-the glyph order and GPOS lookup positions when changing the source versions.
-The tests check all 701 integer coordinates when the output is present.
+`font.variable_inter.weight_map` derives the avar 1 mapping from Inter's
+normalized coordinates at every integer weight and keeps 45 knots. The
+mapping stays within 2/16384 of the sampled values. Recheck the glyph order
+and GPOS lookup positions when changing the source versions. The tests
+check all 701 integer coordinates when the output is present.
 
-### Japanese weight endpoints in macOS Chrome
+### Weight endpoints
+
+Gen 100 and 800 are the normalized endpoints −1 and 1 for both scripts.
+Inter's weight deltas in gvar, HVAR and GDEF are scaled to 125 and 775 and
+rounded. An earlier build kept Inter's full 100–900 span and placed the
+Japanese peaks inside it, with fvar bounds of 99.375 and 801. At those
+bounds the Japanese glyphs returned to Regular while Latin kept moving.
+Limiting Inter removed the margins, 281,616 bytes from the two-axis TTF,
+19,020 bytes from its WOFF2 and 632,152 bytes from the 132 subsets, mostly
+the per-file avar table.
+
+Latin now differs from the statically instantiated Inter masters by at most
+one unit per coordinate and advance. At Display ExtraBold 774 Inter glyphs
+have a one-unit outline difference and 619 advances differ by one unit. At
+Normal Thin and Regular there are none. CoreText and HarfBuzz return the
+same outlines and advances for 東, あ and a at 100, 250, 400, 600 and 800,
+and both clamp 50 and 900 to the endpoints.
+
+### Japanese weight endpoints in macOS Chrome (earlier build)
 
 Implicit gvar bounds made Japanese Thin too heavy and ExtraBold too light
-in macOS Chrome. We now set the outer edges to −1 and 1, beyond the
-calibrated peaks for 100 and 800. This changes two tuples per glyph for
-16,335 glyphs without changing their deltas. Together the fixes added
-261,360 bytes to the TTF and 8,096 bytes to WOFF2.
+in macOS Chrome while the peaks for 100 and 800 lay inside the axis. That
+build set the outer edges to −1 and 1. The peaks are now the endpoints
+themselves. The table below was measured before that change and has not
+been repeated in Chrome.
 
 At 48 px and device scale 2, the summed pixel darkness of `東京 晴れ 書体かな`
 relative to the matching static Normal font changed as follows (opsz 14).
@@ -115,8 +133,8 @@ measurements and vary slightly with timestamps and compression versions.
 
 ### YAKU stage
 
-The three-axis build adds 136,624 bytes to the TTF, 4,044 bytes to
-the single WOFF2 (5,890,584 bytes), and 14,848 bytes across all 132
+The three-axis build adds 7,708 bytes to the TTF, 1,320 bytes to
+the single WOFF2 (5,868,840 bytes), and 11,392 bytes across all 132
 subsets. It reuses the two-axis slice plan. YAKU runs from 50 to 100.
 The default of 83 corresponds to the existing 34% reduction of the
 half-em spacing difference before tracking. Actual default advances
@@ -127,11 +145,17 @@ two-axis web fonts for eight weights at opsz 14 and 32. The 42 adjustable
 characters measured 64 px at 50 and 128 px at 100. The six excluded
 symbols (〒＃＄＆＊￥) retained Gen spacing at both ends.
 
+The GPOS `halt` values carry variation deltas that cancel each YAKU move.
+With halt applied, the 42 characters keep the advance and ink position of
+the default at every YAKU value, within one and two units. Without those
+deltas the fixed −625 adjustment left a 399-unit advance at YAKU 50 and
+1,423 at 100. `vhal` and vertical advances do not depend on YAKU.
+
 ### Micro stage
 
-Extending opsz to 8 with Japanese tracking adds 182,996 bytes to the
-YAKU TTF and 38,324 bytes to its WOFF2 (5,928,908 bytes). The 132
-subsets total 8,764,960 bytes. At opsz 14, 23 and 32, all 19,558
+Extending opsz to 8 with Japanese tracking adds 183,208 bytes to the
+YAKU TTF and 38,620 bytes to its WOFF2 (5,907,460 bytes). The 132
+subsets total 8,122,868 bytes. At opsz 14, 23 and 32, all 19,558
 horizontal advances matched the previous YAKU build at all eight weights.
 At opsz 8, all advances matched the former opsz 10 endpoint across all
 eight weights at YAKU 50, 83 and 100.

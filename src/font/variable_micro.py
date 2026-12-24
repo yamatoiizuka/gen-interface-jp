@@ -9,7 +9,7 @@ from fontTools.varLib.builder import buildVarData, buildVarRegion
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable_delivery import encode
-from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION
+from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, vary_halt
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
@@ -65,6 +65,7 @@ def add_micro(font):
     cmap = font.getBestCmap()
     punctuation = {cmap[ord(c)] for c in PUNCTUATION}
     indices = {}
+    moves = {}
     for name in sorted(japanese_glyphs(font)):
         old = hvar.AdvWidthMap.mapping[name]
         data = store.VarData[old >> 16]
@@ -92,7 +93,10 @@ def add_micro(font):
             half = delta // 2
             points = [None] * count + [(-half, 0), (delta - half, 0), None, None]
             tuples.append(TupleVariation(support, points))
+            if "YAKU" in support:
+                moves.setdefault(name, []).append((-half, delta))
     store.VarDataCount = len(store.VarData)
+    vary_halt(font, supports[1:], moves)
 
 
 def build():

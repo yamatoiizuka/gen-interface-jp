@@ -412,18 +412,18 @@ Outlines and bearings can change. Keep the direct masters for static output.
 
 #### Inter Variable and Google Fonts delivery prototype
 
-The selected 5.89 MB WOFF2 builds on the 2048-A-exact profile below. With
+The selected 5.87 MB WOFF2 builds on the 2048-A-exact profile below. With
 the direct masters present, run `PYTHONPATH=src python -m font.variable_inter`
 and then `PYTHONPATH=src python -m webfont.variable --jobs 6`. The first
-command restores native Inter 4.1 outlines, advances and positioning, then
-rebases the Japanese variation data on Regular. The second generates
+command attaches Inter 4.1 outlines, advances and positioning limited to
+125–775, then rebases the Japanese variation data on Regular. The second generates
 `dist/variable/delivery/inter-2048/webfont/vf.css` and 132 WOFF2 files.
 The 120 Japanese ranges follow the vendored slice file. Four overlapping
 script rules follow Noto Sans JP v57 in CSS priority order. Eight additional
 ranges cover Gen-only characters. Keep glyph names and vertical data.
 Use `font-weight` 100–800 and `opsz` 14–32. No axis synchronization CSS
-is required. Both Japanese weight spans have explicit gvar bounds to preserve
-stroke weight in macOS Chrome. The release pipeline and its static web fonts are unchanged.
+is required. Gen 100 and 800 are the normalized axis endpoints for both
+scripts, so out-of-range weights clamp together. The release pipeline and its static web fonts are unchanged.
 See [delivery measurements](VARIABLE_DELIVERY.md) for limitations.
 
 When Vite finds the generated `vf.css` at startup, it serves the stylesheet
@@ -447,7 +447,10 @@ spacing throughout. Only horizontal phantom points and HVAR advances
 vary. Cross terms with opsz cancel optical tracking at both ends. At 50
 the advance is half an em, at 83 it matches Gen, and at 100 it is one em.
 Explicit ss09 substitutions still select the original alternates.
-`tests/test_variable_yaku.py` checks advances, extents and phantom deltas.
+Variation deltas on the GPOS `halt` values cancel the YAKU moves, so halt
+and Chromium's `text-spacing-trim` reach the same half-width form at any
+YAKU value. The Micro stage extends those deltas for its cross terms.
+`tests/test_variable_yaku.py` checks advances, extents, phantom deltas and halt.
 
 #### Optional Micro optical sizes
 

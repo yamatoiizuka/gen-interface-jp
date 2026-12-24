@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import uharfbuzz as hb
+from fontTools.misc.fixedTools import floatToFixedToFloat
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.reorderGlyphs import _REORDER_RULES, _bfs_base_table
 from fontTools.ttLib.tables._f_v_a_r import Axis
@@ -26,19 +27,45 @@ OUTPUT = ROOT / "inter-2048" / VF.name
 STORES = ("HVAR", "VVAR", "GDEF", "BASE")
 
 
-def weight_map():
-    """Keep the calibrated breakpoints, including the two endpoint margins."""
-    rows = Path(__file__).with_name("inter_weight.tsv").read_text().splitlines()
-    return {
-        int(x) / 16384: int(y) / 16384
-        for row in rows
-        if not row.startswith("#")
-        for x, y in [row.split()]
-    }
-
-
 def inter_weight(w):
     return w + 0.25 * max(0, 200 - w) - 0.25 * max(0, w - 700)
+
+
+def inter_position():
+    """Inter's normalized weight for a Gen weight, and its two endpoint values."""
+    h = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
+
+    def raw(w):
+        h.set_variations({"wght": inter_weight(w)})
+        return h.get_var_coords_normalized()[1]
+
+    low, high = -raw(100), raw(800)
+
+    def position(w):
+        # Inter is limited to 125..775, so Gen 100 and 800 sit at -1 and 1.
+        v = raw(w)
+        return floatToFixedToFloat(v / (high if v > 0 else low), 14)
+
+    return position, low, high
+
+
+def weight_map():
+    """Gen 100..800 to the limited Inter axis, sampled at every integer weight."""
+    position, *_ = inter_position()
+    points = [((w - 400) / (300 if w < 400 else 400), position(w))
+              for w in range(100, 801)]
+    keep = [0]
+    for j in range(2, len(points)):
+        (x0, y0), (x1, y1) = points[keep[-1]], points[j]
+        # Drop knots that the neighbouring segment already reproduces. The
+        # samples carry F2Dot14 rounding from both Inter and the rescaling.
+        if points[j - 1][0] == 0 or any(
+            abs(y0 + (y1 - y0) * (x - x0) / (x1 - x0) - y) > 1.5 / 16384
+            for x, y in points[keep[-1] + 1:j]
+        ):
+            keep.append(j - 1)
+    keep.append(len(points) - 1)
+    return {floatToFixedToFloat(points[i][0], 14): points[i][1] for i in keep}
 
 
 def quantize(f):
@@ -228,8 +255,15 @@ def attach_inter(f):
 
 
 def rebase(f, latin):
-    """Preserve native Inter tuples, including their original IUP masks."""
+    """Limit Inter to 125..775 so both scripts share the 100 and 800 endpoints."""
+    position, low, high = inter_position()
     original = {n: f["gvar"].variations[n] for n in latin}
+    # Scale Inter's two weight spans by hand to keep their original IUP masks.
+    scale = {None: 1, (-1, -1, 0): low, (0, 1, 1): high}
+    for vs in original.values():
+        for v in vs:
+            v.scaleDeltas(scale[v.axes.get("INTW")])
+            v.roundDeltas()
     for n in latin:
         f["gvar"].variations[n] = []
     g = f["gvar"].variations
@@ -239,26 +273,20 @@ def rebase(f, latin):
             jp[n] = vs
             g[n] = []
     old = list(f["avar"].segments["wght"].values())[1:]
-    instantiateVariableFont(f, {"wght": (100, 400, 800)}, inplace=True, optimize=False)
+    instantiateVariableFont(
+        f, {"wght": (100, 400, 800), "INTW": (125, 400, 775)},
+        inplace=True, optimize=False,
+    )
 
     g = f["gvar"].variations
     g.update(original)
-    h = hb.Font(hb.Face(Path(INTER_VARIABLE).read_bytes()))
-
-    def inter(w):
-        h.set_variations({"wght": inter_weight(w)})
-        return h.get_var_coords_normalized()[1]
-
-    a = f["fvar"].axes[0]
-    a.minValue = 99.375
-    a.maxValue = 801
     f["fvar"].axes.pop()
     for i in f["fvar"].instances:
         i.coordinates.pop("INTW")
     av = f["avar"].segments
     av.pop("INTW")
     knots = list(av["wght"].values())
-    pts = [inter(w) for w in range(100, 801, 100)]
+    pts = [position(w) for w in range(100, 801, 100)]
 
     av["wght"] = weight_map()
 
@@ -315,10 +343,9 @@ def endpoints(f, jp, pts, old):
             axis = (pts[max(0, j - 1)], pts[j], pts[min(7, j + 1)])
             coords = list(r)
             if glyph.numberOfContours > 0:
-                # CoreText attenuates both Japanese spans when their sub-unit
-                # peaks have implicit bounds. Extend the outer edges beyond
-                # the supported 100 and 800 peaks to force explicit gvar bounds.
-                axis = (0, pts[j], 1) if j == 7 else (-1, pts[j], 0)
+                # Both peaks are axis endpoints, so the fvar range clamps
+                # Japanese and Latin weights together.
+                axis = (0, 1, 1) if j == 7 else (-1, -1, 0)
                 sparse = [
                     None if v is None else z for v, z in zip(mask, coords, strict=True)
                 ]
