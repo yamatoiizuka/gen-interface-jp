@@ -15,7 +15,7 @@ from fontTools.unicodedata import script
 from fontTools.varLib import varStore
 from fontTools.varLib.builder import buildVarRegionAxis
 from fontTools.varLib.instancer import instantiateVariableFont
-from fontTools.varLib.iup import iup_delta
+from fontTools.varLib.iup import iup_delta, iup_delta_optimize
 from fontTools.varLib.models import piecewiseLinearMap
 
 from .build import INTER_VARIABLE, SUB_EXCLUDE_CODEPOINTS
@@ -25,6 +25,10 @@ from .variable_direct import master_path
 
 OUTPUT = ROOT / "inter-2048" / VF.name
 STORES = ("HVAR", "VVAR", "GDEF", "BASE")
+# Interpolated Regular outlines this far from the static Regular, in font
+# units, get the Regular master as their default instead.
+REGULAR_LIMIT = 6
+REGULAR_GRID = 4
 
 
 def inter_weight(w):
@@ -369,6 +373,76 @@ def endpoints(f, jp, pts, old):
         f["gvar"].variations[n] = out
 
 
+def regular_path():
+    return master_path(
+        next(p for fam, w, _, p in GRID if w == 400 and fam["interOpsz"] == 14)
+    )
+
+
+def regular_error(base, ref):
+    """Largest coordinate difference once both left side bearings line up."""
+    shift = base[-4][0] - ref[-4][0]
+    return shift, max(
+        max(abs(x - u - shift), abs(y - v))
+        for (x, y), (u, v) in zip(base[:-4], ref[:-4], strict=True)
+    )
+
+
+def regular_masters(f, jp):
+    """Store Regular for the glyphs whose interpolated Regular drifts furthest.
+
+    Thin and ExtraBold stay where the two-master interpolation put them. Only
+    the default outline moves, so the two weight tuples stop being proportional
+    and need more explicit points. That cost is why this is selective.
+    """
+    ref = TTFont(regular_path())
+    names = dict(zip(f.getGlyphOrder(), ref.getGlyphOrder(), strict=True))
+    gly = f["glyf"]
+    hm = f["hmtx"].metrics
+    vm = f["vmtx"].metrics
+    rm = ref["hmtx"].metrics
+    rv = ref["vmtx"].metrics
+    replaced = []
+    for n in jp:
+        if gly[n].numberOfContours <= 0:
+            continue
+        vs = f["gvar"].variations[n]
+        spans = [t for t in vs if "wght" in t.axes]
+        if sorted(tuple(t.axes.items()) for t in spans) != [
+            (("wght", (-1, -1, 0)),), (("wght", (0, 1, 1)),)
+        ]:
+            raise ValueError(f"{n}: expected one weight tuple on each side")
+        base, ctrl = gly._getCoordinatesAndControls(n, hm, vm)
+        target, _ = ref["glyf"]._getCoordinatesAndControls(names[n], rm, rv)
+        shift, error = regular_error(base, target)
+        if error < REGULAR_LIMIT:
+            continue
+        new = [
+            (
+                round((x + shift) / REGULAR_GRID) * REGULAR_GRID,
+                round(y / REGULAR_GRID) * REGULAR_GRID,
+            )
+            for x, y in target[:-4]
+        ] + list(base[-4:])
+        out = [t for t in vs if "wght" not in t.axes]
+        for t in spans:
+            full = iup_delta(t.coordinates, base, ctrl.endPts)
+            delta = [
+                (round(x + dx - u), round(y + dy - v))
+                for (x, y), (dx, dy), (u, v) in zip(base, full, new, strict=True)
+            ]
+            out.append(
+                TupleVariation(
+                    dict(t.axes),
+                    iup_delta_optimize(delta, new, ctrl.endPts, tolerance=2),
+                )
+            )
+        gly._setCoordinates(n, GlyphCoordinates(new), hm, vm)
+        f["gvar"].variations[n] = out
+        replaced.append(n)
+    return replaced
+
+
 def rename(f):
     n = f["name"]
     thin = n.addName("Thin")
@@ -396,7 +470,9 @@ def build():
     f = roundtrip(f)
     latin = attach_inter(f)
     f = roundtrip(f)
-    endpoints(f, *rebase(f, latin))
+    jp, pts, old = rebase(f, latin)
+    endpoints(f, jp, pts, old)
+    print(f"Regular masters: {len(regular_masters(f, jp))}", flush=True)
     rename(f)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     f.save(OUTPUT)

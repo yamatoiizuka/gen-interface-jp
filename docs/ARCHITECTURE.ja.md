@@ -396,10 +396,11 @@ HarfBuzz の横送り幅を全 16 共通マスターの全グリフと照合す�
 
 #### Inter Variable と Google Fonts 準拠の配信試作
 
-採用候補は下記の 2048-A-exact を入力にした 5.87 MB の WOFF2。
+採用候補は下記の 2048-A-exact を入力にした 5.98 MB の WOFF2。
 直接入力版のマスターを残し、`PYTHONPATH=src python -m font.variable_inter`、
 `PYTHONPATH=src python -m webfont.variable --jobs 6` の順に実行する。
 Inter 4.1 の輪郭・送り幅・位置調整を 125〜775 に制限して取り込み、和文の補間基準を Regular に移す。
+補間した Regular が静的 Regular マスターから 6 単位以上ずれるグリフはビルド時に判定し、そのマスターを既定の輪郭として持たせる。
 配信用の `vf.css` と WOFF2 132個は `dist/variable/delivery/inter-2048/webfont/`
 に出力する。日本語120区画はリポジトリに固定した Google Fonts の分割定義を使う。
 Noto Sans JP v57 と同じ順序で欧文などの重複する4区画を続け、Gen 独自の文字を

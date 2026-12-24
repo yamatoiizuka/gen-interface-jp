@@ -3,7 +3,7 @@
 ## Current draft — inter-2048/micro
 
 The delivery candidate combines Normal and Display in one 2048 UPM font
-(12.71 MB TTF, 5.91 MB WOFF2). The axes are wght 100–800, opsz 8–32 and
+(12.89 MB TTF, 6.02 MB WOFF2). The axes are wght 100–800, opsz 8–32 and
 YAKU 50–100. The defaults are 400, 14 and 83. Below opsz 14, only
 Japanese tracking changes. YAKU adjusts 42 punctuation characters. Values
 outside the fvar range clamp Japanese and Latin weights together.
@@ -80,6 +80,30 @@ Normal Thin and Regular there are none. CoreText and HarfBuzz return the
 same outlines and advances for 東, あ and a at 100, 250, 400, 600 and 800,
 and both clamp 50 and 900 to the endpoints.
 
+### Selective Regular masters
+
+Japanese glyphs interpolate between Thin and ExtraBold, so Regular is a
+computed outline. Against the static Regular master it was off by a median
+of 4 units and at most 8 across the single-span glyphs. `regular_masters`
+measures that difference for every such glyph at build time. Where it
+reaches `REGULAR_LIMIT` (6 units), the Regular master becomes the default
+outline, rounded to the 4-unit base grid, and both weight tuples are
+rebuilt against it with a 2-unit IUP tolerance. Thin and ExtraBold keep
+the outlines the two-master interpolation gave them.
+
+The selection is recomputed on every build. In this build it covers 1,134
+glyphs, which end within 2 units of the master. The largest remaining
+Regular difference is 5 units. The cost is 180,980 bytes in the two-axis
+TTF, 117,276 bytes in its WOFF2 and 134,032 bytes across the 132 subsets.
+Other weights barely move. Bold still peaks near 11 units and Display
+ExtraBold at 10. The rebuilt tuples add up to 2 units at Thin for the
+selected glyphs, raising its maximum from 3 to about 5.
+
+Storing Regular for every single-span glyph was measured at about +0.3 MB
+of WOFF2 on the 4-unit grid and +1.1 MB for exact outlines. Lowering the
+limit to 5 selects 6,675 glyphs and costs about as much as storing all of
+them, because the differences cluster at 4 and 5 units.
+
 ### Japanese weight endpoints in macOS Chrome (earlier build)
 
 Implicit gvar bounds made Japanese Thin too heavy and ExtraBold too light
@@ -133,8 +157,8 @@ measurements and vary slightly with timestamps and compression versions.
 
 ### YAKU stage
 
-The three-axis build adds 7,708 bytes to the TTF, 1,320 bytes to
-the single WOFF2 (5,868,840 bytes), and 11,392 bytes across all 132
+The three-axis build adds 7,708 bytes to the TTF, 2,464 bytes to
+the single WOFF2 (5,987,260 bytes), and 12,048 bytes across all 132
 subsets. It reuses the two-axis slice plan. YAKU runs from 50 to 100.
 The default of 83 corresponds to the existing 34% reduction of the
 half-em spacing difference before tracking. Actual default advances
@@ -153,9 +177,9 @@ deltas the fixed −625 adjustment left a 399-unit advance at YAKU 50 and
 
 ### Micro stage
 
-Extending opsz to 8 with Japanese tracking adds 183,208 bytes to the
-YAKU TTF and 38,620 bytes to its WOFF2 (5,907,460 bytes). The 132
-subsets total 8,122,868 bytes. At opsz 14, 23 and 32, all 19,558
+Extending opsz to 8 with Japanese tracking adds 183,068 bytes to the
+YAKU TTF and 36,932 bytes to its WOFF2 (6,024,192 bytes). The 132
+subsets total 8,259,760 bytes. At opsz 14, 23 and 32, all 19,558
 horizontal advances matched the previous YAKU build at all eight weights.
 At opsz 8, all advances matched the former opsz 10 endpoint across all
 eight weights at YAKU 50, 83 and 100.

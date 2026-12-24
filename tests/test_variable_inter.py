@@ -8,7 +8,15 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import INTER_VARIABLE
-from font.variable_inter import OUTPUT, inter_position, inter_weight, weight_map
+from font.variable_inter import (
+    OUTPUT,
+    REGULAR_LIMIT,
+    inter_position,
+    inter_weight,
+    regular_error,
+    regular_path,
+    weight_map,
+)
 from webfont.variable import DEST, parse_range, plan
 
 
@@ -93,6 +101,31 @@ def test_endpoint_weight_spans():
     for path in (OUTPUT, OUTPUT.with_suffix(".woff2")):
         with TTFont(path) as font:
             assert_endpoint_weight_spans(font)
+
+
+@pytest.mark.skipif(
+    not (OUTPUT.exists() and regular_path().exists()),
+    reason="Run font.variable_direct and font.variable_inter first",
+)
+def test_regular_stays_near_the_static_master():
+    font = TTFont(OUTPUT)
+    ref = TTFont(regular_path())
+    glyf = font["glyf"]
+    worst = 0
+    for name, other in zip(font.getGlyphOrder(), ref.getGlyphOrder(), strict=True):
+        spans = [t.axes for t in font["gvar"].variations.get(name, [])]
+        if glyf[name].numberOfContours <= 0 or any(len(a) > 1 for a in spans):
+            continue
+        base, _ = glyf._getCoordinatesAndControls(
+            name, font["hmtx"].metrics, font["vmtx"].metrics
+        )
+        target, _ = ref["glyf"]._getCoordinatesAndControls(
+            other, ref["hmtx"].metrics, ref["vmtx"].metrics
+        )
+        if len(base) != len(target):
+            continue
+        worst = max(worst, regular_error(base, target)[1])
+    assert worst < REGULAR_LIMIT
 
 
 def vertical(font, cp):

@@ -412,11 +412,13 @@ Outlines and bearings can change. Keep the direct masters for static output.
 
 #### Inter Variable and Google Fonts delivery prototype
 
-The selected 5.87 MB WOFF2 builds on the 2048-A-exact profile below. With
+The selected 5.98 MB WOFF2 builds on the 2048-A-exact profile below. With
 the direct masters present, run `PYTHONPATH=src python -m font.variable_inter`
 and then `PYTHONPATH=src python -m webfont.variable --jobs 6`. The first
 command attaches Inter 4.1 outlines, advances and positioning limited to
-125–775, then rebases the Japanese variation data on Regular. The second generates
+125–775, then rebases the Japanese variation data on Regular. Glyphs whose
+interpolated Regular is 6 or more units from the static Regular master,
+measured at build time, store that master as their default. The second generates
 `dist/variable/delivery/inter-2048/webfont/vf.css` and 132 WOFF2 files.
 The 120 Japanese ranges follow the vendored slice file. Four overlapping
 script rules follow Noto Sans JP v57 in CSS priority order. Eight additional
