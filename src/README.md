@@ -28,7 +28,6 @@ make site
 Direct module execution is also possible when `src/` is on `PYTHONPATH`:
 
 ```bash
-make masters
 PYTHONPATH=src python3 -m font.build
 PYTHONPATH=src python3 -m webfont.build --all
 PYTHONPATH=src python3 -m release.build

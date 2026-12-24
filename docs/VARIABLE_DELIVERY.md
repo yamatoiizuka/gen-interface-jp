@@ -2,8 +2,8 @@
 
 ## Build and use
 
-The site uses the Micro font at 2048 UPM. It shares adjusted Japanese
-outlines with the static family. The Latin outlines, advances and kerning
+The site uses the Micro font at 2048 UPM. Static and variable builds share Japanese
+spacing and geometry functions. The Latin outlines, advances and kerning
 come from all eight named InterVariable weights at opsz 14 and 32.
 
 From the repository root, with the bundled vendor fonts and project runtimes:
@@ -55,32 +55,22 @@ Reading explicitly requests 400 / 14 / 83.
 
 ## Static compatibility and vertical layout
 
-Japanese outlines use two endpoints. Horizontal advances retain all eight
-named weights. At each optical size, the upper and lower phantom points
-interpolate between weights 100 and 800. This omits intermediate
-rounding fluctuations in the direct fonts. Vertical advances stay unchanged.
-Static export computes each top bearing from the instantiated origin and
-the final outline, including alternates created during the merge.
-Run `make masters` before individual `font.build` calls if the grid or
-adjusted font is missing or stale.
+Standalone `make font` transforms floating Noto outlines at each named
+weight and rounds each coordinate once (maximum error 0.5 units).
+The variable build uses the same functions for its direct masters.
+It stores rounded Thin and a single delta to Black, including vertical
+origins. Advances retain all eight samples. Display translates the rounded
+Normal outlines by an integer to avoid per-point interaction deltas.
 
-Compared with 0.8.1, the static fonts retain advances and layout tables.
-The following differences matter when checking a new build.
+Against 0.8.1 the static faces retain all advances, Latin outlines and layout
+tables. The changed tables are glyf, loca, hmtx, vmtx, head and, in some
+faces, hhea and vhea. Head flags change from 1 to 3. Compare old x as
+`x − xMin + lsb`. The counts at maximum absolute differences 0, 1, 2 and
+3 are 516, 167,172, 92,487 and 5,329 for nonempty Japanese glyphs.
+Vertical origin differences of 0, 1 and 2 occur 146,650, 115,794 and 3,204
+times including empty slots.
 
-- Moving spacing into outlines changes `glyf`, `loca`, `hmtx`, `head` and
-  horizontal extrema in `hhea`. The head flags change from 1 to 3. Normal
-  xMax increases by 27–29 units. Empty glyphs with a 28-unit left bearing
-  now have zero. OS/2 is unchanged.
-- Japanese display positions differ by up to 3 units, exceeding the 2-unit
-  target. Compare old x as `x − xMin + lsb`. Among 265,504 nonempty Japanese glyph
-  instances the counts at absolute differences 0, 1, 2 and 3 are 370,
-  157,694, 99,527 and 7,913. The maximum error against unrounded Noto
-  stays below one unit. At Regular it rises from 0.5 to 0.966475.
-- Top bearings in `vmtx` follow the new outlines. Minimum top and bottom
-  bearings in `vhea` change by at most one unit. The vertical origin
-  differences at 0, 1, 2 and 3 units are 152,116, 107,172, 6,642 and 6
-  respectively, including empty glyphs. All vertical advances match.
-- An existing Latin composite issue affects upright Latin in vertical text.
+An existing Latin composite issue affects upright Latin in vertical text.
   With `USE_MY_METRICS`, HarfBuzz can take the vertical origin from a
   component. At either weight endpoint, 1,218 composites differ between
   the variable HarfBuzz origin and the static table value (yMax plus top
@@ -89,18 +79,18 @@ The following differences matter when checking a new build.
 
 ## Output sizes
 
-Local clean build on 2026-12-24. The first three rows each use
+Local clean build on 2026-12-25. The first three rows each use
 `GenInterfaceJP-VF` under `dist/variable/`. Sizes are in bytes.
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,510,220 | 5,690,836 |
-| yaku | 13,679,516 | 5,694,756 |
-| micro | 13,862,708 | 5,723,648 |
-| micro/webfont (132 files) | | 8,979,476 |
+| two-axis | 13,496,984 | 5,682,244 |
+| yaku | 13,666,280 | 5,687,856 |
+| micro | 13,849,472 | 5,716,360 |
+| micro/webfont (132 files) | | 8,970,480 |
 
-The slices save 1,948,500 bytes (17.8%) over the Regular-default build.
-They cost 719,716 bytes more than the old 8,259,760-byte delivery (+8.7%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
+The slices save 1,957,496 bytes (17.9%) over the Regular-default build.
+They cost 710,720 bytes more than the old 8,259,760-byte delivery (+8.6%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -124,10 +114,21 @@ export PYTHONPATH=src
 The last two checks require macOS and Swift. The archived-build comparisons
 are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
-- Across 16 named locations, Japanese vertical origins match the new
-  static fonts for all 16,621 glyphs in two-axis, YAKU and Micro.
-  HarfBuzz returned identical glyph IDs and y offsets on 16,141 codepoints
-  with vert alone, vert plus vhal and vert plus ss09.
+- Variable shapes differ from unrounded Noto by at most 0.9846 units.
+  Normal matches static at both endpoints. At intermediate weights and
+  in Display, rounded coordinates differ by at most one unit.
+- At the 16 named locations all 265,936 Japanese advance pairs match.
+  In each of two-axis, YAKU and Micro, vertical origin differences of
+  0, 1 and 2 occur 263,616, 2,308 and 12 times. All body glyphs match.
+  Outside this set the static fonts retain unscaled top bearings. The
+  highest point switches in U+FB01 and U+FB03, so the linear origin
+  differs by two units at 400, 500 and 600. HarfBuzz matched glyph IDs
+  on 16,141 codepoints with vert, vert + vhal and vert + ss09. Each
+  feature combination gave 257,654, 590 and 12 y offsets at differences
+  of 0, 1 and 2. See the [weight breakdown](VARIABLE_MASTER_DESIGN.ja.md).
+- Latin outlines, widths and kerning match the direct Inter grid.
+  Compared with the official static Inter sources in 0.8.1, 34 horizontal
+  advances differ by one unit, as before the merge. All vertical advances match.
 - At all eight weights, opsz 8, 14 and 32 and YAKU 83, HarfBuzz matched
   full Micro advances and glyph extents for 18,916 codepoints in the
   effective CSS slices. All 13,416 variation selector mappings survived.

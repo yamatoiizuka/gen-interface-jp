@@ -1,16 +1,16 @@
 # Gen Interface JP — Architecture
 
-## Shared masters and outputs
+## Static and variable builds
 
 `make preview` builds 16 static fonts and the local demo site with variable fonts.
-The static package and variable preview share one adjusted Japanese source.
+Both paths use the same Japanese geometry functions in `font.build`. Each can run independently.
 
 ```text
-Noto Sans JP Variable + InterVariable.ttf
-  └─ font.variable_direct → dist/variable/direct/{work,masters} + GenInterfaceJP-VF.ttf
+Noto Sans JP Variable
+  ├─ font.build + Inter / Inter Display → dist/ttf/
+  │    └─ webfont.build → dist/webfont/gen-interface-jp/ → release.build
+  └─ font.variable_direct + InterVariable → dist/variable/direct/{work,masters} + GenInterfaceJP-VF.ttf
        └─ font.noto_master → dist/variable/master/NotoJP-adjusted.ttf
-            ├─ font.build + Inter / Inter Display → dist/ttf/
-            │    └─ webfont.build → dist/webfont/gen-interface-jp/ → release.build
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
@@ -22,18 +22,16 @@ Noto Sans JP Variable + InterVariable.ttf
 1. `font.variable_direct` applies the spacing policy below at eight Noto weights. It
    samples InterVariable at 125, 200, 300, 400, 500, 600, 700 and 775 for opsz 14 and 32.
    It saves pre-merge fonts in `work/`, 16 merged masters and a compatible two-axis VF.
-2. `font.noto_master` rebuilds Japanese outlines from Noto's two endpoints. It uses
-   the change in lsb during spacing and rounds once after converting to 2048 UPM,
-   scaling by 0.925 and raising the baseline by 51. Display translates Normal by
-   an integer. Outlines include the bearing shift. IUP tolerance is zero and
-   horizontal advances retain all eight samples. The top and bottom phantom
-   points interpolate between weights 100 and 800, avoiding per-weight
-   rounding fluctuations in the intermediate direct fonts.
-3. For static fonts, `font.build` instantiates the adjusted Japanese gvar and
-   reuses direct's pre-merge layout. It merges the official
-   static Inter faces, using InterVariable at 125 and 775 for the two edges.
-   The Japanese merge uses scale 1 and baselineOffset 0. After punctuation
-   substitution setup, top bearings use the instantiated phantom origins and final bounds.
+2. `font.noto_master` interpolates Japanese outlines and vertical origins from the
+   two direct endpoints. Display translates rounded Normal by an integer.
+   IUP tolerance is zero. Advances use all eight samples.
+3. Standalone `font.build` transforms floating Noto coordinates directly at each
+   weight and rounds once per family. Maximum static error is 0.5 units.
+   Normal matches both variable endpoints. Display can differ by one unit there.
+   Interpolating rounded endpoints gives a peak shape error of 0.9846 units
+   against Noto. At intermediate weights, outline coordinates differ from
+   the static faces by at most one unit. Vertical origins agree for Japanese
+   body glyphs. Outside this set, U+FB01 and U+FB03 differ by up to two units.
 4. For variable fonts, combine all eight direct Inter knots with adjusted Japanese
    outlines. The direct grid uses the same normalized Noto positions in gvar, HVAR,
    VVAR, GDEF (GPOS) and BASE. Weight spans 100–800 with Thin (100) as the
@@ -42,6 +40,7 @@ Noto Sans JP Variable + InterVariable.ttf
    TTF and WOFF2.
 
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
+
 
 ### 2. Subset for the Web (`webfont.build`)
 
@@ -101,7 +100,8 @@ Four sub-passes, all in-place on the inst:
    to a heavier FeatureVariation set; Gen Interface JP intentionally keeps
    the baseline palt coverage and values across every output weight so heavy
    weights do not abruptly tighten kana / fullwidth Latin.
-   XPlacement/XAdvance pairs are added to LSB / advance, outlines shifted.
+   XPlacement and XAdvance are added to LSB and advance. The outline shift
+   is applied after the merge.
    Most Noto palt entries are
    baked at full strength, but yakumono listed in `PALT_FEATURE_CHARS`
    is split: 34% of the palt adjustment is baked into `hmtx` so the glyph is
@@ -162,7 +162,7 @@ Four sub-passes, all in-place on the inst:
    character to a `(lsb_delta, rsb_delta)` pair, authored at 1000 UPM and
    scaled before application: `lsb_delta` increases
    hmtx LSB and advance by the same amount, while `rsb_delta` only grows
-   advance on the right. Outline coordinates are never touched. Populate
+   advance on the right. This step only edits metrics. Populate
    sparingly — each entry hand-tuned for one glyph against a specific
    neighbour rhythm. It resolves targets through cmap because the setting is
    also a user-facing codepoint policy. Refer to `FAMILIES` in `font/build.py` for the
@@ -205,17 +205,34 @@ lines up in width with Inter's cap-height — a
 typographic convention for Latin/CJK pairing where CJK is slightly down-scaled
 to feel proportionate.
 
-After the merge, Japanese vertical body metrics are recomputed as well:
-Noto-source `vmtx` advance heights are scaled by `SCALE`, and top sidebearings
-are derived from the pre-merge vertical origin after applying the same
-baseline-based transform (`originY * SCALE + BASELINE_OFFSET`). This keeps the
-vertical writing body from staying at the original 2048-square while the
-outline has been optically scaled down. Any pre-merge vertical tracking already
-present in the source `vmtx` advance is carried through this same scale. ASCII Latin keeps its original vertical
-metrics; kana, CJK, fullwidth forms, Japanese punctuation, and vertical-form
-alternates follow the Noto scale. If font-baker renamed a Noto/base glyph
-during merge, the metric pass resolves the source glyph through the shared
-Unicode codepoint and writes the scaled metric back to the final renamed glyph.
+#### Single rounding of static Japanese outlines
+
+The baked instances supply layout, advances and the decisions about which
+glyphs to empty. Once per weight, fontTools `instantiateVariableFont`
+evaluates the tuned Noto `wght` at 1000 UPM and sets `OVERLAP_SIMPLE`.
+Both families read this instance in memory so fractional coordinates
+survive until `_write_noto_geometry` rounds them after the merge.
+Each family uses its own change in LSB
+across palt, half tracking and `glyphSpacing` as the 2048-UPM shift `s`.
+
+```text
+x' = round(0.925 × (2.048 × x + s))
+y' = round(0.925 × 2.048 × y + 51)
+```
+
+The final LSB equals xMin (zero for empty slots). The merge preserves base
+glyph IDs, including slots that lose their cmap names. The U+30FB split and
+`.orig` copies use the original Noto points. The existing `ss09` pass copies
+these finished glyphs and applies integer adjustments in final units.
+
+Noto's vertical origin `O` is constant across weights. Japanese body glyphs
+use `round(0.925 × 2.048 × O + 51)`. Vertical tracking only changes the
+advance, which retains its existing scaling. Elsewhere the unscaled top
+bearing is preserved by adding `2.048 × (O − yMax)` to the transformed ink
+top before rounding, using the interpolated source yMax and a zero ink top
+for empty slots. Subtract the final yMax to obtain the stored TSB. Inter
+outlines and metrics retain their merge policy, including the Noto body
+metrics on U+2025.
 
 `output.version` is read from `pyproject.toml` via the shared
 `project_metadata.project_version()` helper, so final TTF nameID 5 and
@@ -264,8 +281,7 @@ records.
 Encoded records are captured by codepoint and unmapped vertical alternates by
 glyph name. Noto `vpal` / `vkrn` behavior is not carried into the final runtime
 surface. This avoids double-applying palt to baked kana / Latin while exposing
-optional yakumono spacing through horizontal and vertical `ss09`. Only TrueType outlines are supported
-— palt baking writes back to `glyf`, not CFF.
+optional yakumono spacing through horizontal and vertical `ss09`. The final outline pass requires TrueType `glyf`.
 Because the Inter merge can rename colliding base glyphs, the build captures
 horizontal residuals and encoded vhal records by codepoint before the merge,
 then retargets them against the final cmap / glyph order afterward. This codepoint retargeting
@@ -480,6 +496,9 @@ Tests live under `tests/`, split by surface:
   baseline-vhal and ss09/vhal retarget checks, final TTF integrity validation, and
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
+- **`scripts/verify_static_rounding.py`** compares the full static matrix with
+  a saved 0.8.1 tree, including per-point errors, vertical origins, table
+  changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
   instances keep the vendor static cmap / GSUB / GPOS surface, contain no
@@ -509,7 +528,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | Command | Purpose |
 |---|---|
 | `make masters` | Build direct and adjusted Japanese masters |
-| `make variable` | Build through Micro from the shared masters |
+| `make variable` | Build through Micro from the direct masters |
 | `make variable-webfont` | Generate Micro subsets and CSS |
 | `make preview` | Build static fonts and the variable demo site |
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |

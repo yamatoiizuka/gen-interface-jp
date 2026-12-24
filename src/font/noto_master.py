@@ -3,16 +3,14 @@ from fontTools import subset
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
-from fontTools.varLib.iup import iup_delta, iup_delta_optimize
+from fontTools.varLib.iup import iup_delta_optimize
 
-from .build import (BASELINE_OFFSET, INTER_VARIABLE, NOTO_VARIABLE, SCALE,
-                    SUB_EXCLUDE_CODEPOINTS, TARGET_UPM, _scale_design_unit)
+from .build import INTER_VARIABLE, SUB_EXCLUDE_CODEPOINTS
 from .variable import VF, grid_model, noto_positions
-from .variable_direct import DIRECT, WORK, direct_grid
+from .variable_direct import DIRECT, direct_grid
 
 MASTER = DIRECT.parent / "master" / "NotoJP-adjusted.ttf"
 STORES = ("HVAR", "VVAR", "GDEF", "BASE")
-BASELINE = _scale_design_unit(BASELINE_OFFSET)
 
 
 def inter_names(it, byname, cmap):
@@ -44,48 +42,6 @@ def latin_names(font):
     return set(names.values()) | {"uni2027.ss09"}
 
 
-class NotoSource:
-    def __init__(self):
-        self.font = TTFont(NOTO_VARIABLE)
-        self.scale = TARGET_UPM / self.font["head"].unitsPerEm
-        # Both palt and tracking (including glyphSpacing) are reflected in
-        # the change in lsb before the merge. No outline fitting is involved.
-        original = TTFont(WORK / "Thin" / "Noto.ttf")
-        self.shifts = {}
-        for family, w, _, path in direct_grid():
-            if w != 100:
-                continue
-            prop = TTFont(WORK / "Thin" / (family["interPrefix"] + "-Noto.ttf"))
-            merged = TTFont(path)
-            self.shifts[family["interOpsz"]] = (original["hmtx"], prop["hmtx"], merged["hmtx"])
-
-    def geometry(self, name):
-        base = name.removesuffix(".ss09")
-        prop_name = base.removesuffix(".orig")
-        source = "uni2027" if prop_name == "uni30FB" else prop_name
-        shifts = {}
-        for size, (original, prop, merged) in self.shifts.items():
-            placement = prop[prop_name][1] - original[source][1]
-            # ss09 is installed after scaling, in final font units.
-            shifts[size] = SCALE * placement + merged[name][1] - merged[base][1]
-        g = self.font["glyf"][source]
-        variations = self.font["gvar"].variations[source]
-        if variations:
-            variation, = variations
-            coords = list(g.coordinates) + [(0, 0)] * 4
-            delta = iup_delta(variation.coordinates, coords, g.endPtsOfContours)[:-4]
-        else:
-            delta = [(0, 0)] * len(g.coordinates)
-        return g.coordinates, delta, shifts
-
-
-def adjusted_points(points, delta, shifts, scale, t, size):
-    shift = round(shifts[size] - shifts[14])
-    return [(round(scale * (x + t * dx) + shifts[14]) + shift,
-             round(scale * (y + t * dy) + BASELINE))
-            for (x, y), (dx, dy) in zip(points, delta, strict=True)]
-
-
 def build():
     font = TTFont(DIRECT / VF.name)
     del font["gvar"]
@@ -98,29 +54,24 @@ def build():
     sub.subset(font)
     assert set(font.getGlyphOrder()) == names
     print("Japanese glyphs", len(names), flush=True)
-    source = NotoSource()
     positions = noto_positions()
     # Both vertical phantoms follow the single Thin-to-Black outline line.
     model = grid_model(["wght", "opsz"], [0, 1])
     metrics = grid_model(["wght", "opsz"], list(positions.values()))
     grid = [(family["interOpsz"], w, TTFont(path)) for family, w, _, path in direct_grid()]
     outlines = [row for row in grid if row[1] in (100, 800)]
-    a = SCALE * source.scale
     font["gvar"] = newTable("gvar")
     variations = font["gvar"].variations
     for name in font.getGlyphOrder():
         glyph = font["glyf"][name]
         instances = []
-        if glyph.numberOfContours:
-            points, delta, shifts = source.geometry(name)
-            assert len(points) == len(glyph.coordinates), name
         # Widths follow all eight HVAR knots. Vertical origins follow the
         # outline model, omitting intermediate direct rounding noise.
         width_deltas = metrics.getDeltas([m["hmtx"][name][0] for _, _, m in grid])
-        for size, w, master in outlines:
-            coords = []
-            if glyph.numberOfContours:
-                coords = adjusted_points(points, delta, shifts, a, positions[w], size)
+        # Direct endpoints already went through build._write_noto_geometry
+        # and the same alternate installation as the static faces.
+        for _, _, master in outlines:
+            coords = list(getattr(master["glyf"][name], "coordinates", ()))
             height, tsb = master["vmtx"][name]
             top = getattr(master["glyf"][name], "yMax", 0) + tsb
             instances.append(GlyphCoordinates(coords + [

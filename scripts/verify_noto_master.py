@@ -1,6 +1,7 @@
 """Check serialized Japanese outlines (raw points) and HarfBuzz advances."""
 import argparse
 from array import array
+from collections import Counter
 from math import ceil
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -11,12 +12,52 @@ from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import supportScalar
 
-from font.build import DIST_TTF, SCALE
-from font.noto_master import BASELINE, MASTER, NotoSource, noto_positions
-from font.variable import GRID
+from font.build import DIST_TTF, SCALE, NOTO_VARIABLE, TARGET_UPM, BASELINE_OFFSET, _scale_design_unit
+from font.noto_master import MASTER
+from font.variable_direct import WORK, direct_grid
+from font.variable import GRID, noto_positions
 
 
 BASELINE_DIR = Path(DIST_TTF).parents[1] / "dist-baseline/ttf-0.8.1"
+
+
+BASELINE = _scale_design_unit(BASELINE_OFFSET)
+
+
+# Independent reference from raw vendor gvar and pre-merge bearings.
+class NotoSource:
+    def __init__(self):
+        self.font = TTFont(NOTO_VARIABLE)
+        self.scale = TARGET_UPM / self.font["head"].unitsPerEm
+        # Both palt and tracking (including glyphSpacing) are reflected in
+        # the change in lsb before the merge. No outline fitting is involved.
+        original = TTFont(WORK / "Thin" / "Noto.ttf")
+        self.shifts = {}
+        for family, w, _, path in direct_grid():
+            if w != 100:
+                continue
+            prop = TTFont(WORK / "Thin" / (family["interPrefix"] + "-Noto.ttf"))
+            merged = TTFont(path)
+            self.shifts[family["interOpsz"]] = (original["hmtx"], prop["hmtx"], merged["hmtx"])
+
+    def geometry(self, name):
+        base = name.removesuffix(".ss09")
+        prop_name = base.removesuffix(".orig")
+        source = "uni2027" if prop_name == "uni30FB" else prop_name
+        shifts = {}
+        for size, (original, prop, merged) in self.shifts.items():
+            placement = prop[prop_name][1] - original[source][1]
+            # ss09 is installed after scaling, in final font units.
+            shifts[size] = SCALE * placement + merged[name][1] - merged[base][1]
+        g = self.font["glyf"][source]
+        variations = self.font["gvar"].variations[source]
+        if variations:
+            variation, = variations
+            coords = list(g.coordinates) + [(0, 0)] * 4
+            delta = iup_delta(variation.coordinates, coords, g.endPtsOfContours)[:-4]
+        else:
+            delta = [(0, 0)] * len(g.coordinates)
+        return g.coordinates, delta, shifts
 
 
 def check(args, names=None, root=BASELINE_DIR):
@@ -41,7 +82,7 @@ def check(args, names=None, root=BASELINE_DIR):
                   for n in names),
             v=sum(-hbfont.get_glyph_v_advance(font.getGlyphID(n)) != ref["vmtx"][n][0]
                   for n in names),
-            phantom=0, position=0, exact=0, static=0, errors=array("d"),
+            phantom=0, position=0, exact=0, static=0, distribution=Counter(), errors=array("d"),
         )
     a = source.scale * SCALE
     for n in names:
@@ -65,16 +106,20 @@ def check(args, names=None, root=BASELINE_DIR):
                     coords[-2][1] - coords[-1][1] != ref["vmtx"][n][0]):
                 r["phantom"] += 1
             if not g.numberOfContours:
+                r["distribution"][0] += 1
                 continue
             t = positions[w]
             shift = shifts[size] - shifts[14]
             r["position"] = max(r["position"], abs(round(shift) - shift))
             static = exports[w]["glyf"][n]
+            distance = 0
             for (x, y), (u, v), (du, dv), (sx, sy) in zip(
                     coords[:-4], points, delta, static.coordinates, strict=True):
                 r["errors"].append(max(abs(x - round(shift) - (a * (u + t * du) + shifts[14])),
                                  abs(y - (a * (v + t * dv) + BASELINE))))
-                r["static"] = max(r["static"], abs(x - sx), abs(y - sy))
+                distance = max(distance, abs(x - sx), abs(y - sy))
+            r["distribution"][distance] += 1
+            r["static"] = max(r["static"], distance)
     for r in results.values():
         values = sorted(r.pop("errors"))
         r["exact"], r["median"], r["p95"] = (values[ceil(len(values)*q)-1] for q in (1, .5, .95))
@@ -89,8 +134,13 @@ if __name__ == "__main__":
     if not BASELINE_DIR.is_dir():
         parser.error(f"Missing reference fonts: {BASELINE_DIR}")
     groups = [[100, 800]] if args.ends else [[100, 200, 300, 400], [500, 600, 700, 800]]
+    failed = False
     with ProcessPoolExecutor(max_workers=4) as pool:
         for size, rows in pool.map(check, [(args.path, size, group)
                                            for size in (14, 32) for group in groups]):
             for w, r in rows.items():
                 print(size, w, r, flush=True)
+                failed |= bool(r["phantom"] or r["h"] or r["v"])
+                if w in (100, 800):
+                    failed |= r["static"] > int(size == 32)
+    raise SystemExit(int(failed))

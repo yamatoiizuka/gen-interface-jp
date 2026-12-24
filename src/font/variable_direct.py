@@ -20,18 +20,20 @@ def make_weight(row):
     source = pipeline._bake_noto_instance(
         weight, name, noto, inst_path=str(work / "Noto.ttf")
     )
-    for family, w, _, path in GRID:
-        if w != weight:
-            continue
-        target = master_path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        inter = pipeline._build_inter_variable_instance(family, w, name, str(work))
-        pipeline.build_family(
-            family, w, name, source, inter_path=inter,
-            prop_path=str(work / (family["interPrefix"] + "-Noto.ttf")),
-            final_path=str(target),
-        )
-        print("Master", target, flush=True)
+    shifts = {}
+    with pipeline._noto_geometry_instance(noto) as instance:
+        for family, w, _, path in GRID:
+            if w != weight:
+                continue
+            target = master_path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            inter = pipeline._build_inter_variable_instance(family, w, name, str(work))
+            pipeline.build_family(
+                family, w, name, instance, source, normal_shifts=shifts, inter_path=inter,
+                prop_path=str(work / (family["interPrefix"] + "-Noto.ttf")),
+                final_path=str(target),
+            )
+            print("Master", target, flush=True)
 
 
 def direct_grid():

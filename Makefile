@@ -36,7 +36,7 @@ masters:
 	$(PY) -m font.variable_direct
 	$(PY) -m font.noto_master
 
-font: masters
+font:
 	$(PY) -m font.build --jobs $(FONT_JOBS)
 
 variable: masters
@@ -50,7 +50,7 @@ variable-webfont: variable
 # Static fonts and the complete local site, without release packaging.
 preview: font site
 
-verify-edge-instances: masters
+verify-edge-instances:
 	$(PY) -m font.build --jobs $(FONT_JOBS) all Thin ExtraBold
 	$(PY) -m font.verify_edge_instances
 
@@ -69,7 +69,7 @@ webfont: font
 # Independent of `make webfont` (which is the --all multi-weight path
 # whose manifest shape differs from what benchmark.mjs reads). Only the
 # normal Regular TTF is needed, so the other 15 TTFs are not rebuilt.
-webfont-benchmark: masters
+webfont-benchmark:
 	$(PY) -m font.build normal Regular
 	$(PY) -m webfont.build --clean --strategy google-japanese --jobs $(WEBFONT_JOBS)
 	$(NODE) src/webfont/benchmark.mjs

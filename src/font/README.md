@@ -13,19 +13,41 @@ Install site dependencies with `npm ci --prefix site` before building the site.
 | `make preview` | Static TTFs, variable fonts, subsets and `site/dist/` |
 | `make webfont` | Static webfont package input in `dist/webfont/gen-interface-jp/` |
 
-The targets build their prerequisites. For incremental work after `make masters`,
-run `PYTHONPATH=src .venv/bin/python -m font.build normal Regular` to regenerate
-one static face. Keep `dist/variable/direct/` (including `work/` and `masters/`)
-and `dist/variable/master/` together. Rebuild both after vendor or spacing changes.
-
-`variable_direct` uses vendor variable inputs at eight weights and two optical
-sizes. `noto_master` evaluates the original Noto outlines with the spacing
-decisions from that grid. Static exports use official Inter faces except at
-the two adjusted edges. Variable builds reuse the complete direct Inter grid
-on the Japanese weight curve. Thin (100) is the default at 2048 UPM.
-Japanese outlines and vertical origins interpolate between Thin and Black.
-Static export uses the same endpoints. STAT marks Regular (400) as standard.
-The site consumes Micro.
+Run `PYTHONPATH=src .venv/bin/python -m font.build normal Regular` to build
+one static face without a variable build. Static fonts use official Inter
+faces except at the two tuned edges. The separate variable grid samples
+InterVariable at eight weights and two optical sizes. Both use
+`build_family` and `_write_noto_geometry`. The variable font interpolates
+rounded Japanese endpoints at 2048 UPM. Normal agrees with static at both
+endpoints. Display uses an integer translation and can differ by one unit
+there. Against unrounded Noto, static outlines differ by at most 0.5
+units and interpolated shapes by 0.9846. At intermediate weights the
+two builds differ by at most one unit per coordinate. Thin is the default and STAT marks Regular as standard.
 
 See [architecture](../../docs/ARCHITECTURE.md) and
-[variable delivery](../../docs/VARIABLE_DELIVERY.md) for checks and limitations.
+[variable delivery](../../docs/VARIABLE_DELIVERY.md).
+
+## Static Japanese outlines
+
+Each weight uses the original Noto variable outlines at its tuned axis
+position. The build combines UPM conversion, optical scaling, baseline and
+family-specific spacing before rounding each coordinate once. The baked
+instances supply layout and metrics. No separately built masters are required.
+
+To check all 16 TTFs, retain `dist/intermediate/` from the same build and
+pass the saved 0.8.1 TTF directory containing both family folders. The
+verification script uses the development dependency `uharfbuzz`.
+
+```bash
+make font FONT_JOBS=6
+PYTHONPATH=src .venv/bin/python scripts/verify_static_rounding.py /path/to/ttf-0.8.1
+```
+
+`visible` counts nonempty glyphs by maximum absolute coordinate change
+after applying the old LSB. `origins` counts absolute vertical origin changes
+including empty slots. `HB-dy` counts signed changes in vertical y_offset.
+The script checks every Japanese point flag (including `OVERLAP_SIMPLE`)
+and contour endpoint against 0.8.1. It also rejects visible shifts over
+3 units horizontally or 1 vertically, and vertical origin shifts over 2.
+The script reports timestamps, checksum and the automatic head flag for
+LSB equal to xMin alongside the bounding box changes.

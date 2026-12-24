@@ -1,8 +1,7 @@
 """Verify Thin/ExtraBold InterVariable edge instances after a font build.
 
-From the repository root, build the required masters and edge weights:
+Run after building the edge weights:
 
-    make masters
     PYTHONPATH=src python3 -m font.build all Thin ExtraBold
     PYTHONPATH=src python3 -m font.verify_edge_instances
 """
@@ -15,7 +14,6 @@ import sys
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-from .noto_master import MASTER
 from .build import (
     DIST_TTF,
     FAMILIES,
@@ -68,7 +66,7 @@ def _verify_source_instance(
     family = FAMILIES[family_key]
     config = INTER_VARIABLE_EDGE_WEIGHTS[weight_name]
     axes = {"wght": config["wght"], "opsz": family["interOpsz"]}
-    instance_path = Path(_inter_variable_instance_path(family, weight_name, axes, str(MASTER.parent / "static")))
+    instance_path = Path(_inter_variable_instance_path(family, weight_name, axes))
     _check(instance_path.is_file(), failures, f"missing generated Inter instance: {instance_path}")
     if failures:
         return failures
@@ -145,7 +143,7 @@ def _verify_final_ttf(
     family = FAMILIES[family_key]
     config = INTER_VARIABLE_EDGE_WEIGHTS[weight_name]
     axes = {"wght": config["wght"], "opsz": family["interOpsz"]}
-    instance_path = Path(_inter_variable_instance_path(family, weight_name, axes, str(MASTER.parent / "static")))
+    instance_path = Path(_inter_variable_instance_path(family, weight_name, axes))
     final_path = _final_ttf_path(family, weight_name)
     _check(final_path.is_file(), failures, f"missing final TTF: {final_path}")
     _check(instance_path.is_file(), failures, f"missing generated Inter instance: {instance_path}")

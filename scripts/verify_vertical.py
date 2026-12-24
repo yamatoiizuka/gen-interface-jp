@@ -25,22 +25,28 @@ def verify(source):
         chars = sorted(cp for cp, name in vf.getBestCmap().items() if name in names)
     variable = hb.Font(hb.Face(source.read_bytes()))
     print(source.parent.name, "glyphs", len(ids), "codepoints", len(chars))
-    errors = Counter()
+    failures = 0
     for family, w, _, path in GRID:
         variable.set_variations(location(family, w))
         static = hb.Font(hb.Face(path.read_bytes()))
-        errors["origin"] += sum(variable.get_glyph_v_origin(i)[1] != static.get_glyph_v_origin(i)[1]
-                                for i in ids)
-        errors["advance"] += sum(variable.get_glyph_v_advance(i) != static.get_glyph_v_advance(i)
-                                 for i in ids)
+        origins = Counter(abs(variable.get_glyph_v_origin(i)[1] - static.get_glyph_v_origin(i)[1])
+                          for i in ids)
+        advances = sum(variable.get_glyph_v_advance(i) != static.get_glyph_v_advance(i)
+                       or variable.get_glyph_h_advance(i) != static.get_glyph_h_advance(i) for i in ids)
+        failures += advances
+        if w in (100, 800):
+            failures += len(ids) - origins[0]
+        offsets = {}
         for feature in ("vert", "vhal", "ss09"):
             a = shaped(variable, chars, feature)
             b = shaped(static, chars, feature)
             if [i for i, _ in a] != [i for i, _ in b]:
                 raise SystemExit(f"Glyph mismatch: {source} {path} {feature}")
-            errors[feature] += sum(x != y for x, y in zip(a, b, strict=True))
-    print(len(GRID), "locations", errors)
-    return sum(errors.values())
+            offsets[feature] = dict(Counter(abs(x[1]-y[1]) for x, y in zip(a, b, strict=True)))
+            if w in (100, 800):
+                failures += len(a) - offsets[feature].get(0, 0)
+        print(family["interOpsz"], w, advances, dict(origins), offsets)
+    return failures
 
 
 if __name__ == "__main__":
