@@ -80,12 +80,11 @@ def grid_model(tags, weights=None):
     return model
 
 
-def build(grid=GRID, target=VF, *, direct=False, weight_map=None):
+def build(grid=GRID, target=VF, *, direct=False):
     target.parent.mkdir(parents=True, exist_ok=True)
     masters = [TTFont(path) for *_, path in grid]
-    default_weight = 100 if weight_map else 400
     default = next(i for i, (f, w, _, _) in enumerate(grid)
-                   if location(f, w) == {"wght": default_weight, "opsz": 14})
+                   if location(f, w) == {"wght": 400, "opsz": 14})
     base = masters[default]
     order = base.getGlyphOrder()
     for f in masters:
@@ -123,7 +122,7 @@ def build(grid=GRID, target=VF, *, direct=False, weight_map=None):
     vf = deepcopy(base)
     if direct:
         family_name = "Gen Interface JP Variable"
-        ps_name = "GenInterfaceJPVariable-Thin" if weight_map else "GenInterfaceJPVariable-Regular"
+        ps_name = "GenInterfaceJPVariable-Regular"
         names = {
             1: family_name,
             3: vf["name"].getDebugName(3).replace(grid[default][-1].stem, ps_name),
@@ -135,7 +134,7 @@ def build(grid=GRID, target=VF, *, direct=False, weight_map=None):
             if record.nameID in names:
                 record.string = names[record.nameID]
     fb = FontBuilder(font=vf)
-    fb.setupFvar([("wght", 100, default_weight, 800, "Weight"),
+    fb.setupFvar([("wght", 100, 400, 800, "Weight"),
                   ("opsz", 14, 14, 32, "Optical size")],
                  [dict(location=location(f, w), stylename=(
                      ("Display " if f["interOpsz"] == 32 else "") + name))
@@ -145,14 +144,7 @@ def build(grid=GRID, target=VF, *, direct=False, weight_map=None):
         dict(tag="opsz", name="Optical size", values=[
             dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
     tags = ["wght", "opsz"]
-    model = grid_model(tags, list(weight_map.values()) if weight_map else None)
-    if weight_map:
-        from fontTools.ttLib import newTable
-        vf["avar"] = newTable("avar")
-        vf["avar"].segments = {
-            "wght": {-1: -1, **weight_map},
-            "opsz": {-1: -1, 0: 0, 1: 1},
-        }
+    model = grid_model(tags)
     for fn in (_add_BASE, _merge_OTL, _add_MVAR, _add_HVAR, _add_VVAR):
         print(fn.__name__, flush=True)
         fn(vf, model, masters, tags)

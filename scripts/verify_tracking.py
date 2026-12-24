@@ -1,0 +1,85 @@
+"""Audit variation data and compare all Micro advances with the saved baseline."""
+from collections import Counter
+from itertools import product
+
+import uharfbuzz as hb
+from fontTools.ttLib import TTFont
+from fontTools.varLib.iup import iup_delta
+
+from font.noto_master import MASTER
+from font.variable_inter import OUTPUT
+from font.variable_micro import OUTPUT as MICRO
+from font.variable_yaku import OUTPUT as YAKU
+
+
+def inventory(path):
+    font = TTFont(path)
+    jp = set(TTFont(MASTER).getGlyphOrder())
+    tuples, points, phantom = Counter(), Counter(), Counter()
+    crosses = set()
+    for name, terms in font["gvar"].variations.items():
+        for term in terms:
+            key = ("JP" if name in jp else "Inter", "+".join(sorted(term.axes)))
+            tuples[key] += 1
+            points[key] += sum(p is not None for p in term.coordinates[:-4])
+            phantom[key] += sum(p is not None for p in term.coordinates[-4:])
+            if name in jp and ("opsz" in term.axes or "YAKU" in term.axes):
+                if "wght" in term.axes:
+                    crosses.add(name)
+                g = font["glyf"][name]
+                if not g.numberOfContours:
+                    continue
+                coords = list(g.coordinates) + [(0, 0)] * 4
+                delta = iup_delta(term.coordinates, coords, g.endPtsOfContours)
+                (dx, dy), = set(delta[:-4])
+                if dx:
+                    assert sum(p is not None for p in term.coordinates[:-4]) == g.numberOfContours
+                assert dy == 0 and ("wght" not in term.axes or dx == 0)
+    print(path, font.reader.tables["gvar"].length, "JP crosses", len(crosses))
+    for key in sorted(tuples):
+        print(*key, tuples[key], points[key], phantom[key])
+
+
+def halt(font):
+    buf = hb.Buffer()
+    buf.add_str("。")
+    buf.guess_segment_properties()
+    hb.shape(font, buf, {"halt": True})
+    return buf.glyph_positions[0].x_advance
+
+
+def compare():
+    old = OUTPUT.parent.parent / "delivery/inter-2048/micro" / OUTPUT.name
+    a, b = [hb.Font(hb.Face(p.read_bytes())) for p in (old, MICRO)]
+    assert a.face.glyph_count == b.face.glyph_count
+    def cmap_ids(path):
+        font = TTFont(path)
+        return {cp: font.getGlyphID(n) for cp, n in font.getBestCmap().items()}
+    assert cmap_ids(old) == cmap_ids(MICRO)
+    current = TTFont(MICRO)
+    jp = {current.getGlyphID(n) for n in TTFont(MASTER).getGlyphOrder()}
+    tracking = {}
+    for o, w in product((8, 14, 32), range(100, 801, 100)):
+        values = []
+        for y in (50, 83, 100):
+            for font in (a, b):
+                font.set_variations(dict(opsz=o, wght=w, YAKU=y))
+            diffs = [b.get_glyph_h_advance(i) - a.get_glyph_h_advance(i)
+                     for i in range(a.face.glyph_count)]
+            errors = Counter(("JP" if i in jp else "Inter", d)
+                             for i, d in enumerate(diffs) if d)
+            if o == 8:
+                tracking[w, y] = diffs
+            if o == 14:
+                assert tracking[w, y] == diffs
+            if errors:
+                print("advance mismatch", o, w, y, errors)
+            values.append(halt(b))
+        print(o, w, values)
+        assert len(set(values)) == 1
+
+
+if __name__ == "__main__":
+    for path in (MASTER, OUTPUT, YAKU, MICRO):
+        inventory(path)
+    compare()

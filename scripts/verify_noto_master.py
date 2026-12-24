@@ -1,0 +1,90 @@
+"""Check serialized Japanese outlines (raw points) and HarfBuzz advances."""
+import argparse
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import uharfbuzz as hb
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.varLib.iup import iup_delta
+from fontTools.varLib.models import supportScalar
+
+from font.build import DIST_TTF, SCALE
+from font.noto_master import BASELINE, MASTER, NotoSource, noto_positions
+from font.variable import GRID
+
+
+def check(args, names=None):
+    path, size, weights = args
+    font = TTFont(path)
+    hbfont = hb.Font(hb.Face(path.read_bytes()))
+    source = NotoSource()
+    positions = noto_positions()
+    if names is None:
+        names = TTFont(MASTER).getGlyphOrder()
+    previous = Path(DIST_TTF).with_name("ttf-0.8.1")
+    root = previous if previous.exists() else Path(DIST_TTF)
+    refs = {w: TTFont(root / p.relative_to(DIST_TTF)) for family, w, _, p in GRID
+            if family["interOpsz"] == size and w in weights}
+    locations = {}
+    results = {}
+    for w, ref in refs.items():
+        loc = {"wght": w, "opsz": size}
+        hbfont.set_variations(loc)
+        locations[w] = dict(zip(("wght", "opsz"), hbfont.get_var_coords_normalized()))
+        results[w] = dict(
+            h=sum(hbfont.get_glyph_h_advance(font.getGlyphID(n)) != ref["hmtx"][n][0]
+                  for n in names),
+            v=sum(-hbfont.get_glyph_v_advance(font.getGlyphID(n)) != ref["vmtx"][n][0]
+                  for n in names),
+            phantom=0, position=0, exact=0, static=0, shifts=Counter(),
+        )
+    a = source.scale * SCALE
+    for n in names:
+        g = font["glyf"][n]
+        assert getattr(g, "xMin", 0) == font["hmtx"][n][1], n
+        if g.numberOfContours:
+            points, delta, shifts = source.geometry(n)
+        base, ctrl = font["glyf"]._getCoordinatesAndControls(
+            n, font["hmtx"].metrics, font["vmtx"].metrics)
+        terms = [(v.axes, GlyphCoordinates(iup_delta(v.coordinates, base, ctrl.endPts)))
+                 for v in font["gvar"].variations[n]]
+        for w, ref in refs.items():
+            r = results[w]
+            coords = base.copy()
+            for axes, d in terms:
+                scalar = supportScalar(locations[w], axes)
+                if scalar:
+                    coords += d * scalar
+            coords.toInt()
+            if (coords[-3][0] - coords[-4][0] != ref["hmtx"][n][0] or
+                    coords[-2][1] - coords[-1][1] != ref["vmtx"][n][0]):
+                r["phantom"] += 1
+            if not g.numberOfContours:
+                continue
+            t = positions[w]
+            shift = shifts[size] - shifts[14]
+            r["position"] = max(r["position"], abs(round(shift) - shift))
+            static = ref["glyf"][n]
+            dx = ref["hmtx"][n][1] - static.xMin
+            r["shifts"][dx] += 1
+            for (x, y), (u, v), (du, dv), (sx, sy) in zip(
+                    coords[:-4], points, delta, static.coordinates, strict=True):
+                r["exact"] = max(r["exact"], abs(x - round(shift) - (a * (u + t * du) + shifts[14])),
+                                 abs(y - (a * (v + t * dv) + BASELINE)))
+                r["static"] = max(r["static"], abs(x - sx - dx), abs(y - sy))
+    return size, results
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", nargs="?", type=Path, default=MASTER)
+    parser.add_argument("--ends", action="store_true")
+    args = parser.parse_args()
+    groups = [[100, 800]] if args.ends else [[100, 200, 300, 400], [500, 600, 700, 800]]
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        for size, rows in pool.map(check, [(args.path, size, group)
+                                           for size in (14, 32) for group in groups]):
+            for w, r in rows.items():
+                print(size, w, r, flush=True)

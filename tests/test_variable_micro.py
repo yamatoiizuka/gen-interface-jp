@@ -66,3 +66,24 @@ def test_halt_keeps_micro_tracking_across_yaku():
                 for char, (advance, ink) in expected.items():
                     assert abs(got[char][0] - advance) <= 1
                     assert abs(got[char][1] - ink) <= 2
+
+
+@pytest.mark.parametrize("path", [SOURCE, OUTPUT])
+def test_clamping_and_halt_at_all_knots(path):
+    from scripts.verify_tracking import halt
+
+    font = hb.Font(hb.Face(path.read_bytes()))
+    for o in ((8, 14, 32) if path == OUTPUT else (14, 32)):
+        for w in range(100, 801, 100):
+            widths = []
+            for y in (50, 83, 100):
+                font.set_variations(dict(wght=w, opsz=o, YAKU=y))
+                widths.append(halt(font))
+            assert len(set(widths)) == 1
+        for w, outside in ((100, 50), (800, 900)):
+            for y in (50, 83, 100):
+                def measure(weight):
+                    font.set_variations(dict(wght=weight, opsz=o, YAKU=y))
+                    return [(font.get_glyph_h_advance(g), font.get_glyph_extents(g))
+                            for g in map(font.get_nominal_glyph, map(ord, "東あ。Aa"))]
+                assert measure(w) == measure(outside)

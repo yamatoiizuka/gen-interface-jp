@@ -105,62 +105,8 @@ def verify(direct=False):
             )
 
 
-def delivery_metrics(row, out):
-    """Compare by glyph ID at 2048 units/em, including post format 3 exports."""
-    family, w, _, path = row
-    target = out / "static" / path.parent.name / path.name
-    paths = (path, out / VF.name, target)
-    fonts = [hb.Font(hb.Face(p.read_bytes())) for p in paths]
-    fonts[1].set_variations(location(family, w))
-    count = fonts[0].face.glyph_count
-    for font in fonts:
-        if font.face.glyph_count != count:
-            raise ValueError(f"Glyph count mismatch for {path.name}")
-        font.scale = (2048, 2048)
-
-    def cmap_ids(font):
-        return {cp: font.getGlyphID(n) for cp, n in font.getBestCmap().items()}
-
-    with TTFont(path) as ref, TTFont(target) as baked, TTFont(out / VF.name) as vf:
-        if "fvar" in baked or "gvar" in baked or baked["OS/2"].usWeightClass != w:
-            raise ValueError(f"Invalid static export {target}")
-        cmap = cmap_ids(ref)
-        if cmap != cmap_ids(baked) or cmap != cmap_ids(vf):
-            raise ValueError(f"Character mapping mismatch for {path.name}")
-    advances = [[font.get_glyph_h_advance(i) for i in range(count)] for font in fonts]
-
-    def measure(i, j):
-        delta = [abs(a - b) for a, b in zip(advances[i], advances[j], strict=True)]
-        return {"count": sum(bool(x) for x in delta), "max": max(delta)}
-
-    return dict(file=path.name, glyphs=count, bytes=target.stat().st_size,
-                current_vs_variable=measure(0, 1), current_vs_static=measure(0, 2),
-                variable_vs_static=measure(1, 2))
-
-
-def export_delivery(grid):
-    from .variable_delivery import DEFAULT, ROOT
-    out = ROOT / grid
-    with ProcessPoolExecutor(max_workers=4) as pool:
-        list(pool.map(partial(bake, out=out), GRID))
-    results = [delivery_metrics(row, out) for row in GRID]
-    (out / "advances.json").write_text(json.dumps(results, indent=2))
-    if grid == DEFAULT and any(row["variable_vs_static"]["count"] for row in results):
-        raise ValueError(f"Horizontal advances changed during export. See {out / 'advances.json'}")
-    with TTFont(out / VF.name) as font:
-        (out / "codepoints.json").write_text(json.dumps(sorted(font.getBestCmap())))
-
-
 if __name__ == "__main__":
     import argparse
-    from .variable_delivery import DEFAULT, GRID_RATIOS
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--direct", action="store_true")
-    mode.add_argument("--delivery", choices=GRID_RATIOS, nargs="?", const=DEFAULT,
-                      help="Bake a delivery build and compare horizontal advances")
-    args = parser.parse_args()
-    if args.delivery:
-        export_delivery(args.delivery)
-    else:
-        verify(args.direct)
+    parser.add_argument("--direct", action="store_true")
+    verify(parser.parse_args().direct)

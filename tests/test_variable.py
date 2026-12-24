@@ -38,29 +38,3 @@ def test_direct_sources_are_isolated(tmp_path, monkeypatch):
     for src, (family, w, _, path) in zip(doc.sources, GRID):
         assert src.path == str(tmp_path / "masters" / path.parent.name / path.name)
         assert src.designLocation == {"Weight": w, "Optical size": family["interOpsz"]}
-
-
-def test_compact_peaks_preserve_spacing_and_optical_terms():
-    from types import SimpleNamespace
-    from fontTools.ttLib.tables.TupleVariation import TupleVariation
-    from font.variable_compact import weight_map, reduce_peaks
-
-    mapping = weight_map()
-    peaks = list(mapping.values())
-    assert peaks[0] == 0 and peaks[-1] == 1 and peaks == sorted(set(peaks))
-    model = grid_model(["wght", "opsz"], peaks)
-    assert model.origLocations[0] == {}
-    glyph = SimpleNamespace(numberOfContours=1)
-    terms = [TupleVariation({"wght": (0, t, 1)}, [(round(100*t), 0)] + [(0, 0)]*4)
-             for t in peaks[1:]]
-    optical = TupleVariation({"opsz": (0, 1, 1)}, [(1, 0)]*5)
-    terms.append(optical)
-    terms[0].coordinates[-3] = (1, 0)
-    assert reduce_peaks(glyph, terms) is None
-    terms[0].coordinates[-3] = (0, 0)
-    terms[0].coordinates[0] = (50, 0)
-    assert reduce_peaks(glyph, terms) is None
-    terms[0].coordinates[0] = (14, 0)
-    assert reduce_peaks(glyph, terms) <= 1
-    assert len(terms) == 2 and terms[0] is optical
-    assert terms[1].axes == {"wght": (0, 1, 1)}

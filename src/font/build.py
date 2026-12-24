@@ -2,6 +2,9 @@
 """
 Build Gen Interface JP font families.
 
+Static builds use font.noto_master for outlines and advances. The direct
+build prepares the 2048-UPM layout sources and uses the original transform.
+
 Pipeline per weight:
   1. Bake Noto Sans JP variable → static TTF  (font-baker, base-only,
                                                 metadataMode=inheritBase,
@@ -1463,10 +1466,34 @@ def _bake_noto_instance(
     return inst_path
 
 
+def _apply_adjusted_master(font, weight, opsz):
+    """Keep pre-merge names and layout so font-baker resolves collisions as before."""
+    from merge_fonts import _scale_gpos_lookup
+    from .noto_master import MASTER, weight_map
+
+    normalized = dict(zip((w for w, _, _ in WEIGHTS), weight_map().values(), strict=True))
+    limits = instancer.NormalizedAxisLimits({"wght": normalized[weight], "opsz": (opsz - 14) / 18})
+    with TTFont(MASTER) as master:
+        instancer.instantiateGvar(master, limits, optimize=False)
+        for name in master.getGlyphOrder():
+            # Step 4 creates ss09 and default ignorables after merging.
+            source = name.removesuffix(".orig")
+            if source not in font["glyf"]:
+                continue
+            glyph = master["glyf"][name]
+            if glyph.numberOfContours:
+                glyph.coordinates.toInt()
+                glyph.recalcBounds(master["glyf"])
+            font["glyf"][source] = glyph
+            font["hmtx"][source] = (master["hmtx"][name][0], getattr(glyph, "xMin", 0))
+    for lookup in font["GPOS"].table.LookupList.Lookup:
+        _scale_gpos_lookup(lookup, SCALE, _scale_design_unit(BASELINE_OFFSET))
+
+
 def build_family(
     family: dict, weight_num: int, weight_name: str, inst_path: str, *,
     inter_path: str | None = None, prop_path: str | None = None,
-    final_path: str | None = None,
+    final_path: str | None = None, adjusted: bool = False,
 ) -> str:
     """Build one family at one weight from a baked Noto instance.
 
@@ -1551,28 +1578,39 @@ def build_family(
         if glyph_name not in mapped_vhal_glyphs
     }
 
-    # Bake Noto palt entries at full strength except ss09 yakumono, which
-    # receive a reduced baked base. Their residual is captured above and later
-    # exposed as final ss09 alternates. Glyphs without palt keep original hmtx.
-    make_proportional(
-        font,
-        palt_override=palt_data,
-        reduced_palt=ss09_punctuation_glyphs,
-        reduced_palt_scale=RUNTIME_PALT_BASE_SCALE,
-    )
-    _apply_tracking(font, tracking, tracking_kana, family["trackingIgnore"])
-    spacing_adjusted = _apply_glyph_spacing(
-        font,
-        _scale_glyph_spacing(family["glyphSpacing"], font_upm),
-    )
-    if spacing_adjusted:
-        print(f"          Per-glyph spacing: {spacing_adjusted} glyph(s) adjusted")
-    _strip_extreme_glyphs(font)
-    vertical_tracking_adjusted = _apply_vertical_tracking(font, vertical_tracking)
-    if vertical_tracking_adjusted:
-        print(f"          Vertical tracking: {vertical_tracking_adjusted} glyph(s) adjusted")
-    # Saving recalculates glyph bounds in place, so the in-memory font stays
-    # equivalent to the file and doubles as the vmtx source after the merge.
+    if adjusted:
+        from .variable_direct import WORK
+        # The direct build has already applied spacing and tracking. Preserve
+        # its vertical origins for the final vmtx patch.
+        font.close()
+        layout = WORK / weight_name / (family["interPrefix"] + "-Noto.ttf")
+        font = TTFont(layout)
+        vertical_source = TTFont(layout)
+        _apply_adjusted_master(font, weight_num, family["interOpsz"])
+    else:
+        vertical_source = font
+        # Bake Noto palt entries at full strength except ss09 yakumono, which
+        # receive a reduced baked base. Their residual is captured above and later
+        # exposed as final ss09 alternates. Glyphs without palt keep original hmtx.
+        make_proportional(
+            font,
+            palt_override=palt_data,
+            reduced_palt=ss09_punctuation_glyphs,
+            reduced_palt_scale=RUNTIME_PALT_BASE_SCALE,
+        )
+        _apply_tracking(font, tracking, tracking_kana, family["trackingIgnore"])
+        spacing_adjusted = _apply_glyph_spacing(
+            font,
+            _scale_glyph_spacing(family["glyphSpacing"], font_upm),
+        )
+        if spacing_adjusted:
+            print(f"          Per-glyph spacing: {spacing_adjusted} glyph(s) adjusted")
+        _strip_extreme_glyphs(font)
+        vertical_tracking_adjusted = _apply_vertical_tracking(font, vertical_tracking)
+        if vertical_tracking_adjusted:
+            print(f"          Vertical tracking: {vertical_tracking_adjusted} glyph(s) adjusted")
+        # Saving recalculates glyph bounds in place, so the in-memory font stays
+        # equivalent to the file and doubles as the vmtx source after the merge.
     font.save(prop_path)
 
     # ── Step 3: Merge Inter + proportional Noto ──
@@ -1589,8 +1627,8 @@ def build_family(
         },
         "baseFont": {
             "path": prop_path,
-            "scale": SCALE,
-            "baselineOffset": baseline_offset,
+            "scale": 1.0 if adjusted else SCALE,
+            "baselineOffset": 0 if adjusted else baseline_offset,
             "axes": [],
         },
         "output": _final_output_metadata(
@@ -1616,7 +1654,7 @@ def build_family(
             reorderGlyphs(final_font, final_font.getGlyphOrder())
             vertical_body_adjusted = _scale_vertical_body_metrics(
                 final_font,
-                font,
+                vertical_source,
                 SCALE,
                 baseline_offset,
             )
@@ -1638,6 +1676,8 @@ def build_family(
         finally:
             final_font.close()
             font.close()
+            if adjusted:
+                vertical_source.close()
 
     # ── Step 5: Validate what actually landed on disk ──
     _validate_final_ttf(final_path)
@@ -1650,10 +1690,18 @@ def build_weight(
     weight_name: str,
     noto_wght: int,
 ) -> list[str]:
-    """Bake Noto once for a weight, then build each requested family from it."""
-    inst_path = _bake_noto_instance(weight_num, weight_name, noto_wght)
+    """Export adjusted Japanese outlines and merge the official static Inter."""
+    from .variable_direct import WORK
+    from .noto_master import MASTER
+
+    if not MASTER.exists():
+        raise FileNotFoundError("Run font.variable_direct and font.noto_master first")
+    work = MASTER.parent / "static"
+    work.mkdir(parents=True, exist_ok=True)
     return [
-        build_family(FAMILIES[family_key], weight_num, weight_name, inst_path)
+        build_family(FAMILIES[family_key], weight_num, weight_name,
+                     str(WORK / weight_name / "Noto.ttf"), adjusted=True,
+                     prop_path=str(work / f"{family_key}-{weight_name}.ttf"))
         for family_key in family_keys
     ]
 

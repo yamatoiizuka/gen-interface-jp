@@ -8,15 +8,9 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import INTER_VARIABLE
-from font.variable_inter import (
-    OUTPUT,
-    REGULAR_LIMIT,
-    inter_position,
-    inter_weight,
-    regular_error,
-    regular_path,
-    weight_map,
-)
+from font.noto_master import MASTER, weight_map
+from font.variable import GRID, location
+from font.variable_inter import SEVEN, OUTPUT, WEIGHT_SETS, inter_weight
 from webfont.variable import DEST, parse_range, plan
 
 
@@ -55,11 +49,20 @@ def test_inter_axis_in_built_font():
     axis = gen.face.axis_infos[0]
     assert [a.tag for a in gen.face.axis_infos] == ["wght", "opsz"]
     assert (axis.min_value, axis.default_value, axis.max_value) == (100, 400, 800)
-    position, low, high = inter_position()
-    assert (round(low, 4), round(high, 4)) == (0.9167, 0.705)
-    for w in range(100, 801):
+    optical = gen.face.axis_infos[1]
+    assert (optical.min_value, optical.default_value, optical.max_value) == (14, 14, 32)
+    assert len(weight_map()) == 8
+    for w, peak in zip(range(100, 801, 100), weight_map().values(), strict=True):
         gen.set_variations({"wght": w})
-        assert abs(gen.get_var_coords_normalized()[0] - position(w)) <= 2 / 16384
+        assert gen.get_var_coords_normalized()[0] == peak
+    with TTFont(OUTPUT) as font:
+        assert font["avar"].segments["wght"] == weight_map()
+        names = font["name"]
+        assert names.getDebugName(3).endswith(";GenInterfaceJPVariable-Regular")
+        assert "Thin" not in names.getDebugName(10)
+        assert "Inter Regular" not in names.getDebugName(10)
+        assert "Inter Weight" not in {r.toUnicode() for r in names.names}
+
 
 
 @pytest.mark.skipif(not OUTPUT.exists(), reason="Run font.variable_inter first")
@@ -73,7 +76,7 @@ def test_weight_range_clamps_both_scripts():
         box = font.get_glyph_extents(gid)
         return font.get_glyph_h_advance(gid), box.x_bearing, box.width, box.height
 
-    for inside, outside in ((100, 1), (800, 1000)):
+    for inside, outside in ((100, 50), (800, 900)):
         for char in "東あa":
             assert measure(gen, outside, char) == measure(gen, inside, char)
         # Latin stays within one unit of Inter at 125 and 775.
@@ -89,7 +92,7 @@ def assert_endpoint_weight_spans(font):
     spans = sorted(
         t.axes["wght"]
         for t in font["gvar"].variations[name]
-        if "wght" in t.axes
+        if set(t.axes) == {"wght"}
     )
     # Both peaks are axis endpoints. A peak inside the range would let the
     # Japanese weight fall back to Regular beyond it.
@@ -103,29 +106,68 @@ def test_endpoint_weight_spans():
             assert_endpoint_weight_spans(font)
 
 
-@pytest.mark.skipif(
-    not (OUTPUT.exists() and regular_path().exists()),
-    reason="Run font.variable_direct and font.variable_inter first",
-)
-def test_regular_stays_near_the_static_master():
-    font = TTFont(OUTPUT)
-    ref = TTFont(regular_path())
-    glyf = font["glyf"]
-    worst = 0
-    for name, other in zip(font.getGlyphOrder(), ref.getGlyphOrder(), strict=True):
-        spans = [t.axes for t in font["gvar"].variations.get(name, [])]
-        if glyf[name].numberOfContours <= 0 or any(len(a) > 1 for a in spans):
-            continue
-        base, _ = glyf._getCoordinatesAndControls(
-            name, font["hmtx"].metrics, font["vmtx"].metrics
-        )
-        target, _ = ref["glyf"]._getCoordinatesAndControls(
-            other, ref["hmtx"].metrics, ref["vmtx"].metrics
-        )
-        if len(base) != len(target):
-            continue
-        worst = max(worst, regular_error(base, target)[1])
-    assert worst < REGULAR_LIMIT
+@pytest.mark.parametrize("path,count", [(OUTPUT, 8), (SEVEN, 7)])
+def test_inter_supports(path, count):
+    if not path.exists():
+        pytest.skip("Build the Inter grid first")
+    knots = dict(zip(range(100, 801, 100), weight_map().values(), strict=True))
+    expected = {knots[w] for w in WEIGHT_SETS[count]} - {0}
+    with TTFont(path) as font:
+        assert {v.axes["wght"][1] for v in font["gvar"].variations["A"]
+                if "wght" in v.axes} == expected
+        regions = font["GDEF"].table.VarStore.VarRegionList.Region
+        assert {r.VarRegionAxis[0].PeakCoord for r in regions} - {0} == expected
+
+
+@pytest.mark.parametrize("path", [MASTER, OUTPUT])
+def test_japanese_advances_and_bearings(path):
+    if not path.exists() or not MASTER.exists() or not all(p.exists() for *_, p in GRID):
+        pytest.skip("Build static fonts and Japanese master first")
+    gen = hb.Font(hb.Face(path.read_bytes()))
+    with TTFont(path) as font:
+        for n in font.getGlyphOrder():
+            assert font["hmtx"][n][1] == getattr(font["glyf"][n], "xMin", 0), n
+        with TTFont(MASTER) as master:
+            ids = {n: font.getGlyphID(n) for n in master.getGlyphOrder()}
+        for family, w, _, ref in GRID:
+            gen.set_variations(location(family, w))
+            with TTFont(ref) as static:
+                for n, gid in ids.items():
+                    assert gen.get_glyph_h_advance(gid) == static["hmtx"][n][0], (ref, n)
+                    assert -gen.get_glyph_v_advance(gid) == static["vmtx"][n][0], (ref, n)
+                if path == OUTPUT:
+                    for n in set(font.getGlyphOrder()) - ids.keys():
+                        advance = gen.get_glyph_h_advance(font.getGlyphID(n))
+                        assert abs(advance - static["hmtx"][n][0]) <= 1, (ref, n)
+
+
+@pytest.mark.parametrize("size", [14, 32])
+def test_adjusted_outlines(size):
+    from font.variable_direct import WORK
+    from scripts.verify_noto_master import check
+
+    if not (MASTER.exists() and OUTPUT.exists() and (WORK / "Thin" / "Noto.ttf").exists()
+            and all(p.exists() for *_, p in GRID)):
+        pytest.skip("Build direct, adjusted and variable fonts first")
+    names = ["uni6771", "uni3042", "uni3001.ss09", "uni2035.orig", "uni30FB",
+             "uni30FB.ss09", "Iota", "space"]
+    _, results = check((OUTPUT, size, range(100, 801, 100)), names)
+    for w, result in results.items():
+        assert result["exact"] <= (0.5 if w in (100, 800) else 1)
+        assert result["position"] <= 0.5
+        assert result["phantom"] == 0
+
+
+@pytest.mark.parametrize("row", GRID)
+def test_inter_knots_match_direct(row):
+    from font.variable_direct import master_path
+    from scripts.verify_inter_masters import check
+
+    if not (OUTPUT.exists() and row[-1].exists() and master_path(row[-1]).exists()):
+        pytest.skip("Build direct, static and variable fonts first")
+    _, _, _, kern, errors, _ = check((OUTPUT, row))
+    assert kern == 0
+    assert errors["direct"][2][0] == 0
 
 
 def vertical(font, cp):
@@ -163,3 +205,35 @@ def test_variable_webfont_output():
                 part = hb.Font(hb.Face(data.getvalue()))
                 for cp in marks:
                     assert vertical(part, cp) == vertical(source, cp)
+
+
+@pytest.mark.skipif(not MASTER.exists(), reason="Build adjusted Noto first")
+def test_no_optical_weight_outline_cross_terms():
+    with TTFont(MASTER) as font:
+        for n, variations in font["gvar"].variations.items():
+            for term in variations:
+                if "opsz" not in term.axes:
+                    continue
+                explicit = {p for p in term.coordinates[:-4] if p is not None}
+                if "wght" in term.axes:
+                    assert not explicit, n
+                else:
+                    assert len(explicit) <= 1, n
+
+
+@pytest.mark.parametrize("row", GRID)
+def test_static_equivalence(row):
+    from font.build import DIST_TTF
+
+    path = row[-1]
+    old = path.parents[2] / "ttf-0.8.1" / path.relative_to(DIST_TTF)
+    if not (path.exists() and old.exists() and MASTER.exists()):
+        pytest.skip("Build static fonts and save the previous release first")
+    with TTFont(old) as a, TTFont(path) as b, TTFont(MASTER) as master:
+        assert a.getGlyphOrder() == b.getGlyphOrder()
+        for tag in ("GSUB", "GPOS", "GDEF", "BASE", "name", "cmap"):
+            assert a.reader[tag] == b.reader[tag]
+        for tag in ("hmtx", "vmtx"):
+            assert all(a[tag][n][0] == b[tag][n][0] for n in a.getGlyphOrder())
+        for n in set(a.getGlyphOrder()) - set(master.getGlyphOrder()):
+            assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])

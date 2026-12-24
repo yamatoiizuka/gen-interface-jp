@@ -117,6 +117,13 @@ def vary_halt(font, supports, moves):
     store.VarData[outer] = buildVarData(data.VarRegionIndex + added, rows, optimize=False)
 
 
+def optical_only(regions, data):
+    """HVAR region indices depend on the order in which stores are built."""
+    return len(data.VarRegionIndex) == 1 and [
+        a.PeakCoord for a in regions.Region[data.VarRegionIndex[0]].VarRegionAxis
+    ] == [0, 1, 0]
+
+
 def add_spacing(font):
     add_axis(font)
     cmap = font.getBestCmap()
@@ -152,15 +159,18 @@ def add_spacing(font):
             shifts[0] = round((minimum - glyph.xMin - glyph.xMax) / 2)
         tuples = font["gvar"].variations[name]
         optical, = (v for v in tuples if v.axes == {"opsz": HIGH})
-        a, b = (p[0] for p in optical.coordinates[-4:-2])
+        # Display moves the outline itself. Cancel this translation at
+        # YAKU endpoints through the left phantom.
+        translation, = {p[0] for p in optical.coordinates[:-4] if p is not None}
+        dw = optical.coordinates[-3][0]
         index = hvar.AdvWidthMap.mapping[name]
         data = store.VarData[index >> 16]
-        if data.VarRegionIndex != [0] or data.Item[index & 65535] != [b - a]:
+        if not optical_only(regions, data) or data.Item[index & 65535] != [dw]:
             raise ValueError(f"Unexpected advance model for {char}")
-        row = [b - a]
+        row = [dw]
         moves[name] = [
             (-shifts[0], minimum - width), (-shifts[1], em - width),
-            (-a, a - b), (-a, a - b),
+            (translation, -dw), (translation, -dw),
         ]
         for support, (dx, dw) in zip(supports[1:], moves[name]):
             # Only the horizontal phantom points move. Leave the outline,

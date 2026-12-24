@@ -9,7 +9,7 @@ from fontTools.varLib.builder import buildVarData, buildVarRegion
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable_delivery import encode
-from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, vary_halt
+from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, optical_only, vary_halt
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
@@ -76,9 +76,9 @@ def add_micro(font):
         # ideographic space and variants. Split the extra width evenly.
         if name in punctuation:
             changes = [40, -40, -40]  # Keep both YAKU endpoints exact.
-        elif data.VarRegionIndex == [0] and row[0] in (-56, -57):
+        elif optical_only(regions, data) and row[0] in (-56, -57):
             changes = [27]
-        elif data.VarRegionIndex == [0] and row[0] in (-85, -86):
+        elif optical_only(regions, data) and row[0] in (-85, -86):
             changes = [40]
         else:
             raise ValueError(f"Unexpected optical spacing for {name}: {row}")

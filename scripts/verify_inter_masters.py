@@ -1,0 +1,92 @@
+"""Compare both VF grids with static Gen's Inter and the compatible direct instances."""
+from concurrent.futures import ProcessPoolExecutor
+from string import ascii_letters
+
+import uharfbuzz as hb
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.varLib.models import supportScalar
+
+from font.noto_master import latin_names
+from font.variable import GRID, location
+from font.variable_direct import master_path
+from font.variable_inter import SEVEN, OUTPUT
+
+
+def instantiate(font, names, loc):
+    glyf = font["glyf"]
+
+    def depth(n):
+        return glyf[n].getCompositeMaxpValues(glyf).maxComponentDepth if glyf[n].isComposite() else 0
+
+    hm, vm = font["hmtx"].metrics, font["vmtx"].metrics
+    for n in sorted(names, key=depth):
+        base, ctrl = glyf._getCoordinatesAndControls(n, hm, vm)
+        coords = base.copy()
+        for variation in font["gvar"].variations[n]:
+            factor = supportScalar(loc, variation.axes)
+            if factor:
+                variation.calcInferredDeltas(base, ctrl.endPts)
+                coords += GlyphCoordinates(variation.coordinates) * factor
+        coords.toInt()
+        glyf._setCoordinates(n, coords, hm, vm)
+
+
+def kern(font):
+    # Isolate positioning from advance widths, with ligatures disabled.
+    buf = hb.Buffer()
+    buf.add_str(" ".join(a + b for a in ascii_letters for b in ascii_letters))
+    buf.guess_segment_properties()
+    hb.shape(font, buf, {"liga": False, "calt": False, "kern": True})
+    return [p.x_advance - font.get_glyph_h_advance(g.codepoint)
+            for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
+
+
+def check(args):
+    path, (family, w, _, static_path) = args
+    font = TTFont(path)
+    names = latin_names(font)
+    gen = hb.Font(hb.Face(path.read_bytes()))
+    gen.set_variations(location(family, w))
+    instantiate(font, names, dict(zip(("wght", "opsz"), gen.get_var_coords_normalized())))
+    static = TTFont(static_path)
+    direct = TTFont(master_path(static_path))
+    errors = {"advance": [], "control": [], "direct": [], "curve": []}
+    composite_errors = 0
+    glyph_sets = [f.getGlyphSet() for f in (font, static)]
+
+    def bounds(glyphs, name):
+        pen = BoundsPen(glyphs)
+        glyphs[name].draw(pen)
+        return pen.bounds
+
+    for n in names:
+        actual = gen.get_glyph_h_advance(font.getGlyphID(n))
+        errors["advance"].append((abs(actual - static["hmtx"][n][0]), n))
+        c = font["glyf"][n].getCoordinates(font["glyf"])[0]
+        if not c:
+            continue
+        points = static["glyf"][n].getCoordinates(static["glyf"])[0].copy()
+        points.translate((static["hmtx"][n][1] - static["glyf"][n].xMin, 0))
+        box = max(abs(x - y) for x, y in zip(c.calcBounds(), points.calcBounds()))
+        errors["control"].append((box, n))
+        box = max(abs(x - y) for x, y in zip(*(bounds(gs, n) for gs in glyph_sets)))
+        errors["curve"].append((box, n))
+        points = direct["glyf"][n].getCoordinates(direct["glyf"])[0].copy()
+        points.translate((direct["hmtx"][n][1] - direct["glyf"][n].xMin, 0))
+        error = max(abs(x - y) for x, y in zip(c.array, points.array, strict=True))
+        errors["direct"].append((error, n))
+        if error > 1 and font["glyf"][n].isComposite():
+            composite_errors += 1
+    ref = hb.Font(hb.Face(master_path(static_path).read_bytes()))
+    positioning = max(abs(x - y) for x, y in zip(kern(gen), kern(ref), strict=True))
+    return (path.parent.name, family["interOpsz"], w, positioning,
+            {key: (len(values), sum(x > 1 for x, _ in values), max(values))
+             for key, values in errors.items()}, {"direct_composites_over_one": composite_errors})
+
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        for row in pool.map(check, [(p, row) for p in (OUTPUT, SEVEN) for row in GRID]):
+            print(*row, flush=True)
