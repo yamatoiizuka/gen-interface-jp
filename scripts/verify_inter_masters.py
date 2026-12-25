@@ -9,7 +9,7 @@ from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.varLib.models import supportScalar
 
 from font.noto_master import latin_names
-from font.variable import GRID, location
+from font.variable import GRID, location, signature
 from font.variable_direct import master_path
 from font.variable_inter import OUTPUT
 
@@ -65,6 +65,8 @@ def check(args):
         actual = gen.get_glyph_h_advance(font.getGlyphID(n))
         errors["advance"].append((abs(actual - direct["hmtx"][n][0]), n))
         c = font["glyf"][n].getCoordinates(font["glyf"])[0]
+        assert signature(font["glyf"][n]) == signature(direct["glyf"][n]), (n, w)
+        assert bool(c) == bool(static["glyf"][n].numberOfContours), (n, w)
         if not c:
             continue
         points = static["glyf"][n].getCoordinates(static["glyf"])[0].copy()
