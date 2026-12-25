@@ -468,15 +468,16 @@ references.
 
 After partitioning the cmap, the planner groups kana bases with U+3099 or
 U+309A. It combines GSUB `ccmp` ligature inputs (24 pairs) with two-character
-NFD decompositions of cmap entries (58 pairs). For each pair, the base's
-slice includes the mark in both CSS and WOFF2, preserving its original
-slice. HarfBuzz can compose the pair before GSUB, so the WOFF2 also needs
-the precomposed cmap entry when one exists. Only the original CSS range
-advertises that entry for direct input.
+NFD decompositions of cmap entries (58 pairs). The planner adds the mark and any
+precomposed character to both the base slice's CSS `unicode-range` and its
+WOFF2. Both characters also remain in their original slices.
 
-The base WOFF2 alone matches the full font in HarfBuzz. In Chromium tests
-with `unicode-range`, the five compositions outside the base's CSS range
-still rendered as two glyphs each.
+HarfBuzz can compose the pair before GSUB. In Chromium, storing the
+composition in the WOFF2 alone left five pairs uncomposed. Including
+U+3094 and U+30F7–U+30FA in the base CSS ranges fixed all five. For
+direct input, both copies yield the same glyph, advances and offsets
+in horizontal and vertical text.
+
 Slices containing either mark also retain U+0301 internally so fontTools
 keeps the GDEF mark class. U+0301 does not widen the CSS range.
 `fontTools.subset` performs layout closure inside each WOFF2.

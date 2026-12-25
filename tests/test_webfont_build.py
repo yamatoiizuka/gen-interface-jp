@@ -1,7 +1,7 @@
 """Tests for the webfont subsetting plan + helpers in webfont/build.py.
 
 The base partition determines file names and CSS unicode-range guards.
-Check both public mark coverage and internal composition data in real WOFF2s.
+Check kana coverage in both the CSS plan and real WOFF2s.
 """
 
 import unicodedata
@@ -466,17 +466,22 @@ class TestGoogleJapaneseSubsetPlan:
                 assert (base, mark) in ligatures
             else:
                 assert unicodedata.normalize("NFD", chr(composed)) == chr(base) + chr(mark)
-                assert composed in item.file_codepoints
+                assert composed in item.codepoints
 
         changed = [(i, new) for i, new in enumerate(plan) if new != original[i]]
-        assert len(changed) == 3
+        additions = {
+            53: {0x309A},
+            61: {0x3099, 0x30F9},
+            119: {0x3094, 0x30F7, 0x30F8, 0x30FA},
+        }
+        assert {i for i, _ in changed} == additions.keys()
         for i, item in changed:
-            added = {mark for base, mark in pairs if owner[base] == i}
-            assert set(item.codepoints) == set(original[i].codepoints) | added
+            expected = set(original[i].codepoints) | additions[i]
+            assert item.codepoints == tuple(sorted(expected))
             path = tmp_path / f"{i}.woff2"
-            build_woff2_subset(NOTO_VARIABLE_PATH, path, item.file_codepoints)
+            build_woff2_subset(NOTO_VARIABLE_PATH, path, item.codepoints)
             with TTFont(path) as subset:
-                assert set(item.file_codepoints) <= subset.getBestCmap().keys()
+                assert set(item.codepoints) <= subset.getBestCmap().keys()
                 assert set(ccmp_kana_pairs(subset)) == {
                     pair for pair in ligatures if owner[pair[0]] == i
                 }

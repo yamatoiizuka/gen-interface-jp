@@ -128,11 +128,6 @@ class WebFontSubset:
     name: str
     codepoints: tuple[int, ...]
     note: str
-    internal: tuple[int, ...] = ()
-
-    @property
-    def file_codepoints(self) -> tuple[int, ...]:
-        return self.codepoints + self.internal
 
 
 def codepoints_from_ranges(ranges: Iterable[tuple[int, int]]) -> set[int]:
@@ -350,19 +345,20 @@ def select_subset_plan(args: argparse.Namespace, font: TTFont) -> list[WebFontSu
     else:
         raise ValueError(f"Unknown strategy: {args.strategy}")
 
-    # Keep the original partition for direct input. The browser needs both
-    # input characters in one face, but only HarfBuzz needs the composition.
+    # Chromium needs the composition in the base face's unicode-range
+    # even when the input contains only the base and combining mark.
     owner = {cp: i for i, item in enumerate(plan) for cp in item.codepoints}
+    additions: dict[int, set[int]] = {}
     for (base, mark), composed in kana_pairs(font).items():
         if base not in owner or mark not in owner:
             continue
-        i = owner[base]
-        item = plan[i]
-        if mark not in item.codepoints:
-            item = replace(item, codepoints=tuple(sorted((*item.codepoints, mark))))
-        if composed is not None and owner.get(composed) != i:
-            item = replace(item, internal=(*item.internal, composed))
-        plan[i] = item
+        points = additions.setdefault(owner[base], set())
+        points.add(mark)
+        if composed is not None:
+            points.add(composed)
+
+    for i, points in additions.items():
+        plan[i] = replace(plan[i], codepoints=tuple(sorted(points.union(plan[i].codepoints))))
     return plan
 
 
@@ -608,7 +604,7 @@ def build_all(args: argparse.Namespace) -> dict:
                 relative_path = Path("w") / family.key / str(weight) / f"{subset_index:03d}.woff2"
                 out_path = out_dir / relative_path
                 source_path = source_paths[(family.key, weight)]
-                task = (str(source_path), str(out_path), item.file_codepoints)
+                task = (str(source_path), str(out_path), item.codepoints)
                 tasks.append(task)
                 file_entries[str(relative_path)] = {
                     "family": family.css_family,
@@ -735,7 +731,7 @@ def build(args: argparse.Namespace) -> dict:
         out_path = out_dir / "subsets" / f"GenInterfaceJP-Regular-{item.name}.woff2"
         write_nam(out_dir / "nam" / f"{item.name}.nam", item.codepoints, item.note)
         subset_specs.append((item, out_path))
-        tasks.append((str(src_ttf), str(out_path), item.file_codepoints))
+        tasks.append((str(src_ttf), str(out_path), item.codepoints))
 
     subset_sizes = _run_subset_tasks(tasks, args.jobs, out_dir)
 
