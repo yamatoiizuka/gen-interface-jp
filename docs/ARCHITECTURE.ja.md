@@ -26,7 +26,7 @@ Noto Sans JP Variable
    Display は丸めた Normal を整数移動する。IUP 許容差0、送り幅は8点。
 3. `font.build` は各ウェイトで Noto の浮動小数点座標を直接変換し、ファミリーごとに一度丸める。
    静的版の誤差は最大0.5。可変版の両端は Normal で一致し、Display は整数移動で最大1違う。
-   可変版は丸めた両端を補間するため、Noto からの字形の最大誤差は0.9846単位。
+   可変版は丸めた両端を補間するため、Noto からの字形の最大誤差は0.9826単位。
    中間ウェイトで静的版との輪郭差は最大1。縦原点は本文用グリフで一致し、
    対象外の U+FB01 と U+FB03 では最大2違う。
 4. 可変版は direct の欧文8点と調整済み和文を合わせる。和文基準の avar に沿って
@@ -443,7 +443,10 @@ version record を刻印するため、フォント本体とリリース成果�
 ## 可変サブセットとサイト
 
 `webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
-残りを8分割する。濁点・半濁点が別の範囲にあるかなは結合文字を自分の範囲にも入れ（「ㇷ゚」のための053への U+309A）、結合文字のある分割先では GDEF のマーク分類を保つ。Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
+残りを8分割する。全体版が1字に合成するかな82組（ccmp 24、正規合成58）は、
+基底の面の WOFF2 と unicode-range の両方に濁点・半濁点と符号化済みの合成字を入れる。
+053・061・119に計7件を追加する。結合文字のある分割先では GDEF のマーク分類を保つ。
+Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
 `site/dist/variable/` に収録する。静的サンプルは公開済みの jsDelivr CSS を使う。
 Pages の CI は npm ci、lint、make preview、pytest の順で生成物を検証する。
 

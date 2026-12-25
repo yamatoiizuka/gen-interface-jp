@@ -28,7 +28,7 @@ Noto Sans JP Variable
 3. Standalone `font.build` transforms floating Noto coordinates directly at each
    weight and rounds once per family. Maximum static error is 0.5 units.
    Normal matches both variable endpoints. Display can differ by one unit there.
-   Interpolating rounded endpoints gives a peak shape error of 0.9846 units
+   Interpolating rounded endpoints gives a peak shape error of 0.9826 units
    against Noto. At intermediate weights, outline coordinates differ from
    the static faces by at most one unit. Vertical origins agree for Japanese
    body glyphs. Outside this set, U+FB01 and U+FB03 differ by up to two units.
@@ -468,9 +468,10 @@ records release URLs for downstream tooling.
 
 `webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
-A kana whose dakuten or handakuten lives in another range takes the mark
-into its own (U+309A in rule 053 for ㇷ゚), and
-slices with combining marks retain a GDEF mark class.
+For 82 single-glyph kana sequences (24 ccmp, 58 canonical), the base face
+includes the mark and any encoded composition in both WOFF2 and unicode-range.
+This adds seven entries across 053, 061 and 119. Chromium filters cmap
+lookups during shaping. Slices with combining marks retain a GDEF mark class.
 Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
 `site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
 npm ci, lint, make preview and pytest in that order to test generated artifacts.

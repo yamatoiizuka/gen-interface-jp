@@ -66,7 +66,7 @@ Against 0.8.1 the static faces retain all advances, Latin outlines and layout
 tables. The changed tables are glyf, loca, hmtx, vmtx, head and, in some
 faces, hhea and vhea. Head flags change from 1 to 3. Compare old x as
 `x − xMin + lsb`. The counts at maximum absolute differences 0, 1, 2 and
-3 are 516, 167,172, 92,487 and 5,329 for nonempty Japanese glyphs.
+3 are 446, 169,907, 88,454 and 6,697 for nonempty Japanese glyphs.
 Vertical origin differences of 0, 1 and 2 occur 146,650, 115,794 and 3,204
 times including empty slots.
 
@@ -79,18 +79,18 @@ An existing Latin composite issue affects upright Latin in vertical text.
 
 ## Output sizes
 
-Local clean build on 2026-12-25. The first three rows each use
+Local build on 2026-12-25. The first three rows each use
 `GenInterfaceJP-VF` under `dist/variable/`. Sizes are in bytes.
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,496,984 | 5,682,264 |
-| yaku | 13,666,248 | 5,688,560 |
-| micro | 13,850,388 | 5,718,372 |
-| micro/webfont (132 files) | | 8,981,688 |
+| two-axis | 13,497,676 | 5,682,372 |
+| yaku | 13,666,940 | 5,688,364 |
+| micro | 13,851,128 | 5,718,276 |
+| micro/webfont (132 files) | | 8,985,024 |
 
-The slices save 1,946,288 bytes (17.8%) over the Regular-default build.
-They cost 721,928 bytes more than the old 8,259,760-byte delivery (+8.7%). CSS adds 103,303 bytes (30,678 gzip level 9). The total covers
+The slices save 1,942,952 bytes (17.8%) over the Regular-default build.
+They cost 725,264 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -102,20 +102,30 @@ rasterization and layout do not widen the CSS ranges.
 
 ## Shaping details
 
-Micro extends the existing tracking classes to 24 composed kana and eight
-punctuation variants (+27 at opsz 8), and to the 48 horizontal ss09 forms
-(+40). Vertical alternates keep Normal vertical spacing below 14.
-Browsers pick a face by unicode-range before shaping and draw a cluster
-from one face, so ccmp only composes inputs that share a range. Google's
-ranges separate ㇷ (U+31F7, rule 053) from U+309A (rule 119), and Chromium
-falls back for ㇷ゚. Rule 053 therefore also lists U+309A, the one departure
-from Google's ranges; a kana whose dakuten or handakuten lives in another
-slice takes the mark into its own. Chromium then renders ㇷ゚ pixel-identical
-to the full font in both directions. The other 23 composed kana already
-share rule 119. Of the 608 ccmp inputs, 475 Latin and symbol sequences
-remain split across ranges, as in the static web fonts. In five sequences
-that do share a range (Ä Ö Ü + U+0304, ÷ + U+20DD / U+20DE) the slice
-composes through Inter's ccmp, which the full font does not reach. Keeping a GDEF mark class preserves the full font’s
+Micro follows ss09 substitutions from tracked glyphs. At opsz 8 the eight
+punctuation variants, four of their ss09 alternates and 24 GSUB kana gain
+27 units. The 48 ordinary ss09 forms and 58 canonically composed kana gain
+40. Vertical advances stay unchanged below 14.
+
+For all 82 single-glyph kana inputs, the base face includes the combining
+mark and any encoded composition in both WOFF2 and unicode-range. Chromium
+filters cmap lookups even during shaping. Rule 053 adds U+309A, 061 adds
+U+3099 and U+30F9, and 119 adds U+3094, U+30F7, U+30F8 and U+30FA.
+401 supported codepoints now occur in multiple rules. Five direct inputs
+move from 054 to 061 (ヹ) or 119 (ゔ, ヷ, ヸ, ヺ). Both isolated marks
+still resolve to 119. All 14 faces serving combining marks retain a GDEF
+mark class. In Chromium 156
+the distributed CSS matched full Micro pixel for pixel for 82 decomposed
+inputs and 58 direct inputs at 100/400/800 × 8/14/32 in both directions
+(YAKU 83, 80 px, 2,520 comparisons).
+
+Of 608 ccmp inputs, 475 remain split. The verifier allows five specific
+differences among the sequences tested within one face. In the full font
+Unicode normalization correctly composes Ä, Ö and Ü plus macron to Ǟ, Ȫ
+and Ǖ. Slice 123 lacks these glyphs. For ÷ plus U+20DD or U+20DE the
+slice composes correctly. The full font has two DFLT ccmp features after
+the ofl-font-baker merge and only the first runs, also in release 0.8.1.
+Neither issue is fixed here. Keeping a GDEF mark class preserves the full font’s
 behavior, including the existing one-em vertical advance of some combining
 marks such as U+0304 in x̄.
 
@@ -124,6 +134,16 @@ to normalized coordinate quantization. Independently rounded GPOS and
 advance values can also make halt differ by one unit at intermediate YAKU.
 In vertical text YAKU can move ink horizontally, by 104 units for U+FF40
 between 50 and 100 at 400 / 14.
+
+### Vertical browser measurements
+
+On macOS, Playwright Chromium 156 kept the default vmtx advance and top
+bearing across variations. At 400/32/83, （ advanced 1,911 units (93.3125 px
+at 100 px) versus 1,894 (92.484375 px) in static Display, HarfBuzz and
+Playwright WebKit 27.2. The top bearing also stayed fixed in vendor Noto
+Sans JP. At 800/14/83, 東 started 50 units too low. At 400/14/50, ？
+sat about 386 units too far left even though YAKU leaves vertical advances
+alone. Static faces avoid this issue. See the [controlled tests](VARIABLE_MASTER_DESIGN.ja.md#ブラウザの縦組み).
 
 ## Verification
 
@@ -139,9 +159,9 @@ export PYTHONPATH=src
 The last two checks require macOS and Swift. The archived-build comparisons
 are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
-- The maximum shape error against unrounded Noto is 0.9846 units after
+- The maximum shape error against unrounded Noto is 0.9826 units after
   removing Display’s integer translation. Relative to the unrounded Display
-  position, the maximum is 1.42 units.
+  position, the maximum is 1.3986 units.
   Normal matches static at both endpoints. At intermediate weights and
   in Display, rounded coordinates differ by at most one unit.
 - At the 16 named locations all 265,936 Japanese advance pairs match.
