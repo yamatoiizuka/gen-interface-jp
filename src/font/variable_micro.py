@@ -1,13 +1,14 @@
 """Extend opsz below Normal with Japanese horizontal tracking only."""
 
 from copy import deepcopy
+import unicodedata
 
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.unicodedata import script
 from fontTools.varLib.builder import buildVarData, buildVarRegion
 
-from .build import PALT_FEATURE_CHARS, _is_cjk_codepoint, _is_kana_or_punct_codepoint
+from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable import encode
 from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, alternates, optical_only, vary_halt
 
@@ -33,6 +34,20 @@ def ccmp_sequences(font):
     return result
 
 
+KANA_MARKS = {0x3099, 0x309A}
+
+
+def kana_pairs(font):
+    """Map single-glyph kana inputs to their encoded composition, if any."""
+    pairs = {seq: None for seq in ccmp_sequences(font)
+             if len(seq) == 2 and seq[1] in KANA_MARKS}
+    for cp in font.getBestCmap():
+        seq = tuple(map(ord, unicodedata.normalize("NFD", chr(cp))))
+        if len(seq) == 2 and seq[1] in KANA_MARKS:
+            pairs[seq] = cp
+    return pairs
+
+
 def japanese_glyphs(font):
     """Include Japanese variant forms without widening Latin or shared symbols."""
     names = set()
@@ -45,8 +60,9 @@ def japanese_glyphs(font):
     for table in font["cmap"].tables:
         for pairs in getattr(table, "uvsDict", {}).values():
             names.update(n for cp, n in pairs if n and cmap.get(cp) in names)
-    names.update(target for seq, target in ccmp_sequences(font).items()
-                 if seq[-1] in (0x3099, 0x309A))
+    ligatures = ccmp_sequences(font)
+    names.update(cmap[cp] if cp is not None else ligatures[seq]
+                 for seq, cp in kana_pairs(font).items())
     gsub = font["GSUB"].table
     for record in gsub.FeatureList.FeatureRecord:
         if record.FeatureTag not in {"jp78", "jp83", "jp90", "locl", "nlck"}:
@@ -55,10 +71,8 @@ def japanese_glyphs(font):
             for table in gsub.LookupList.Lookup[index].SubTable:
                 mapping = getattr(getattr(table, "ExtSubTable", table), "mapping", {})
                 names.update(target for base, target in mapping.items() if base in names)
-    # Mirror halt only for horizontal alternates. Vertical ss09 and vhal
-    # retain Normal vertical spacing throughout the Micro range.
-    ss09 = alternates(font)
-    names.update(ss09[cmap[ord(ch)]] for ch in PALT_FEATURE_CHARS)
+    # A UVS can select a vertical form even in horizontal text.
+    names.update(target for base, target in alternates(font).items() if base in names)
     return names
 
 

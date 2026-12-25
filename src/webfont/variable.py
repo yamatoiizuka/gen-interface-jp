@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-from font.variable_micro import OUTPUT, ccmp_sequences
+from font.variable_micro import OUTPUT, kana_pairs
 
 from . import build as web
 
@@ -35,7 +35,7 @@ def parse_range(text):
     return result
 
 
-def plan(supported, sequences=()):
+def plan(supported, pairs=None):
     japanese = web.parse_slicing_strategy(web.DEFAULT_GOOGLE_JAPANESE_SLICE)
     if len(japanese) != 120:
         raise ValueError("Review the Noto v57 range mapping before changing slices")
@@ -52,15 +52,15 @@ def plan(supported, sequences=()):
     for chunk in web._chunk_evenly(sorted(remaining), 8):
         if chunk:
             rules.append((web.format_unicode_range(chunk), set(chunk)))
-    # A cluster is drawn from one face, so a kana whose combining mark
-    # lives in another slice (ㇷ + U+309A) takes the mark into its own.
+    # Chromium also restricts shaping-time cmap lookups to unicode-range.
     winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
-    for base, *marks in sequences:
-        text, points = rules[winner[base]]
-        for mark in marks:
-            if mark in (0x3099, 0x309A) and mark not in points:
-                text, points = f"{text}, U+{mark:x}", points | {mark}
-        rules[winner[base]] = text, points
+    for (base, mark), composed in (pairs or {}).items():
+        i = winner[base]
+        text, points = rules[i]
+        for cp in (mark, composed):
+            if cp is not None and cp not in points:
+                text, points = f"{text}, U+{cp:x}", points | {cp}
+        rules[i] = text, points
     return rules
 
 
@@ -85,7 +85,7 @@ def write_subset(task):
 def build(jobs=4, source=OUTPUT):
     dest = source.parent / "webfont"
     with TTFont(source) as font:
-        rules = plan(set(font.getBestCmap()), ccmp_sequences(font))
+        rules = plan(set(font.getBestCmap()), kana_pairs(font))
         selectors = {
             u for table in font["cmap"].tables for u in getattr(table, "uvsDict", {})
         }

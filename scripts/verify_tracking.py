@@ -10,7 +10,7 @@ from font.build import PALT_FEATURE_CHARS
 from font.noto_master import MASTER
 from font.variable_yaku import alternates
 from font.variable_inter import OUTPUT
-from font.variable_micro import OUTPUT as MICRO
+from font.variable_micro import OUTPUT as MICRO, kana_pairs
 from font.variable_yaku import OUTPUT as YAKU
 
 
@@ -70,15 +70,22 @@ def compare():
             for cp, name in pairs:
                 if name and chr(cp) in PALT_FEATURE_CHARS:
                     added[current.getGlyphID(name)] = 27
-    for base in "あいえおかきくけこんアイエオカキクケコセツトンㇷ":
-        mark = "゙" if base in "あいえおんアイエオン" else "゚"
+                    if name in ss09:
+                        added[current.getGlyphID(ss09[name])] = 27
+    with TTFont(old) as archived:
+        kana = kana_pairs(archived)
+    assert len(kana) == 82
+    for seq, cp in kana.items():
         buf = hb.Buffer()
-        buf.add_str(base + mark)
+        buf.add_codepoints(list(seq))
         buf.guess_segment_properties()
         hb.shape(b, buf)
         info, = buf.glyph_infos
-        added[info.codepoint] = 27
-    assert Counter(added.values()) == {27: 32, 40: 48}
+        if cp is None:
+            added[info.codepoint] = 27
+        else:
+            assert info.codepoint == b.get_nominal_glyph(cp)
+    assert Counter(added.values()) == {27: 36, 40: 48}
     tracking = {}
     mismatches = 0
     for o, w in product((8, 14, 32), range(100, 801, 100)):

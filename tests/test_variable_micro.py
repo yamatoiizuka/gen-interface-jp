@@ -6,8 +6,8 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import PALT_FEATURE_CHARS
-from font.variable_micro import OUTPUT, SOURCE, ccmp_sequences
-from font.variable_yaku import PUNCTUATION
+from font.variable_micro import OUTPUT, SOURCE, ccmp_sequences, kana_pairs
+from font.variable_yaku import PUNCTUATION, alternates
 
 pytestmark = pytest.mark.skipif(
     not (OUTPUT.exists() and SOURCE.exists()), reason="Build font.variable_micro first"
@@ -20,27 +20,53 @@ def test_micro_variants():
         uvs = {n for t in font["cmap"].tables for pairs in getattr(t, "uvsDict", {}).values()
                for cp, n in pairs if n and chr(cp) in PALT_FEATURE_CHARS}
         assert (len(kana), len(uvs)) == (24, 8)
-        ids = [font.getGlyphID(n) for n in kana | uvs]
+        variants = {target for base, target in alternates(font).items() if base in uvs}
+        assert len(variants) == 4
+        ids = {font.getGlyphID(n): 27 for n in kana | uvs | variants}
+        cmap = font.getBestCmap()
+        encoded = {cmap[cp] for cp in kana_pairs(font).values() if cp is not None}
+        assert len(encoded) == 58
+        ids.update({font.getGlyphID(n): 40 for n in encoded})
         assert all(r.platformID == 3 for r in font["name"].names)
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
     for weight in range(100, 801, 100):
         def widths(size):
             vf.set_variations(dict(wght=weight, opsz=size))
             return [vf.get_glyph_h_advance(i) for i in ids]
-        assert all(a - b == 27 for a, b in zip(widths(8), widths(14), strict=True))
+        assert [a - b for a, b in zip(widths(8), widths(14), strict=True)] == list(ids.values())
+
+
+def horizontal_metrics(vf, sequences, **features):
+    buf = hb.Buffer()
+    buf.add_str("".join(sequences))
+    buf.direction, buf.script, buf.language = "ltr", "hani", "ja"
+    hb.shape(vf, buf, {**features, "kern": False})
+    assert len(buf.glyph_infos) == len(sequences)
+    return [(p.x_advance, p.x_offset + vf.get_glyph_extents(g.codepoint).x_bearing)
+            for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
+
+
+def test_ss09_preserves_variant_spacing():
+    with TTFont(OUTPUT) as font:
+        ss09 = alternates(font)
+        sequences = [chr(cp) + chr(vs) for table in font["cmap"].tables
+                     for vs, pairs in getattr(table, "uvsDict", {}).items()
+                     for cp, name in pairs if name in ss09]
+    assert len(sequences) == 4
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+
+    for weight in range(100, 801, 100):
+        for yaku in (50, 83, 100):
+            vf.set_variations(dict(wght=weight, opsz=8, YAKU=yaku))
+            assert horizontal_metrics(vf, sequences, ss09=True) == horizontal_metrics(
+                vf, sequences, ss09=False)
 
 
 def test_horizontal_ss09_matches_halt():
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
 
     def measure(feature):
-        buf = hb.Buffer()
-        buf.add_str("".join(PALT_FEATURE_CHARS))
-        buf.direction, buf.script, buf.language = "ltr", "hani", "ja"
-        hb.shape(vf, buf, {feature: True, "kern": False})
-        assert len(buf.glyph_infos) == 48
-        return [(p.x_advance, p.x_offset + vf.get_glyph_extents(g.codepoint).x_bearing)
-                for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
+        return horizontal_metrics(vf, PALT_FEATURE_CHARS, **{feature: True})
 
     for weight in range(100, 801, 100):
         for size in range(8, 33):
