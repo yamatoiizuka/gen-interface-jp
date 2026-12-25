@@ -13,6 +13,7 @@ from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
 from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan
+from font.variable_micro import ccmp_sequences
 
 
 def test_weight_calibration():
@@ -168,7 +169,7 @@ def test_variable_webfont_output():
 
     original = TTFont(MICRO)
     source = hb.Font(hb.Face(MICRO.read_bytes()))
-    rules = plan(set(original.getBestCmap()))
+    rules = plan(set(original.getBestCmap()), ccmp_sequences(original))
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
     for i, (text, points) in enumerate(rules):

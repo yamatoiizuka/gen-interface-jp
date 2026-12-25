@@ -35,7 +35,7 @@ def parse_range(text):
     return result
 
 
-def plan(supported):
+def plan(supported, sequences=()):
     japanese = web.parse_slicing_strategy(web.DEFAULT_GOOGLE_JAPANESE_SLICE)
     if len(japanese) != 120:
         raise ValueError("Review the Noto v57 range mapping before changing slices")
@@ -52,6 +52,15 @@ def plan(supported):
     for chunk in web._chunk_evenly(sorted(remaining), 8):
         if chunk:
             rules.append((web.format_unicode_range(chunk), set(chunk)))
+    # A cluster is drawn from one face, so a kana whose combining mark
+    # lives in another slice (ㇷ + U+309A) takes the mark into its own.
+    winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
+    for base, *marks in sequences:
+        text, points = rules[winner[base]]
+        for mark in marks:
+            if mark in (0x3099, 0x309A) and mark not in points:
+                text, points = f"{text}, U+{mark:x}", points | {mark}
+        rules[winner[base]] = text, points
     return rules
 
 
@@ -76,21 +85,7 @@ def write_subset(task):
 def build(jobs=4, source=OUTPUT):
     dest = source.parent / "webfont"
     with TTFont(source) as font:
-        rules = plan(set(font.getBestCmap()))
-        # Keep the whole cluster with the base. GSUB closure then includes
-        # the composed glyph and its vertical form without extending CSS.
-        winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
-        missing = [set() for _ in rules]
-        for sequence in ccmp_sequences(font):
-            base, *marks = sequence
-            extra = missing[winner[base]]
-            extra.update(marks)
-            # HarfBuzz may compose a prefix before applying GSUB.
-            extra.update(map(ord, unicodedata.normalize("NFC", "".join(map(chr, sequence)))))
-            if marks[-1] not in (0x3099, 0x309A):
-                # Keep the first DFLT ccmp lookup alive. Otherwise pruning
-                # switches Common-script runs to the later Inter ccmp.
-                extra.update((0x304B, 0x309A))
+        rules = plan(set(font.getBestCmap()), ccmp_sequences(font))
         selectors = {
             u for table in font["cmap"].tables for u in getattr(table, "uvsDict", {})
         }
@@ -101,7 +96,7 @@ def build(jobs=4, source=OUTPUT):
         if not points:
             continue
         path = dest / f"{index:03}.woff2"
-        tasks.append((source, path, points | missing[index], selectors))
+        tasks.append((source, path, points, selectors))
         css.append(
             web.font_face_css_minified(
                 "Gen Interface JP VF", "100 800", f"./{path.name}", text

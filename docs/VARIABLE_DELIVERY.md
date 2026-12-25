@@ -87,10 +87,10 @@ Local clean build on 2026-12-25. The first three rows each use
 | two-axis | 13,496,984 | 5,682,264 |
 | yaku | 13,666,248 | 5,688,560 |
 | micro | 13,850,388 | 5,718,372 |
-| micro/webfont (132 files) | | 9,073,756 |
+| micro/webfont (132 files) | | 8,981,688 |
 
-The slices save 1,854,220 bytes (17.0%) over the Regular-default build.
-They cost 813,996 bytes more than the old 8,259,760-byte delivery (+9.9%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
+The slices save 1,946,288 bytes (17.8%) over the Regular-default build.
+They cost 721,928 bytes more than the old 8,259,760-byte delivery (+8.7%). CSS adds 103,303 bytes (30,678 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -105,11 +105,17 @@ rasterization and layout do not widen the CSS ranges.
 Micro extends the existing tracking classes to 24 composed kana and eight
 punctuation variants (+27 at opsz 8), and to the 48 horizontal ss09 forms
 (+40). Vertical alternates keep Normal vertical spacing below 14.
-The base slice includes combining inputs for ccmp, their NFC forms and the
-resulting GSUB glyphs. Chromium 156 still falls back for ㇷ゚ because the CSS
-ranges separate U+31F7 from U+309A. Adding U+309A to rule 053 in a test
-restored pixel-identical horizontal and vertical rendering. The delivered
-CSS preserves the original ranges. Keeping a GDEF mark class preserves the full font’s
+Browsers pick a face by unicode-range before shaping and draw a cluster
+from one face, so ccmp only composes inputs that share a range. Google's
+ranges separate ㇷ (U+31F7, rule 053) from U+309A (rule 119), and Chromium
+falls back for ㇷ゚. Rule 053 therefore also lists U+309A, the one departure
+from Google's ranges; a kana whose dakuten or handakuten lives in another
+slice takes the mark into its own. Chromium then renders ㇷ゚ pixel-identical
+to the full font in both directions. The other 23 composed kana already
+share rule 119. Of the 608 ccmp inputs, 475 Latin and symbol sequences
+remain split across ranges, as in the static web fonts. In five sequences
+that do share a range (Ä Ö Ü + U+0304, ÷ + U+20DD / U+20DE) the slice
+composes through Inter's ccmp, which the full font does not reach. Keeping a GDEF mark class preserves the full font’s
 behavior, including the existing one-em vertical advance of some combining
 marks such as U+0304 in x̄.
 

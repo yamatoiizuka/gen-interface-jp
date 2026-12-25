@@ -438,7 +438,7 @@ version record を刻印するため、フォント本体とリリース成果�
 ## 可変サブセットとサイト
 
 `webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
-残りを8分割する。基底文字の分割先に ccmp の入力と合成先を保持し、結合文字のある分割先では GDEF のマーク分類を保つ。Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
+残りを8分割する。濁点・半濁点が別の範囲にあるかなは結合文字を自分の範囲にも入れ（「ㇷ゚」のための053への U+309A）、結合文字のある分割先では GDEF のマーク分類を保つ。Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
 `site/dist/variable/` に収録する。静的サンプルは公開済みの jsDelivr CSS を使う。
 Pages の CI は npm ci、lint、make preview、pytest の順で生成物を検証する。
 

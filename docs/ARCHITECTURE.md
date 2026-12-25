@@ -461,7 +461,8 @@ records release URLs for downstream tooling.
 
 `webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
-Each base slice retains the combining inputs and outputs of ccmp, and
+A kana whose dakuten or handakuten lives in another range takes the mark
+into its own (U+309A in rule 053 for ㇷ゚), and
 slices with combining marks retain a GDEF mark class.
 Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
 `site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
