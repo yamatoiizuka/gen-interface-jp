@@ -408,6 +408,9 @@ merge rename. Those final records are scaled by the final Noto optical scale
 `palt_data` remains on the active UPM grid so baked base metrics
 are scaled exactly once by the merge.
 
+Vertical `vhal` and `ss09` remove 947 units, half the 1894-unit body, preserving tracking.
+Advances of 1911, 1894 and 2048 leave 964, 947 and 1101 respectively.
+
 `_remove_prop_features` walks GPOS in two coordinated passes:
 FeatureRecord deletions and the corresponding LangSys index remap.
 Removing a record changes the indices of every later record, so each

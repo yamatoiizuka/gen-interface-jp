@@ -1031,6 +1031,17 @@ class TestPaltSymbolPolicy:
         ) == {"A": (-12, -34)}
         assert "vhal" not in _layout_feature_tags(refreshed, "GPOS")
 
+    @pytest.mark.parametrize("height,remaining", [(1911, 964), (1894, 947), (2048, 1101)])
+    def test_vhal_and_vertical_ss09_share_adjustment(self, height, remaining):
+        font = TTFont(_default_inter_static_path(FAMILIES["normal"], "Regular"))
+        font["vmtx"] = newTable("vmtx")
+        font["vmtx"].metrics = {name: (height, 500) for name in font.getGlyphOrder()}
+        _install_final_ss09_features(font, {}, {}, {"A": (474, -947)})
+        assert _read_single_pos_feature(font, "vhal", "YPlacement", "YAdvance") == {
+            "A": (474, -947)
+        }
+        assert font["vmtx"]["A.ss09"] == (remaining, 26)
+
     def test_final_ss09_install_installs_retargeted_vhal(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
         if not Path(inter_path).is_file():

@@ -393,6 +393,9 @@ pre-merge の `palt_data` は active UPM grid のままにし、焼き込み
 base metrics は merge 時に一度だけ scale
 される。
 
+縦の `vhal` と `ss09` はともに字の本体1894の半分947を引き、字間は残す。
+送り1911、1894、2048に対して残りはそれぞれ964、947、1101。
+
 `_remove_prop_features` は GPOS を 2 段で歩く: FeatureRecord の削除と、
 それに対応する LangSys インデックスの再マップ。レコード削除は後ろの全
 レコードのインデックスを動かすので、各 LangSys の `FeatureIndex` 配列を

@@ -14,7 +14,7 @@ from font.build import (
     WEIGHTS, _final_ttf_path, _noto_instance_path, _proportional_path,
     _glyphs_for_codepoints, _is_kana_or_punct, _reverse_cmap, _vertical_body_glyphs,
 )
-from font.proportional import _read_palt
+from font.proportional import _read_palt, _read_single_pos_feature
 
 
 # Pin integer metric shifts independently of the intermediate metrics. At 2048 UPM,
@@ -122,6 +122,13 @@ def compare(task):
     paths = root / path.relative_to(DIST_TTF), path
     old, new = map(TTFont, paths)
     assert old.getGlyphOrder() == new.getGlyphOrder()
+    before, after = [_read_single_pos_feature(f, "vhal", "YPlacement", "YAdvance")
+                     for f in (old, new)]
+    assert before == after and before
+    for font in (old, new):
+        for name, (shift, delta) in before.items():
+            height, top = font["vmtx"][name]
+            assert font["vmtx"][name + ".ss09"] == (height + delta, top - shift), name
     errors = Counter()
     changed = sorted(tag for tag in set(old.reader.keys()) | set(new.reader.keys())
                      if tag not in old or tag not in new or old.reader[tag] != new.reader[tag])
