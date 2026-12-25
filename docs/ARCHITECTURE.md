@@ -131,8 +131,8 @@ Four sub-passes, all in-place on the inst:
    are copied to the new `uni30FB` glyph so the split preserves horizontal and
    vertical optional spacing.
 2. **Tracking** (`_apply_tracking`, `_apply_vertical_tracking`) — advance grows by `tracking`;
-   `tracking // 2` is added to LSB so the outline sits centred in the
-   wider slot. Kana / punctuation get a separate `trackingKana` value
+   the intermediate LSB gains `tracking // 2`. The outline uses half the
+   original design value. Kana / punctuation get a separate `trackingKana` value
    when set on the family. Classification is reverse-cmap first because this
    is a user-facing codepoint policy: if one glyph is shared by a kana /
    punctuation codepoint and a non-kana codepoint, it receives the kana
@@ -162,7 +162,7 @@ Four sub-passes, all in-place on the inst:
    character to a `(lsb_delta, rsb_delta)` pair, authored at 1000 UPM and
    scaled before application: `lsb_delta` increases
    hmtx LSB and advance by the same amount, while `rsb_delta` only grows
-   advance on the right. This step only edits metrics. Populate
+   advance on the right. The outline pass uses the original left delta. Populate
    sparingly — each entry hand-tuned for one glyph against a specific
    neighbour rhythm. It resolves targets through cmap because the setting is
    also a user-facing codepoint policy. Refer to `FAMILIES` in `font/build.py` for the
@@ -205,18 +205,25 @@ lines up in width with Inter's cap-height — a
 typographic convention for Latin/CJK pairing where CJK is slightly down-scaled
 to feel proportionate.
 
-#### Single rounding of static Japanese outlines
+#### Single rounding of Noto outlines
+
+Inter glyphs stay unchanged. All glyphs sourced from Noto use the same
+formula below. This includes the five Latin ligatures U+FB00–U+FB04
+(ﬀ ﬁ ﬂ ﬃ ﬄ), which are absent from Inter’s cmap. Their outlines can
+move by 2–3 units relative to 0.8.1.
 
 The baked instances supply layout, advances and the decisions about which
 glyphs to empty. Once per weight, fontTools `instantiateVariableFont`
 evaluates the tuned Noto `wght` at 1000 UPM and sets `OVERLAP_SIMPLE`.
 Both families read this instance in memory so fractional coordinates
 survive until `_write_noto_geometry` rounds them after the merge.
-Each family uses its own change in LSB
-across palt, half tracking and `glyphSpacing` as the 2048-UPM shift `s`.
+The shift `s` sums baseline palt XPlacement (34% for reduced punctuation),
+half the applicable tracking and left `glyphSpacing` in 1000-UPM source units.
+All three retain fractional precision. Advances keep the existing integer
+metric calculations at 2048 UPM.
 
 ```text
-x' = round(0.925 × (2.048 × x + s))
+x' = round(0.925 × (2.048 × (x + s)))
 y' = round(0.925 × 2.048 × y + 51)
 ```
 
@@ -500,7 +507,7 @@ Tests live under `tests/`, split by surface:
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
 - **`scripts/verify_static_rounding.py`** compares the full static matrix with
-  a saved 0.8.1 tree, including per-point errors, vertical origins, table
+  a saved 0.8.1 tree, including point errors with fractional shifts, vertical origins, table
   changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static

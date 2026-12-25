@@ -21,6 +21,7 @@ from font.build import (
     DEFAULT_IGNORABLE_CODEPOINTS,
     _add_default_ignorable_glyphs,
     _apply_glyph_spacing,
+    _apply_horizontal_spacing,
     _apply_tracking,
     _apply_vertical_tracking,
     _feature_adjustments_for_codepoints,
@@ -49,7 +50,6 @@ from font.build import (
     _scale_design_adjustments,
     _scale_feature_adjustments,
     _scale_design_unit,
-    _scale_glyph_spacing,
     _write_noto_geometry,
     _select_build_matrix,
     _split_cmap_codepoint_glyph,
@@ -208,8 +208,6 @@ def test_design_units_scale_from_1000_to_target_upm():
     assert _scale_design_adjustments({"uni3001": (-250, -500)}) == {
         "uni3001": (-512, -1024),
     }
-    assert _scale_glyph_spacing({"ょ": (30, 35)}) == {"ょ": (61, 72)}
-    assert _scale_glyph_spacing(None) is None
 
 
 # ---------------------------------------------------------------------------
@@ -1124,15 +1122,16 @@ class TestPaltSymbolPolicy:
         assert synthetic_ttf["vmtx"]["uni3001"] == (1010, 130)
         assert synthetic_ttf["vmtx"]["A"] == (1000, 90)
 
-    @pytest.mark.parametrize("shift", [0, 46])
-    def test_noto_geometry_rounds_at_final_size(self, noto_subset, shift):
+    def test_noto_geometry_rounds_at_final_size(self, noto_subset):
         noto = noto_subset
         instance = instantiateVariableFont(noto, {"wght": 465})
         prop = copy.deepcopy(noto)
-        assert _split_cmap_codepoint_glyph(prop, 0x30FB, "uni30FB") == "uni2027"
+        shifts, _, split_source = _apply_horizontal_spacing(prop, FAMILIES["normal"])
+        assert split_source == "uni2027"
+        assert prop.getBestCmap()[0x30FB] == "uni30FB"
+        assert prop.getBestCmap()[0x2027] == "uni2027"
         _strip_extreme_glyphs(prop)
         final = copy.deepcopy(prop)
-        shifts = dict.fromkeys(prop.getGlyphOrder(), shift)
         # Model a preserved base glyph that acquired a suffix at merge.
         base = noto.getBestCmap()[ord("、")]
         renamed = base + ".orig"
@@ -1146,16 +1145,26 @@ class TestPaltSymbolPolicy:
         t = round(noto.normalizeLocation({"wght": 465})["wght"] * 16384) / 16384
         reference = noto.getGlyphSet(location={"wght": t}, normalized=True)
 
-        for char in "あ漢、・":
+        # Normal, 1000 UPM: baseline placement + half tracking + left spacing.
+        expected = {
+            "「": -141.04,  # -481 * 0.34 + 22.5
+            "・": -62.5,    # -250 * 0.34 + 22.5
+            "く": -85.5,    # -138 + 22.5 + 30
+            "あ": 8.5,
+            "漢": 15,
+            "、": 19.44,
+        }
+        for char, shift in expected.items():
+            assert shifts[prop.getBestCmap()[ord(char)]] == pytest.approx(shift)
             name = final.getBestCmap()[ord(char)]
             source = noto.getBestCmap()[ord(char)]
             points = reference[source]._getGlyphInstance().coordinates
             glyph = final["glyf"][name]
             assert list(glyph.coordinates) == [
-                (round(1.8944 * x + 0.925 * shift), round(1.8944 * y + 51))
+                (round(1.8944 * (x + shift)), round(1.8944 * y + 51))
                 for x, y in points
             ]
-            assert final["hmtx"][name][1] == glyph.xMin
+            assert final["hmtx"][name][1] == min(x for x, _ in glyph.coordinates)
             origin = noto["glyf"][source].yMax + noto["vmtx"][source][1]
             assert final["vmtx"][name] == (
                 round(prop["vmtx"][source][0] * 0.925),
@@ -1261,6 +1270,14 @@ class TestPaltSymbolPolicy:
 
 class TestApplyGlyphSpacing:
     """Per-glyph LSB / RSB tweaks layered on top of tracking."""
+
+    def test_fractional_shift_and_integer_metrics(self, synthetic_ttf):
+        aw, lsb = synthetic_ttf["hmtx"]["A"]
+        shifts = dict.fromkeys(synthetic_ttf.getGlyphOrder(), 0.0)
+        _apply_tracking(synthetic_ttf, 45, target_upm=2048, shifts=shifts)
+        _apply_glyph_spacing(synthetic_ttf, {"A": (30, 35)}, target_upm=2048, shifts=shifts)
+        assert shifts["A"] == 52.5
+        assert synthetic_ttf["hmtx"]["A"] == (aw + 92 + 61 + 72, lsb + 46 + 61)
 
     def test_lsb_delta_grows_advance_and_lsb(self, synthetic_ttf):
         before_aw, before_lsb = synthetic_ttf["hmtx"]["A"]

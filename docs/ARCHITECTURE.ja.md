@@ -122,8 +122,8 @@ inst に対して 4 つのサブパスを in-place で実行:
    baseline vhal record はどちらも新しい `uni30FB` glyph へコピーし、split 後も
    横・縦の optional spacing を維持する。
 2. **トラッキング** (`_apply_tracking`, `_apply_vertical_tracking`) — advance を `tracking` 分広げ、
-   `tracking // 2` を LSB に加算してアウトラインを広がった枠の中央に
-   配置。kana / 句読点はファミリー設定の `trackingKana` で別値。
+   中間 LSB に `tracking // 2` を加算する。輪郭には元の設計値の半分を使う。
+   kana / 句読点はファミリー設定の `trackingKana` で別値。
    分類は reverse cmap 起点にする。これはユーザーが入力するコードポイント
    単位の方針なので、1 つの glyph が kana / 句読点コードポイントと非 kana
    コードポイントを共有する場合は kana 側の tracking 値を採用する。
@@ -151,7 +151,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    1000-UPM 設計値の `(lsb_delta, rsb_delta)` ペアにマップし、適用前に
    active UPM へ換算する: `lsb_delta` は hmtx LSB と
    advance を同量増やし、`rsb_delta` は advance を右側だけ広げる。
-   アウトライン座標は触らない。各エントリは特定グリフを特定の隣接リズムに
+   輪郭には後で換算前の左側の値を使う。各エントリは特定グリフを特定の隣接リズムに
    対して個別チューニングする想定なので、慎重に追加すること。これも
    ユーザー向けコードポイント方針なので、対象 glyph は cmap から解決する。現在の調整値は
    `font/build.py` の `FAMILIES` を参照。小書きひらがな / カタカナは、
@@ -190,18 +190,23 @@ UPM 変換ではなく光学的な CJK デザインスケールとして残し�
 Inter の cap-height と揃うように Noto を縮める — 欧文/CJK 混植で CJK を少し
 小さくして釣り合いを取る、という慣例的な配分。
 
-#### 和文の輪郭を最後に 1 回だけ丸める
+#### Noto 由来の輪郭を最後に 1 回だけ丸める
+
+Inter 由来のグリフは変えない。Noto 由来のグリフはすべて下記の式で再計算する。
+欧文の合字 5 字（U+FB00〜U+FB04、ﬀ ﬁ ﬂ ﬃ ﬄ）も Inter の cmap にないため
+Noto 由来で、0.8.1 と比べて輪郭が 2〜3 単位動くことがある。
 
 中間ファイルはレイアウト、送り幅、グリフを空にする判断に使う。
 各ウェイトで 1 回、fontTools の `instantiateVariableFont` が対応する Noto の
 `wght` で 1000 UPM の輪郭を補間し、`OVERLAP_SIMPLE` を設定する。
 両ファミリーでこのインスタンスをメモリ上で共有し、合成後に
 `_write_noto_geometry` で丸めるまで小数座標を保つ。横移動量 `s` は
-palt、トラッキングの半分、`glyphSpacing` を適用する前後の LSB の差
-（2048 UPM）で、Normal と Display それぞれの値を使う。
+基準 palt の XPlacement（対象の約物は 34%）、適用するトラッキングの半分、
+`glyphSpacing` の左側の値を 1000 UPM のまま小数で合計する。
+送り幅は従来どおり 2048 UPM の整数で計算する。
 
 ```text
-x' = round(0.925 × (2.048 × x + s))
+x' = round(0.925 × (2.048 × (x + s)))
 y' = round(0.925 × 2.048 × y + 51)
 ```
 
@@ -472,7 +477,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
   baseline vhal と縦方向 ss09/vhal retarget、final TTF integrity validation、
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
-- **`scripts/verify_static_rounding.py`** は静的版全体について、各点の誤差、
+- **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
   縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した 0.8.1 と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。

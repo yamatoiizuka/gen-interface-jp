@@ -79,7 +79,8 @@ def make_proportional(
     been corrupted by variable instantiation. Variable→static baking can
     leave palt ValueRecords with zeroed XPlacement/XAdvance pairs.
 
-    The final outline pass consumes the LSB change together with tracking.
+    The build computes outline shifts separately from unrounded source
+    placements, tracking and left spacing. It does not derive them from hmtx.
     """
     if "glyf" not in font:
         raise ValueError("Only TrueType-outline fonts are supported")
