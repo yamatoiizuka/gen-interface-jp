@@ -133,11 +133,9 @@ Four sub-passes, all in-place on the inst:
    equivalent 2048-UPM record is `-1024`; palt-off gets `-348` baked into
    the base advance and enabling `ss09` applies the remaining `-676`.
    Runtime `vpal` is not reinstalled and vertical `vkrn` is stripped.
-   Noto's baseline `vhal` selects glyphs and the side to trim. For final
-   height H, both `vhal` and the vertical `.ss09` copy remove ceil(H/2),
-   leaving floor(H/2). Opening marks lose space above, closing marks and
-   stops below. Centered marks move up by H/4 rounded half up.
-   Heights 1911, 1894 and 2048 leave 955, 947 and 1024 respectively. Without optional features, static vertical
+   Production builds instead read Noto's baseline `vhal`: its full adjustment
+   is applied to vertical-form `.ss09` alternates because vertical metrics have
+   no baked base fraction. Without `ss09` or `text-spacing-trim`, vertical
    writing remains on the basic full-width grid. `make_proportional` strips
    `palt`, `vpal`, `halt`, `vhal`, and `vkrn`; after the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
@@ -320,6 +318,9 @@ merge rename. Those final records are scaled by the final Noto optical scale
 `palt_data` remains on the active UPM grid so baked base metrics
 are scaled exactly once by the merge.
 
+Vertical `vhal` and `ss09` remove 947 units, half the 1894-unit body, preserving tracking.
+Advances of 1911, 1894 and 2048 leave 964, 947 and 1101 respectively.
+
 `_remove_prop_features` walks GPOS in two coordinated passes:
 FeatureRecord deletions and the corresponding LangSys index remap.
 Removing a record changes the indices of every later record, so each
@@ -330,7 +331,7 @@ remains in GPOS, while `vkrn` is removed so static vertical writing stays on
 the basic body grid. Optional yakumono is handled as GSUB:
 `_install_ss09_punctuation_feature` creates horizontal `.ss09` metric
 alternates from the former palt residual and vertical-form alternates whose
-`vmtx` deltas use final heights and baseline `vhal` sides, then installs an `ss09` stylistic set
+`vmtx` deltas come from baseline `vhal`, then installs an `ss09` stylistic set
 with the UI name "約物半角". Existing horizontal PairPos kerning is extended
 to those alternates so `kern` continues to apply after substitution.
 Horizontal alternates copy their source glyphs' `vmtx` records, while

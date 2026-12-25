@@ -1136,16 +1136,6 @@ def _retarget_named_adjustments(
     return retargeted
 
 
-def _half_vertical(height: int, placement: int, advance: int) -> tuple[int, int]:
-    """Round the removed half up (odd heights retain floor(H/2))."""
-    cut = (height + 1) // 2
-    if placement == 0:
-        return 0, -cut
-    if placement == -advance:
-        return cut, -cut
-    return (height + 2) // 4, -cut  # centered, round H/4 independently
-
-
 def _install_final_ss09_features(
     font: TTFont,
     ss09_punctuation_by_codepoint: dict[int, tuple[int, int]],
@@ -1177,13 +1167,6 @@ def _install_final_ss09_features(
     ss09_vertical_adjustments.update(
         _retarget_named_adjustments(font, ss09_vertical_by_glyph)
     )
-
-    # The vendor defines coverage and side. Use final, tracked heights.
-    if "vmtx" in font:
-        ss09_vertical_adjustments = {
-            name: _half_vertical(font["vmtx"][name][0], *pair)
-            for name, pair in ss09_vertical_adjustments.items()
-        }
 
     _remove_prop_features(font)
     _install_ss09_punctuation_feature(

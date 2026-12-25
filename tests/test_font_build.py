@@ -35,7 +35,6 @@ from font.build import (
     _get_vert_alternates,
     _get_baseline_palt,
     _get_baseline_vhal,
-    _half_vertical,
     _glyphs_for_codepoints,
     _glyph_codepoint,
     _is_cjk_codepoint,
@@ -1032,6 +1031,17 @@ class TestPaltSymbolPolicy:
         ) == {"A": (-12, -34)}
         assert "vhal" not in _layout_feature_tags(refreshed, "GPOS")
 
+    @pytest.mark.parametrize("height,remaining", [(1911, 964), (1894, 947), (2048, 1101)])
+    def test_vhal_and_vertical_ss09_share_adjustment(self, height, remaining):
+        font = TTFont(_default_inter_static_path(FAMILIES["normal"], "Regular"))
+        font["vmtx"] = newTable("vmtx")
+        font["vmtx"].metrics = {name: (height, 500) for name in font.getGlyphOrder()}
+        _install_final_ss09_features(font, {}, {}, {"A": (474, -947)})
+        assert _read_single_pos_feature(font, "vhal", "YPlacement", "YAdvance") == {
+            "A": (474, -947)
+        }
+        assert font["vmtx"]["A.ss09"] == (remaining, 26)
+
     def test_final_ss09_install_installs_retargeted_vhal(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
         if not Path(inter_path).is_file():
@@ -1076,12 +1086,6 @@ class TestPaltSymbolPolicy:
         for family in FAMILIES.values():
             assert family["runtimePalt"] == PALT_FEATURE_CHARS
             assert "runtimeVpal" not in family
-
-    @pytest.mark.parametrize("height,cut,center", [(1911, 956, 478), (1894, 947, 474), (2048, 1024, 512)])
-    def test_half_vertical(self, height, cut, center):
-        assert _half_vertical(height, 947, -947) == (cut, -cut)
-        assert _half_vertical(height, 0, -947) == (0, -cut)
-        assert _half_vertical(height, 474, -947) == (center, -cut)
 
     def test_vertical_yakumono_uses_baseline_vhal(self):
         adjustments = _get_baseline_vhal()
