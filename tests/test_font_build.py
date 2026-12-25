@@ -35,6 +35,7 @@ from font.build import (
     _get_vert_alternates,
     _get_baseline_palt,
     _get_baseline_vhal,
+    _half_vertical,
     _glyphs_for_codepoints,
     _glyph_codepoint,
     _is_cjk_codepoint,
@@ -1075,6 +1076,12 @@ class TestPaltSymbolPolicy:
         for family in FAMILIES.values():
             assert family["runtimePalt"] == PALT_FEATURE_CHARS
             assert "runtimeVpal" not in family
+
+    @pytest.mark.parametrize("height,cut,center", [(1911, 956, 478), (1894, 947, 474), (2048, 1024, 512)])
+    def test_half_vertical(self, height, cut, center):
+        assert _half_vertical(height, 947, -947) == (cut, -cut)
+        assert _half_vertical(height, 0, -947) == (0, -cut)
+        assert _half_vertical(height, 474, -947) == (center, -cut)
 
     def test_vertical_yakumono_uses_baseline_vhal(self):
         adjustments = _get_baseline_vhal()

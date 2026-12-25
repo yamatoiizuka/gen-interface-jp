@@ -1,5 +1,6 @@
 """Compare make font outputs with a saved 0.8.1 dist/ttf tree."""
 import argparse
+from copy import deepcopy
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -14,7 +15,7 @@ from font.build import (
     WEIGHTS, _final_ttf_path, _noto_instance_path, _proportional_path,
     _glyphs_for_codepoints, _is_kana_or_punct, _reverse_cmap, _vertical_body_glyphs,
 )
-from font.proportional import _read_palt
+from font.proportional import _read_palt, _read_single_pos_feature
 
 
 # Pin integer metric shifts independently of the intermediate metrics. At 2048 UPM,
@@ -91,7 +92,29 @@ def shape(font, direction, features, text):
             for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
 
 
-def check_shaping(paths, old, new, counts, errors):
+def check_vhal(old, new):
+    before, after = [_read_single_pos_feature(f, "vhal", "YPlacement", "YAdvance")
+                     for f in (old, new)]
+    assert before.keys() == after.keys()
+    changes = {}
+    for name, (y, advance) in before.items():
+        height, top = new["vmtx"][name]
+        cut = height - height // 2
+        shift = 0 if not y else cut if y == -advance else (height + 2) // 4
+        assert after[name] == (shift, -cut)
+        assert new["vmtx"][name + ".ss09"] == (height // 2, top - shift)
+        changes[name] = shift - y, -cut - advance
+    # Compare all remaining positioning data after normalizing this lookup.
+    original, current = [f["GPOS"] for f in (old, new)]
+    normalized = deepcopy(current)
+    index, = {i for r in normalized.table.FeatureList.FeatureRecord if r.FeatureTag == "vhal"
+              for i in r.Feature.LookupListIndex}
+    normalized.table.LookupList.Lookup[index] = original.table.LookupList.Lookup[index]
+    assert normalized.compile(new) == original.compile(old)
+    return changes
+
+
+def check_shaping(paths, old, new, counts, errors, changes):
     fonts = [hb.Font(hb.Face(path.read_bytes())) for path in paths]
     samples = ("「あっ、くょ・カナ。」（漢字）【縦書き】！？￥：；　ＡＢ",
                "AVATAR To Wa 123", "日本語…‥‧・※①◎◯｀〜ー『テスト』")
@@ -106,11 +129,21 @@ def check_shaping(paths, old, new, counts, errors):
                     for left, right in zip(a, b, strict=True):
                         name = old.getGlyphName(left[0])
                         dy = right[-1] - left[-1]
-                        expected = 0
+                        expected = advance_delta = 0
                         if direction == "ttb":
                             offsets[dy] += 1
                             expected = origin(old, name) - origin(new, name)
-                        if left[:-1] != right[:-1] or dy != expected:
+                            if enabled and tag == "vhal" and name in changes:
+                                shift, advance_delta = changes[name]
+                                expected += shift
+                            elif name.endswith(".ss09"):
+                                advance_delta = changes.get(name[:-5], (0, 0))[1]
+                                # Until #44, HB reads the component origin for U+2027.
+                                if name == "uni2027.ss09":
+                                    before, after = [f.get_glyph_v_origin(left[0])[1] for f in fonts]
+                                    expected = before - after
+                        if (left[:3] != right[:3] or left[4] != right[4]
+                                or right[3] != left[3] - advance_delta or dy != expected):
                             errors["shape_" + direction] += 1
     return offsets
 
@@ -122,6 +155,7 @@ def compare(task):
     paths = root / path.relative_to(DIST_TTF), path
     old, new = map(TTFont, paths)
     assert old.getGlyphOrder() == new.getGlyphOrder()
+    changes = check_vhal(old, new)
     errors = Counter()
     changed = sorted(tag for tag in set(old.reader.keys()) | set(new.reader.keys())
                      if tag not in old or tag not in new or old.reader[tag] != new.reader[tag])
@@ -143,7 +177,7 @@ def compare(task):
                     fields[f"{tag}.{k}"] = (v, other)
                     if k not in allowed[tag]:
                         errors[f"{tag}.{k}"] += 1
-        elif tag not in {"glyf", "loca", "hmtx", "vmtx"}:
+        elif tag not in {"glyf", "loca", "hmtx", "vmtx", "GPOS"}:
             errors[tag] += 1
 
     # Independent reference: HarfBuzz avar normalization and fontTools'
@@ -180,15 +214,16 @@ def compare(task):
         for byte in (0, 1):
             if old.reader["hmtx"][byte:end:4] != new.reader["hmtx"][byte:end:4]:
                 errors["advance_bytes"] += 1
-        for tag in set(changed) - {"glyf", "loca", "head", "hhea", "hmtx"}:
+        for tag in set(changed) - {"glyf", "loca", "head", "hhea", "hmtx", "vmtx", "GPOS"}:
             errors[tag] += 1
         raw = [f.reader["glyf"] for f in (old, new)]
     for name in old.getGlyphOrder():
+        base = name.removesuffix(".ss09")
+        shift, advance = changes.get(base, (0, 0)) if base != name else (0, 0)
         for tag in ("hmtx", "vmtx"):
-            if old[tag][name][0] != new[tag][name][0]:
+            if old[tag][name][0] + (advance if tag == "vmtx" else 0) != new[tag][name][0]:
                 errors[tag] += 1
         a, b = old["glyf"][name], new["glyf"][name]
-        base = name.removesuffix(".ss09")
         prop_name = base.removesuffix(".orig")
         if base in latin or prop_name not in prop["glyf"]:
             if strict_head:
@@ -201,7 +236,8 @@ def compare(task):
             before = a.getCoordinates(old["glyf"])
             counts["other_points"] += len(before[0])
             if (before != b.getCoordinates(new["glyf"])
-                    or any(old[tag][name] != new[tag][name] for tag in ("hmtx", "vmtx"))):
+                    or old["hmtx"][name] != new["hmtx"][name]
+                    or old["vmtx"][name][1] - shift != new["vmtx"][name][1]):
                 errors["other"] += 1
             continue
         counts["noto"] += 1
@@ -213,7 +249,7 @@ def compare(task):
         # Bounds from accumulated rounding in 0.8.1 (also the observed
         # maxima). These detect wrong glyphs or shifts independently of the
         # current intermediates. They are not targets for fitting geometry.
-        origin_delta = abs(origin(new, name) - origin(old, name))
+        origin_delta = abs(origin(new, name) + shift - origin(old, name))
         origins[origin_delta] += 1
         if origin_delta > 2:
             errors["old_origin"] += 1
@@ -232,7 +268,7 @@ def compare(task):
         else:
             exact_top = (1.8944 * ymax + 51 if a.numberOfContours else 0) + 2.048 * (top - ymax)
         # ss09 applies integer offsets after rounding the base geometry.
-        top_residual = origin(old, name) - origin(old, base)
+        top_residual = origin(old, name) - origin(old, base) - shift
         actual_top = origin(new, name) - top_residual
         diff = abs(actual_top - exact_top)
         top_error = max(top_error, diff)
@@ -278,7 +314,7 @@ def compare(task):
         positions[distance] += 1
     if counts["noto_ligatures_U+FB00-FB04"] != 5:
         errors["ligature_source"] += 1
-    offsets = check_shaping(paths, old, new, counts, errors)
+    offsets = check_shaping(paths, old, new, counts, errors, changes)
 
     # maxp.recalc updates head bounds and flags in place. Check the saved
     # values above before running any of these recalculations.
