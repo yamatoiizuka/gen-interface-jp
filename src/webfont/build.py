@@ -27,6 +27,7 @@ import re
 import shutil
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
@@ -127,6 +128,11 @@ class WebFontSubset:
     name: str
     codepoints: tuple[int, ...]
     note: str
+    internal: tuple[int, ...] = ()
+
+    @property
+    def file_codepoints(self) -> tuple[int, ...]:
+        return self.codepoints + self.internal
 
 
 def codepoints_from_ranges(ranges: Iterable[tuple[int, int]]) -> set[int]:
@@ -301,6 +307,8 @@ KANA_MARKS = {0x3099, 0x309A}
 def ccmp_kana_pairs(font: TTFont) -> Iterable[tuple[int, int]]:
     """Yield directly encoded base and voicing mark pairs from GSUB ccmp."""
     reverse = {name: cp for cp, name in font.getBestCmap().items()}
+    if "GSUB" not in font:
+        return
     gsub = font["GSUB"].table
     indices = {
         index
@@ -318,6 +326,16 @@ def ccmp_kana_pairs(font: TTFont) -> Iterable[tuple[int, int]]:
                             yield reverse[base], mark
 
 
+def kana_pairs(font: TTFont) -> dict[tuple[int, int], int | None]:
+    """Map each kana cluster to its encoded composition, if available."""
+    pairs: dict[tuple[int, int], int | None] = dict.fromkeys(ccmp_kana_pairs(font))
+    for cp in font.getBestCmap():
+        nfd = unicodedata.normalize("NFD", chr(cp))
+        if len(nfd) == 2 and ord(nfd[1]) in KANA_MARKS:
+            pairs[ord(nfd[0]), ord(nfd[1])] = cp
+    return pairs
+
+
 def select_subset_plan(args: argparse.Namespace, font: TTFont) -> list[WebFontSubset]:
     cmap = font.getBestCmap()
     if args.strategy == "jis-row":
@@ -332,14 +350,19 @@ def select_subset_plan(args: argparse.Namespace, font: TTFont) -> list[WebFontSu
     else:
         raise ValueError(f"Unknown strategy: {args.strategy}")
 
-    # A browser selects one face for the whole cluster. Add marks only
-    # after partitioning so their original slices and numbering stay intact.
+    # Keep the original partition for direct input. The browser needs both
+    # input characters in one face, but only HarfBuzz needs the composition.
     owner = {cp: i for i, item in enumerate(plan) for cp in item.codepoints}
-    for base, mark in ccmp_kana_pairs(font):
-        if base in owner and mark in owner and owner[base] != owner[mark]:
-            i = owner[base]
-            points = set(plan[i].codepoints) | {mark}
-            plan[i] = replace(plan[i], codepoints=tuple(sorted(points)))
+    for (base, mark), composed in kana_pairs(font).items():
+        if base not in owner or mark not in owner:
+            continue
+        i = owner[base]
+        item = plan[i]
+        if mark not in item.codepoints:
+            item = replace(item, codepoints=tuple(sorted((*item.codepoints, mark))))
+        if composed is not None and owner.get(composed) != i:
+            item = replace(item, internal=(*item.internal, composed))
+        plan[i] = item
     return plan
 
 
@@ -585,7 +608,7 @@ def build_all(args: argparse.Namespace) -> dict:
                 relative_path = Path("w") / family.key / str(weight) / f"{subset_index:03d}.woff2"
                 out_path = out_dir / relative_path
                 source_path = source_paths[(family.key, weight)]
-                task = (str(source_path), str(out_path), item.codepoints)
+                task = (str(source_path), str(out_path), item.file_codepoints)
                 tasks.append(task)
                 file_entries[str(relative_path)] = {
                     "family": family.css_family,
@@ -712,7 +735,7 @@ def build(args: argparse.Namespace) -> dict:
         out_path = out_dir / "subsets" / f"GenInterfaceJP-Regular-{item.name}.woff2"
         write_nam(out_dir / "nam" / f"{item.name}.nam", item.codepoints, item.note)
         subset_specs.append((item, out_path))
-        tasks.append((str(src_ttf), str(out_path), item.codepoints))
+        tasks.append((str(src_ttf), str(out_path), item.file_codepoints))
 
     subset_sizes = _run_subset_tasks(tasks, args.jobs, out_dir)
 

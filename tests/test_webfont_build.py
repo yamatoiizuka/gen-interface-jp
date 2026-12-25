@@ -1,10 +1,10 @@
 """Tests for the webfont subsetting plan + helpers in webfont/build.py.
 
 The base partition determines file names and CSS unicode-range guards.
-Only ccmp kana marks may overlap slices in the final plan. Exercise one
-real WOFF2 to check the layout data behind that overlap.
+Check both public mark coverage and internal composition data in real WOFF2s.
 """
 
+import unicodedata
 from argparse import Namespace
 
 import pytest
@@ -20,6 +20,7 @@ from webfont.build import (
     format_unicode_range,
     is_han_codepoint,
     jis_row_codepoints,
+    kana_pairs,
     merge_codepoints_to_ranges,
     parse_slicing_strategy,
     select_subset_plan,
@@ -442,7 +443,7 @@ class TestGoogleJapaneseSubsetPlan:
             assert not (seen & current)
             seen.update(current)
 
-    def test_ccmp_kana_clusters_share_a_face(self, tmp_path):
+    def test_kana_clusters_share_a_face(self, tmp_path):
         args = Namespace(
             strategy="google-japanese",
             google_japanese_slice=DEFAULT_GOOGLE_JAPANESE_SLICE,
@@ -452,20 +453,31 @@ class TestGoogleJapaneseSubsetPlan:
         with TTFont(NOTO_VARIABLE_PATH) as font:
             original = build_google_japanese_subset_plan(font.getBestCmap())
             plan = select_subset_plan(args, font)
-            pairs = set(ccmp_kana_pairs(font))
+            ligatures = set(ccmp_kana_pairs(font))
+            pairs = kana_pairs(font)
 
-        assert len(pairs) == 24
-        slices = [set(item.codepoints) for item in plan]
-        for base, mark in pairs:
-            assert any({base, mark} <= points for points in slices)
-        changed = [(old, new) for old, new in zip(original, plan, strict=True) if old != new]
-        assert len(changed) == 1
-        old, new = changed[0]
-        assert 0x31F7 in old.codepoints
-        assert set(new.codepoints) == set(old.codepoints) | {0x309A}
+        assert len(ligatures) == 24
+        assert len(pairs) == 82
+        owner = {cp: i for i, item in enumerate(original) for cp in item.codepoints}
+        for (base, mark), composed in pairs.items():
+            item = plan[owner[base]]
+            assert {base, mark} <= set(item.codepoints)
+            if composed is None:
+                assert (base, mark) in ligatures
+            else:
+                assert unicodedata.normalize("NFD", chr(composed)) == chr(base) + chr(mark)
+                assert composed in item.file_codepoints
 
-        path = tmp_path / "kana.woff2"
-        build_woff2_subset(NOTO_VARIABLE_PATH, path, new.codepoints)
-        with TTFont(path) as subset:
-            assert (0x31F7, 0x309A) in set(ccmp_kana_pairs(subset))
-            assert 3 in subset["GDEF"].table.GlyphClassDef.classDefs.values()
+        changed = [(i, new) for i, new in enumerate(plan) if new != original[i]]
+        assert len(changed) == 3
+        for i, item in changed:
+            added = {mark for base, mark in pairs if owner[base] == i}
+            assert set(item.codepoints) == set(original[i].codepoints) | added
+            path = tmp_path / f"{i}.woff2"
+            build_woff2_subset(NOTO_VARIABLE_PATH, path, item.file_codepoints)
+            with TTFont(path) as subset:
+                assert set(item.file_codepoints) <= subset.getBestCmap().keys()
+                assert set(ccmp_kana_pairs(subset)) == {
+                    pair for pair in ligatures if owner[pair[0]] == i
+                }
+                assert 3 in subset["GDEF"].table.GlyphClassDef.classDefs.values()

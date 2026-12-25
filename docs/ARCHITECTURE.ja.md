@@ -453,11 +453,18 @@ Inter の Latin 専用挙動 (各行のグリフに応じた行高動的調整) 
 あたり約 5 MB)。`webfont.build` は各ウェイトを Unicode の範囲で
 スライスし、各スライスに対して `unicode-range:` 付き `@font-face` を 1 つ
 出す。ブラウザはページのテキストが参照したチャンクだけをダウンロードする。
-cmap を分割した後、GSUB の `ccmp` で基底のかなと濁点・半濁点 (U+3099 / U+309A)
-が別のスライスに分かれる組を調べる。1 つの面で合成できるよう、結合文字を元の
-スライスに残したまま、基底の字の CSS 範囲と WOFF2 にも加える。現在該当するのは
-U+31F7 + U+309A (ㇷ゚) だけ。濁点・半濁点を含む WOFF2 には GDEF のマーク分類を
-残すため、内部に U+0301 も保持する。CSS の範囲に U+0301 は追加しない。
+
+cmap の分割後、基底のかなと濁点・半濁点 (U+3099 / U+309A) の組を、GSUB の
+`ccmp` 合字規則 (24 組) と cmap の符号位置を NFD で 2 字に分解した結果
+(58 組) から集める。各組の結合文字は元のスライスに残し、基底の字の CSS 範囲と
+WOFF2 にも含める。HarfBuzz は GSUB の前に正規合成することがあるため、合成済みの
+符号位置があれば基底の WOFF2 にも含める。合成済みの字を直接書いたときは元の
+スライスが描くよう、その字の CSS 範囲は変えない。
+
+基底の WOFF2 単体では HarfBuzz の結果が全体版と一致する。Chromium で
+`unicode-range` を指定した検証では、合成済みの字が基底の CSS 範囲外にある
+5 組は引き続き各 2 グリフになった。濁点・半濁点を含む WOFF2 には GDEF の
+マーク分類を残すため、内部に U+0301 も保持する。CSS の範囲に U+0301 は追加しない。
 各 WOFF2 内の layout closure は `fontTools.subset` に任せる。
 この layout closure により final font の GSUB `ss09` と GPOS `halt` / `vhal` は
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が

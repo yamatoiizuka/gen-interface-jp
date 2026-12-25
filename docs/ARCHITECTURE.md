@@ -464,10 +464,19 @@ The TTF/WOFF2 outputs from `font.build` are too large to load whole on
 the web (~5 MB WOFF2 per weight). `webfont.build` slices each weight
 along Unicode ranges and emits one `@font-face` rule per slice with a
 `unicode-range:` guard. Browsers download only the chunks the page text
-references. After partitioning the cmap, the planner reads GSUB `ccmp`
-pairs and adds U+3099 or U+309A to the base's CSS range and WOFF2 when the
-pair spans slices. This keeps the cluster in one face while preserving the
-mark's original slice. Currently only U+31F7 + U+309A (ㇷ゚) spans slices.
+references.
+
+After partitioning the cmap, the planner groups kana bases with U+3099 or
+U+309A. It combines GSUB `ccmp` ligature inputs (24 pairs) with two-character
+NFD decompositions of cmap entries (58 pairs). For each pair, the base's
+slice includes the mark in both CSS and WOFF2, preserving its original
+slice. HarfBuzz can compose the pair before GSUB, so the WOFF2 also needs
+the precomposed cmap entry when one exists. Only the original CSS range
+advertises that entry for direct input.
+
+The base WOFF2 alone matches the full font in HarfBuzz. In Chromium tests
+with `unicode-range`, the five compositions outside the base's CSS range
+still rendered as two glyphs each.
 Slices containing either mark also retain U+0301 internally so fontTools
 keeps the GDEF mark class. U+0301 does not widen the CSS range.
 `fontTools.subset` performs layout closure inside each WOFF2.
