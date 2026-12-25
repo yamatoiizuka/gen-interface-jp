@@ -240,8 +240,8 @@ Four sub-passes, all in-place on the inst:
    are copied to the new `uni30FB` glyph so the split preserves horizontal and
    vertical optional spacing.
 2. **Tracking** (`_apply_tracking`, `_apply_vertical_tracking`) — advance grows by `tracking`;
-   `tracking // 2` is added to LSB so the outline sits centred in the
-   wider slot. Kana / punctuation get a separate `trackingKana` value
+   the intermediate LSB gains `tracking // 2`. The outline uses half the
+   original design value. Kana / punctuation get a separate `trackingKana` value
    when set on the family. Classification is reverse-cmap first because this
    is a user-facing codepoint policy: if one glyph is shared by a kana /
    punctuation codepoint and a non-kana codepoint, it receives the kana
@@ -271,7 +271,7 @@ Four sub-passes, all in-place on the inst:
    character to a `(lsb_delta, rsb_delta)` pair, authored at 1000 UPM and
    scaled before application: `lsb_delta` increases
    hmtx LSB and advance by the same amount, while `rsb_delta` only grows
-   advance on the right. This step only edits metrics. Populate
+   advance on the right. The outline pass uses the original left delta. Populate
    sparingly — each entry hand-tuned for one glyph against a specific
    neighbour rhythm. It resolves targets through cmap because the setting is
    also a user-facing codepoint policy. Refer to `FAMILIES` in `font/build.py` for the
@@ -321,11 +321,13 @@ glyphs to empty. Once per weight, fontTools `instantiateVariableFont`
 evaluates the tuned Noto `wght` at 1000 UPM and sets `OVERLAP_SIMPLE`.
 Both families read this instance in memory so fractional coordinates
 survive until `_write_noto_geometry` rounds them after the merge.
-Each family uses its own change in LSB
-across palt, half tracking and `glyphSpacing` as the 2048-UPM shift `s`.
+The shift `s` sums baseline palt XPlacement (34% for reduced punctuation),
+half the applicable tracking and left `glyphSpacing` in 1000-UPM source units.
+All three retain fractional precision. Advances keep the existing integer
+metric calculations at 2048 UPM.
 
 ```text
-x' = round(0.925 × (2.048 × x + s))
+x' = round(0.925 × (2.048 × (x + s)))
 y' = round(0.925 × 2.048 × y + 51)
 ```
 
@@ -605,7 +607,7 @@ Tests live under `tests/`, split by surface:
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
 - **`scripts/verify_static_rounding.py`** compares the full static matrix with
-  a saved 0.8.1 tree, including per-point errors, vertical origins, table
+  a saved 0.8.1 tree, including point errors with fractional shifts, vertical origins, table
   changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
@@ -630,7 +632,7 @@ Tests live under `tests/`, split by surface:
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 113 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_font_build.py` | 114 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 30 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |

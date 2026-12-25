@@ -89,19 +89,6 @@ def _scale_design_adjustments(
     }
 
 
-def _scale_glyph_spacing(
-    spacing: dict | None,
-    target_upm: int = TARGET_UPM,
-) -> dict | None:
-    """Scale codepoint-keyed sidebearing adjustments from 1000 UPM."""
-    if not spacing:
-        return spacing
-    return {
-        key: _scale_design_adjustment(deltas, target_upm)
-        for key, deltas in spacing.items()
-    }
-
-
 def _assert_target_upm(font: TTFont, path: str) -> None:
     """Fail clearly if a build stage did not produce Inter-native UPM."""
     upm = font["head"].unitsPerEm
@@ -924,7 +911,7 @@ def _glyph_y_max(font: TTFont, glyph_name: str) -> int:
 
 def _write_noto_geometry(
     final: TTFont, prop: TTFont, noto: TTFont, latin: set[str],
-    shifts: dict[str, int],
+    shifts: dict[str, float],
 ) -> None:
     """Use the merge for layout and advances, and vendor Noto for geometry."""
     upm = TARGET_UPM / noto["head"].unitsPerEm
@@ -963,7 +950,7 @@ def _write_noto_geometry(
             glyph = copy.copy(original)
             shift = shifts[prop_name]
             glyph.coordinates = GlyphCoordinates([
-                (round(SCALE * (upm * x + shift)), round(SCALE * upm * y + baseline))
+                (round(SCALE * (upm * (x + shift))), round(SCALE * upm * y + baseline))
                 for x, y in points
             ])
             glyph.recalcBounds(final["glyf"])
@@ -1191,6 +1178,9 @@ def _apply_tracking(
     tracking: int,
     tracking_kana: int | None = None,
     tracking_ignore: list | tuple | set | None = None,
+    *,
+    target_upm: int = SOURCE_UPM,
+    shifts: dict[str, float] | None = None,
 ) -> None:
     """Widen every glyph's advance width and split the gap evenly L/R.
 
@@ -1233,6 +1223,9 @@ def _apply_tracking(
         t = tracking
         if tracking_kana is not None and _is_kana_or_punct(glyph_name, reverse_cmap):
             t = tracking_kana
+        if shifts is not None:
+            shifts[glyph_name] += t / 2
+        t = _scale_design_unit(t, target_upm)
         half = t // 2
         hmtx[glyph_name] = (aw + t, lsb + half)
 
@@ -1241,7 +1234,11 @@ def _apply_tracking(
 # Per-glyph sidebearing tweaks
 # ---------------------------------------------------------------------------
 
-def _apply_glyph_spacing(font: TTFont, spacing: dict | None) -> int:
+def _apply_glyph_spacing(
+    font: TTFont, spacing: dict | None, *,
+    target_upm: int = SOURCE_UPM,
+    shifts: dict[str, float] | None = None,
+) -> int:
     """Adjust per-glyph left / right sidebearings.
 
     *spacing* maps a codepoint (``int``) or single-character string to a
@@ -1303,6 +1300,9 @@ def _apply_glyph_spacing(font: TTFont, spacing: dict | None) -> int:
         aw, lsb = hmtx[glyph_name]
         if aw == 0:
             continue
+        if shifts is not None:
+            shifts[glyph_name] += lsb_delta
+        lsb_delta, rsb_delta = _scale_design_adjustment(deltas, target_upm)
         hmtx[glyph_name] = (aw + lsb_delta + rsb_delta, lsb + lsb_delta)
         adjusted += 1
     return adjusted
@@ -1491,8 +1491,6 @@ def build_family(
     _assert_target_upm(font, inst_path)
     font_upm = font["head"].unitsPerEm
 
-    tracking = _scale_design_unit(family["tracking"], font_upm)
-    tracking_kana = _scale_design_unit(family["trackingKana"], font_upm)
     vertical_tracking = _scale_design_unit(family["verticalTracking"], font_upm)
     ss09_punctuation_chars = family["runtimePalt"]
     print(
@@ -1510,9 +1508,10 @@ def build_family(
     # Use Noto's baseline palt for every weight. Thin through SemiBold carry
     # identical vendor palt values, while Bold / ExtraBold switch to a heavier
     # FeatureVariation set that looks too tight for this UI family.
-    palt_data = _scale_design_adjustments(_get_baseline_palt(), font_upm)
-    if split_source in palt_data:
-        palt_data["uni30FB"] = palt_data[split_source]
+    placements = _get_baseline_palt().copy()
+    if split_source in placements:
+        placements["uni30FB"] = placements[split_source]
+    palt_data = _scale_design_adjustments(placements, font_upm)
     ss09_punctuation_by_codepoint = _runtime_palt_residuals_by_codepoint(
         _feature_adjustments_for_codepoints(
             font,
@@ -1541,25 +1540,25 @@ def build_family(
     # Bake Noto palt entries at full strength except ss09 yakumono, which
     # receive a reduced baked base. Their residual is captured above and later
     # exposed as final ss09 alternates. Glyphs without palt keep original hmtx.
-    # The LSB difference isolates placement from the rounded instance.
-    original_metrics = font["hmtx"].metrics.copy()
+    # Accumulate outline shifts in source units alongside integer metrics.
+    shifts = dict.fromkeys(font.getGlyphOrder(), 0.0)
+    for name, (placement, _) in placements.items():
+        shifts[name] = placement * (RUNTIME_PALT_BASE_SCALE if name in ss09_punctuation_glyphs else 1)
     make_proportional(
         font,
         palt_override=palt_data,
         reduced_palt=ss09_punctuation_glyphs,
         reduced_palt_scale=RUNTIME_PALT_BASE_SCALE,
     )
-    _apply_tracking(font, tracking, tracking_kana, family["trackingIgnore"])
+    _apply_tracking(
+        font, family["tracking"], family["trackingKana"], family["trackingIgnore"],
+        target_upm=font_upm, shifts=shifts,
+    )
     spacing_adjusted = _apply_glyph_spacing(
-        font,
-        _scale_glyph_spacing(family["glyphSpacing"], font_upm),
+        font, family["glyphSpacing"], target_upm=font_upm, shifts=shifts,
     )
     if spacing_adjusted:
         print(f"          Per-glyph spacing: {spacing_adjusted} glyph(s) adjusted")
-    shifts = {
-        name: font["hmtx"][name][1] - lsb
-        for name, (_, lsb) in original_metrics.items()
-    }
     _strip_extreme_glyphs(font)
     vertical_tracking_adjusted = _apply_vertical_tracking(font, vertical_tracking)
     if vertical_tracking_adjusted:

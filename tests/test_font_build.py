@@ -49,7 +49,6 @@ from font.build import (
     _scale_design_adjustments,
     _scale_feature_adjustments,
     _scale_design_unit,
-    _scale_glyph_spacing,
     _write_noto_geometry,
     _select_build_matrix,
     _split_cmap_codepoint_glyph,
@@ -208,8 +207,6 @@ def test_design_units_scale_from_1000_to_target_upm():
     assert _scale_design_adjustments({"uni3001": (-250, -500)}) == {
         "uni3001": (-512, -1024),
     }
-    assert _scale_glyph_spacing({"ょ": (30, 35)}) == {"ょ": (61, 72)}
-    assert _scale_glyph_spacing(None) is None
 
 
 # ---------------------------------------------------------------------------
@@ -1124,7 +1121,7 @@ class TestPaltSymbolPolicy:
         assert synthetic_ttf["vmtx"]["uni3001"] == (1010, 130)
         assert synthetic_ttf["vmtx"]["A"] == (1000, 90)
 
-    @pytest.mark.parametrize("shift", [0, 46])
+    @pytest.mark.parametrize("shift", [0, 22.5])
     def test_noto_geometry_rounds_at_final_size(self, noto_subset, shift):
         noto = noto_subset
         instance = instantiateVariableFont(noto, {"wght": 465})
@@ -1152,7 +1149,7 @@ class TestPaltSymbolPolicy:
             points = reference[source]._getGlyphInstance().coordinates
             glyph = final["glyf"][name]
             assert list(glyph.coordinates) == [
-                (round(1.8944 * x + 0.925 * shift), round(1.8944 * y + 51))
+                (round(1.8944 * (x + shift)), round(1.8944 * y + 51))
                 for x, y in points
             ]
             assert final["hmtx"][name][1] == glyph.xMin
@@ -1261,6 +1258,14 @@ class TestPaltSymbolPolicy:
 
 class TestApplyGlyphSpacing:
     """Per-glyph LSB / RSB tweaks layered on top of tracking."""
+
+    def test_fractional_shift_and_integer_metrics(self, synthetic_ttf):
+        aw, lsb = synthetic_ttf["hmtx"]["A"]
+        shifts = dict.fromkeys(synthetic_ttf.getGlyphOrder(), 0.0)
+        _apply_tracking(synthetic_ttf, 45, target_upm=2048, shifts=shifts)
+        _apply_glyph_spacing(synthetic_ttf, {"A": (30, 35)}, target_upm=2048, shifts=shifts)
+        assert shifts["A"] == 52.5
+        assert synthetic_ttf["hmtx"]["A"] == (aw + 92 + 61 + 72, lsb + 46 + 61)
 
     def test_lsb_delta_grows_advance_and_lsb(self, synthetic_ttf):
         before_aw, before_lsb = synthetic_ttf["hmtx"]["A"]

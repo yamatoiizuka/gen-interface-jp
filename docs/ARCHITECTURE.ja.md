@@ -235,8 +235,8 @@ inst に対して 4 つのサブパスを in-place で実行:
    baseline vhal record はどちらも新しい `uni30FB` glyph へコピーし、split 後も
    横・縦の optional spacing を維持する。
 2. **トラッキング** (`_apply_tracking`, `_apply_vertical_tracking`) — advance を `tracking` 分広げ、
-   `tracking // 2` を LSB に加算してアウトラインを広がった枠の中央に
-   配置。kana / 句読点はファミリー設定の `trackingKana` で別値。
+   中間 LSB に `tracking // 2` を加算する。輪郭には元の設計値の半分を使う。
+   kana / 句読点はファミリー設定の `trackingKana` で別値。
    分類は reverse cmap 起点にする。これはユーザーが入力するコードポイント
    単位の方針なので、1 つの glyph が kana / 句読点コードポイントと非 kana
    コードポイントを共有する場合は kana 側の tracking 値を採用する。
@@ -264,7 +264,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    1000-UPM 設計値の `(lsb_delta, rsb_delta)` ペアにマップし、適用前に
    active UPM へ換算する: `lsb_delta` は hmtx LSB と
    advance を同量増やし、`rsb_delta` は advance を右側だけ広げる。
-   アウトライン座標は触らない。各エントリは特定グリフを特定の隣接リズムに
+   輪郭には後で換算前の左側の値を使う。各エントリは特定グリフを特定の隣接リズムに
    対して個別チューニングする想定なので、慎重に追加すること。これも
    ユーザー向けコードポイント方針なので、対象 glyph は cmap から解決する。現在の調整値は
    `font/build.py` の `FAMILIES` を参照。小書きひらがな / カタカナは、
@@ -310,11 +310,12 @@ Inter の cap-height と揃うように Noto を縮める — 欧文/CJK 混植�
 `wght` で 1000 UPM の輪郭を補間し、`OVERLAP_SIMPLE` を設定する。
 両ファミリーでこのインスタンスをメモリ上で共有し、合成後に
 `_write_noto_geometry` で丸めるまで小数座標を保つ。横移動量 `s` は
-palt、トラッキングの半分、`glyphSpacing` を適用する前後の LSB の差
-（2048 UPM）で、Normal と Display それぞれの値を使う。
+基準 palt の XPlacement（対象の約物は 34%）、適用するトラッキングの半分、
+`glyphSpacing` の左側の値を 1000 UPM のまま小数で合計する。
+送り幅は従来どおり 2048 UPM の整数で計算する。
 
 ```text
-x' = round(0.925 × (2.048 × x + s))
+x' = round(0.925 × (2.048 × (x + s)))
 y' = round(0.925 × 2.048 × y + 51)
 ```
 
@@ -585,7 +586,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   baseline vhal と縦方向 ss09/vhal retarget、final TTF integrity validation、
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
-- **`scripts/verify_static_rounding.py`** は静的版全体について、各点の誤差、
+- **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
   縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した 0.8.1 と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
@@ -611,7 +612,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 113 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 114 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 30 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |

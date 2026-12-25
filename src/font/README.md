@@ -50,6 +50,12 @@ make font FONT_JOBS=6
 PYTHONPATH=src .venv/bin/python scripts/verify_static_rounding.py /path/to/ttf-0.8.1
 ```
 
+For a comparison with the pre-change PR #41 build, add `--head` and pass
+its saved TTF directory. This also checks byte equality of non-Japanese
+glyphs and unchanged tables, including vmtx. `oldMaxXY` and `maxXY` measure
+point errors against the same fractional reference. `shiftDelta` isolates
+the largest placement difference from using integer intermediate LSBs.
+
 `visible` counts nonempty glyphs by maximum absolute coordinate change
 after applying the old LSB. `origins` counts absolute vertical origin changes
 including empty slots. `HB-dy` counts signed changes in vertical y_offset.

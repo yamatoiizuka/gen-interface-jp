@@ -12,11 +12,12 @@ from merge_fonts import parse_codepoint_list
 from font.build import (
     DIST_TTF, FAMILIES, INTER_VARIABLE, NOTO_VARIABLE, SUB_EXCLUDE_CODEPOINTS,
     WEIGHTS, _final_ttf_path, _noto_instance_path, _proportional_path,
-    _vertical_body_glyphs,
+    _glyphs_for_codepoints, _is_kana_or_punct, _reverse_cmap, _vertical_body_glyphs,
 )
+from font.proportional import _read_palt
 
 
-# Pin shifts independently of the intermediate metrics. At 2048 UPM,
+# Pin integer metric shifts independently of the intermediate metrics. At 2048 UPM,
 # round baseline palt first (then 34% for 「 and ・), add left glyphSpacing
 # and half tracking (Normal: 46 kana/punctuation, 30 Han, 0 ignored).
 #                 Normal  Display
@@ -29,6 +30,31 @@ REFERENCE_SHIFTS = {
     "─": (   0,    0),
     "・": (-128, -174),  # palt -250 from the shared U+2027 glyph
 }
+
+
+def reference_shifts(vf, prop, family):
+    """Reconstruct fractional placement from vendor GPOS and design settings."""
+    palt = _read_palt(vf)
+    reduced = _glyphs_for_codepoints(prop, family["runtimePalt"])
+    ignored = _glyphs_for_codepoints(prop, family["trackingIgnore"])
+    reverse = _reverse_cmap(prop)
+    cmap = prop.getBestCmap()
+    spacing = Counter()
+    for char, (left, _) in family["glyphSpacing"].items():
+        spacing[cmap[ord(char) if isinstance(char, str) else char]] += left
+    shifts = {}
+    for gid, name in enumerate(prop.getGlyphOrder()):
+        source = vf.getBestCmap()[0x30FB] if name == "uni30FB" else vf.getGlyphName(gid)
+        placement = palt.get(source, (0, 0))[0]
+        if name in reduced:
+            placement *= 0.34
+        if prop["hmtx"][name][0]:
+            placement += spacing[name]
+            if name not in ignored:
+                key = "trackingKana" if _is_kana_or_punct(name, reverse) else "tracking"
+                placement += family[key] / 2
+        shifts[name] = 2.048 * placement
+    return shifts
 
 
 def origin(font, name):
@@ -71,7 +97,7 @@ def check_shaping(paths, old, new, counts, errors):
 
 
 def compare(task):
-    root, key, weight, label, axis = task
+    root, strict_head, key, weight, label, axis = task
     family = FAMILIES[key]
     path = Path(_final_ttf_path(family, label))
     paths = root / path.relative_to(DIST_TTF), path
@@ -118,12 +144,22 @@ def compare(task):
         actual = prop["hmtx"][cmap[ord(char)]][1] - inst["hmtx"][source][1]
         if actual != shifts[column]:
             errors[f"shift_{char}"] += 1
+    fractional = reference_shifts(vf, prop, family)
     latin = {
         cmap[cp] for cp in inter.getBestCmap().keys() - parse_codepoint_list(SUB_EXCLUDE_CODEPOINTS)
     }
     body = _vertical_body_glyphs(old)
     positions, origins, counts = Counter(), Counter(), Counter()
-    maximum = top_error = 0
+    maximum = top_error = old_maximum = shift_delta = 0
+    if strict_head:
+        # Interleaved advance/LSB pairs are followed by LSBs only.
+        end = 4 * old["hhea"].numberOfHMetrics
+        for byte in (0, 1):
+            if old.reader["hmtx"][byte:end:4] != new.reader["hmtx"][byte:end:4]:
+                errors["advance_bytes"] += 1
+        for tag in set(changed) - {"glyf", "loca", "head", "hhea", "hmtx"}:
+            errors[tag] += 1
+        raw = [f.reader["glyf"] for f in (old, new)]
     for name in old.getGlyphOrder():
         for tag in ("hmtx", "vmtx"):
             if old[tag][name][0] != new[tag][name][0]:
@@ -132,6 +168,12 @@ def compare(task):
         base = name.removesuffix(".ss09")
         prop_name = base.removesuffix(".orig")
         if base in latin or prop_name not in prop["glyf"]:
+            if strict_head:
+                gid = old.getGlyphID(name)
+                left, right = (data[slice(*f["loca"].locations[gid:gid + 2])]
+                               for data, f in zip(raw, (old, new), strict=True))
+                if left != right:
+                    errors["other_bytes"] += 1
             counts["other"] += 1
             before = a.getCoordinates(old["glyf"])
             counts["other_points"] += len(before[0])
@@ -178,22 +220,35 @@ def compare(task):
             counts["renamed_or_alternate"] += 1
         if b.flags[0] & flagOverlapSimple:
             counts["overlap_simple"] += 1
-        shift = prop["hmtx"][prop_name][1] - inst["hmtx"][source][1]
+        shift = fractional[prop_name]
+        metric_shift = prop["hmtx"][prop_name][1] - inst["hmtx"][source][1]
+        shift_delta = max(shift_delta, 0.925 * abs(shift - metric_shift))
         residual = old["hmtx"][name][1] - old["hmtx"][base][1]
         left = old["hmtx"][name][1] - a.xMin
-        distance = 0
+        distance = moved = 0
         counts["points"] += len(points)
         for (x, y), (ox, oy), (u, v) in zip(b.coordinates, a.coordinates, points, strict=True):
             dx, dy = abs(x - ox - left), abs(y - oy)
             if dx > 3 or dy > 1:
                 errors["old_position"] += 1
+            if strict_head and (dy or left):
+                errors["head_position"] += 1
+            moved += bool(dx or dy)
             distance = max(distance, dx, dy)
             exact_x = 0.925 * (2.048 * u + shift)
             exact_y = 1.8944 * v + 51
             error = max(abs(x - residual - exact_x), abs(y - exact_y))
+            old_maximum = max(old_maximum, abs(ox + left - residual - exact_x), abs(oy - exact_y))
             maximum = max(maximum, error)
+            if error > 0.5:
+                errors["bound"] += 1
             if x != round(exact_x) + residual or y != round(exact_y):
                 errors["point"] += 1
+        counts["moved_points"] += moved
+        counts["moved_glyphs"] += bool(distance)
+        if name != base:
+            counts["ss09_moved_points"] += moved
+            counts["ss09_moved_glyphs"] += bool(distance)
         positions[distance] += 1
     offsets = check_shaping(paths, old, new, counts, errors)
 
@@ -208,23 +263,24 @@ def compare(task):
 
     for font in (old, new, vf, inst, prop, inter):
         font.close()
-    return (key, weight, maximum, top_error, changed, fields, counts,
+    return (key, weight, old_maximum, maximum, shift_delta, top_error, changed, fields, counts,
             positions, origins, offsets, errors)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
+    parser.add_argument("--head", action="store_true", help="require pre-change PR #41 metrics and layout")
     parser.add_argument("--jobs", type=int, default=4, choices=range(1, 7))
     args = parser.parse_args()
-    tasks = [(args.baseline, key, *row) for row in WEIGHTS for key in FAMILIES]
+    tasks = [(args.baseline, args.head, key, *row) for row in WEIGHTS for key in FAMILIES]
     totals = [Counter() for _ in range(5)]
-    print("family weight maxXY maxOrigin tables fields counts visible origins HB-dy errors")
+    print("family weight oldMaxXY maxXY shiftDelta maxOrigin tables fields counts visible origins HB-dy errors")
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         for result in pool.map(compare, tasks):
             for total, values in zip(totals, result[-5:], strict=True):
                 total.update(values)
-            print(*result[:6], *(dict(sorted(c.items())) for c in result[-5:]), flush=True)
+            print(*result[:-5], *(dict(sorted(c.items())) for c in result[-5:]), flush=True)
     print("total", *(dict(sorted(c.items())) for c in totals))
     return int(bool(totals[-1]))
 
