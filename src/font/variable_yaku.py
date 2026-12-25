@@ -41,7 +41,7 @@ def add_axis(font):
         font["gvar"].variations[name]
     axis = Axis()
     axis.axisTag = "YAKU"
-    axis.axisNameID = font["name"].addName("Punctuation Width")
+    axis.axisNameID = font["name"].addName("Punctuation Width", platforms=[(3, 1, 0x409)])
     axis.minValue, axis.defaultValue, axis.maxValue = 50, DEFAULT, 100
     fvar = font["fvar"]
     fvar.axes.append(axis)

@@ -15,7 +15,7 @@ def shaped(font, chars, feature):
     buf.add_codepoints(chars)
     buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
     hb.shape(font, buf, {"vert": True, feature: True})
-    return [(g.codepoint, p.y_offset) for g, p in zip(buf.glyph_infos, buf.glyph_positions)]
+    return [(g.codepoint, p.x_offset, p.y_advance, p.y_offset) for g, p in zip(buf.glyph_infos, buf.glyph_positions)]
 
 
 def verify(source):
@@ -34,17 +34,21 @@ def verify(source):
         advances = sum(variable.get_glyph_v_advance(i) != static.get_glyph_v_advance(i)
                        or variable.get_glyph_h_advance(i) != static.get_glyph_h_advance(i) for i in ids)
         failures += advances
-        if w in (100, 800):
-            failures += len(ids) - origins[0]
+        # Detect regressions, not a fitting target. The peak changes on
+        # fi/ffi allow two units only between the exact endpoints.
+        limit = 0 if w in (100, 800) else 2
+        failures += sum(count for d, count in origins.items() if d > limit)
         offsets = {}
         for feature in ("vert", "vhal", "ss09"):
             a = shaped(variable, chars, feature)
             b = shaped(static, chars, feature)
-            if [i for i, _ in a] != [i for i, _ in b]:
-                raise SystemExit(f"Glyph mismatch: {source} {path} {feature}")
-            offsets[feature] = dict(Counter(abs(x[1]-y[1]) for x, y in zip(a, b, strict=True)))
-            if w in (100, 800):
-                failures += len(a) - offsets[feature].get(0, 0)
+            distances = Counter()
+            for x, y in zip(a, b, strict=True):
+                if x[:3] != y[:3]:
+                    raise SystemExit(f"Glyph/x_offset/y_advance: {source} {path} {feature} {x} {y}")
+                distances[abs(x[3] - y[3])] += 1
+            offsets[feature] = dict(distances)
+            failures += sum(count for d, count in distances.items() if d > limit)
         print(family["interOpsz"], w, advances, dict(origins), offsets)
     return failures
 

@@ -87,6 +87,12 @@ def check(args):
 
 
 if __name__ == "__main__":
+    failed = False
     with ProcessPoolExecutor(max_workers=4) as pool:
         for row in pool.map(check, [(OUTPUT, row) for row in GRID]):
             print(*row, flush=True)
+            # Only direct masters are exact references. Official static
+            # Inter outlines are reported for comparison, not for fitting.
+            _, _, _, kern_error, errors, _ = row
+            failed |= bool(kern_error or errors["advance"][2][0] or errors["direct"][2][0])
+    raise SystemExit(int(failed))

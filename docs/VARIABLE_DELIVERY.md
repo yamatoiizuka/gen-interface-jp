@@ -17,7 +17,7 @@ make preview
 
 `make preview` builds the static TTFs and the variable site. For only the
 variable CSS and slices, run `make variable-webfont`. With Micro already built,
-`PYTHONPATH=src .venv/bin/python -m webfont.variable --micro --jobs 6`
+`PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`
 regenerates just the slices. These commands do not publish anything.
 
 Keep `dist/variable/micro/webfont/vf.css` and its numbered siblings together.
@@ -84,13 +84,13 @@ Local clean build on 2026-12-25. The first three rows each use
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,496,984 | 5,682,244 |
-| yaku | 13,666,280 | 5,687,856 |
-| micro | 13,849,472 | 5,716,360 |
-| micro/webfont (132 files) | | 8,970,480 |
+| two-axis | 13,496,984 | 5,682,264 |
+| yaku | 13,666,248 | 5,688,560 |
+| micro | 13,850,388 | 5,718,372 |
+| micro/webfont (132 files) | | 9,073,756 |
 
-The slices save 1,957,496 bytes (17.9%) over the Regular-default build.
-They cost 710,720 bytes more than the old 8,259,760-byte delivery (+8.6%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
+The slices save 1,854,220 bytes (17.0%) over the Regular-default build.
+They cost 813,996 bytes more than the old 8,259,760-byte delivery (+9.9%). CSS adds 103,295 bytes (30,675 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -99,6 +99,25 @@ Vietnamese, Latin Extended and Latin follow in that order. Eight additional
 rules cover the remaining characters. Preserve overlaps and order because
 the last matching rule wins. Internal X, o and combining marks used for
 rasterization and layout do not widen the CSS ranges.
+
+## Shaping details
+
+Micro extends the existing tracking classes to 24 composed kana and eight
+punctuation variants (+27 at opsz 8), and to the 48 horizontal ss09 forms
+(+40). Vertical alternates keep Normal vertical spacing below 14.
+The base slice includes combining inputs for ccmp, their NFC forms and the
+resulting GSUB glyphs. Chromium 156 still falls back for ㇷ゚ because the CSS
+ranges separate U+31F7 from U+309A. Adding U+309A to rule 053 in a test
+restored pixel-identical horizontal and vertical rendering. The delivered
+CSS preserves the original ranges. Keeping a GDEF mark class preserves the full font’s
+behavior, including the existing one-em vertical advance of some combining
+marks such as U+0304 in x̄.
+
+Between knots HarfBuzz and fontTools can differ by one unit of advance due
+to normalized coordinate quantization. Independently rounded GPOS and
+advance values can also make halt differ by one unit at intermediate YAKU.
+In vertical text YAKU can move ink horizontally, by 104 units for U+FF40
+between 50 and 100 at 400 / 14.
 
 ## Verification
 
@@ -114,7 +133,9 @@ export PYTHONPATH=src
 The last two checks require macOS and Swift. The archived-build comparisons
 are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
-- Variable shapes differ from unrounded Noto by at most 0.9846 units.
+- The maximum shape error against unrounded Noto is 0.9846 units after
+  removing Display’s integer translation. Relative to the unrounded Display
+  position, the maximum is 1.42 units.
   Normal matches static at both endpoints. At intermediate weights and
   in Display, rounded coordinates differ by at most one unit.
 - At the 16 named locations all 265,936 Japanese advance pairs match.

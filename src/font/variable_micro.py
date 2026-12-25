@@ -7,25 +7,46 @@ from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.unicodedata import script
 from fontTools.varLib.builder import buildVarData, buildVarRegion
 
-from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
+from .build import PALT_FEATURE_CHARS, _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable import encode
-from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, optical_only, vary_halt
+from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, alternates, optical_only, vary_halt
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
 
 
+def ccmp_sequences(font):
+    """Map directly encodable ccmp ligature inputs to their output glyph."""
+    reverse = {name: cp for cp, name in font.getBestCmap().items()}
+    gsub = font["GSUB"].table
+    indices = {i for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "ccmp"
+               for i in r.Feature.LookupListIndex}
+    result = {}
+    for index in sorted(indices):
+        for sub in gsub.LookupList.Lookup[index].SubTable:
+            table = getattr(sub, "ExtSubTable", sub)
+            for base, ligatures in getattr(table, "ligatures", {}).items():
+                for lig in ligatures:
+                    inputs = [base, *lig.Component]
+                    if all(n in reverse for n in inputs):
+                        result[tuple(reverse[n] for n in inputs)] = lig.LigGlyph
+    return result
+
+
 def japanese_glyphs(font):
     """Include Japanese variant forms without widening Latin or shared symbols."""
     names = set()
-    for cp, name in font.getBestCmap().items():
+    cmap = font.getBestCmap()
+    for cp, name in cmap.items():
         if (_is_cjk_codepoint(cp) or _is_kana_or_punct_codepoint(cp)
                 or cp in (0x3000, 0xFF0F, 0xFF3C)
                 or script(chr(cp)) in {"Hani", "Hira", "Kana"}):
             names.add(name)
     for table in font["cmap"].tables:
         for pairs in getattr(table, "uvsDict", {}).values():
-            names.update(n for cp, n in pairs if n and _is_cjk_codepoint(cp))
+            names.update(n for cp, n in pairs if n and cmap.get(cp) in names)
+    names.update(target for seq, target in ccmp_sequences(font).items()
+                 if seq[-1] in (0x3099, 0x309A))
     gsub = font["GSUB"].table
     for record in gsub.FeatureList.FeatureRecord:
         if record.FeatureTag not in {"jp78", "jp83", "jp90", "locl", "nlck"}:
@@ -34,6 +55,10 @@ def japanese_glyphs(font):
             for table in gsub.LookupList.Lookup[index].SubTable:
                 mapping = getattr(getattr(table, "ExtSubTable", table), "mapping", {})
                 names.update(target for base, target in mapping.items() if base in names)
+    # Mirror halt only for horizontal alternates. Vertical ss09 and vhal
+    # retain Normal vertical spacing throughout the Micro range.
+    ss09 = alternates(font)
+    names.update(ss09[cmap[ord(ch)]] for ch in PALT_FEATURE_CHARS)
     return names
 
 
@@ -47,7 +72,7 @@ def add_micro(font):
     label = deepcopy(next(v for v in stat.AxisValueArray.AxisValue
                           if v.Format == 1 and v.AxisIndex == 1 and v.Value == 14))
     label.Value, label.Flags = MICRO, 0
-    label.ValueNameID = font["name"].addName("Micro")
+    label.ValueNameID = font["name"].addName("Micro", platforms=[(3, 1, 0x409)])
     stat.AxisValueArray.AxisValue.append(label)
     stat.AxisValueCount += 1
 

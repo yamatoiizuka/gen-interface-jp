@@ -1,12 +1,13 @@
 """Subset the three-axis Micro font for the site."""
 
 import argparse
+import unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-from font.variable_micro import OUTPUT
+from font.variable_micro import OUTPUT, ccmp_sequences
 
 from . import build as web
 
@@ -56,13 +57,14 @@ def plan(supported):
 
 def write_subset(task):
     source, path, points, selectors = task
-    # X and o preserve macOS rasterization. Keep a GDEF mark class in
-    # the two slices containing combining tone marks and kana diacritics.
+    # X and o preserve macOS rasterization. fontTools drops empty
+    # GlyphClassDefs, changing how HarfBuzz classifies combining marks.
     internal = {ord("X"), ord("o")}
-    if points.intersection({0x302A, 0x302B, 0x302C, 0x302D, 0x3099, 0x309A}):
+    if any(unicodedata.category(chr(cp)).startswith("M") for cp in points):
         internal.add(0x301)
     opts = web._subset_options()
     opts.glyph_names = True
+    opts.name_IDs = [*opts.name_IDs, 25]
     font = subset.load_font(str(source), opts)
     worker = subset.Subsetter(options=opts)
     worker.populate(unicodes=sorted(points | internal | selectors))
@@ -75,6 +77,20 @@ def build(jobs=4, source=OUTPUT):
     dest = source.parent / "webfont"
     with TTFont(source) as font:
         rules = plan(set(font.getBestCmap()))
+        # Keep the whole cluster with the base. GSUB closure then includes
+        # the composed glyph and its vertical form without extending CSS.
+        winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
+        missing = [set() for _ in rules]
+        for sequence in ccmp_sequences(font):
+            base, *marks = sequence
+            extra = missing[winner[base]]
+            extra.update(marks)
+            # HarfBuzz may compose a prefix before applying GSUB.
+            extra.update(map(ord, unicodedata.normalize("NFC", "".join(map(chr, sequence)))))
+            if marks[-1] not in (0x3099, 0x309A):
+                # Keep the first DFLT ccmp lookup alive. Otherwise pruning
+                # switches Common-script runs to the later Inter ccmp.
+                extra.update((0x304B, 0x309A))
         selectors = {
             u for table in font["cmap"].tables for u in getattr(table, "uvsDict", {})
         }
@@ -85,7 +101,7 @@ def build(jobs=4, source=OUTPUT):
         if not points:
             continue
         path = dest / f"{index:03}.woff2"
-        tasks.append((source, path, points, selectors))
+        tasks.append((source, path, points | missing[index], selectors))
         css.append(
             web.font_face_css_minified(
                 "Gen Interface JP VF", "100 800", f"./{path.name}", text
@@ -100,5 +116,4 @@ def build(jobs=4, source=OUTPUT):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--micro", action="store_true", help="Use the Micro font (default)")
     build(parser.parse_args().jobs)

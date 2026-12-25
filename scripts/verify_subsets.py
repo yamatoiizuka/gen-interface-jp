@@ -7,6 +7,7 @@ from itertools import product
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
+from font.variable_micro import ccmp_sequences
 from webfont.variable import DEST, OUTPUT, plan
 
 
@@ -23,11 +24,23 @@ def vertical(font, cp):
     return [(p.x_offset, p.y_offset, p.y_advance) for p in buf.glyph_positions]
 
 
+def cluster(font, sequence, direction):
+    buf = hb.Buffer()
+    buf.add_codepoints(list(sequence))
+    buf.guess_segment_properties()
+    buf.direction = direction
+    hb.shape(font, buf, {"ccmp": True})
+    return [(font.get_glyph_name(g.codepoint), p.x_advance, p.y_advance, p.x_offset, p.y_offset)
+            for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
+
+
 def verify(source=OUTPUT, dest=DEST):
     with TTFont(source) as full:
         supported = set(full.getBestCmap())
         rules = plan(supported)
         expected = selectors(full)
+        sequences = ccmp_sequences(full)
+        assert sum(seq[-1] in (0x3099, 0x309A) for seq in sequences) == 24
     winner = {cp: index for index, (_, points) in enumerate(rules) for cp in points}
     assert set(winner) == supported
     css = (dest / "vf.css").read_bytes()
@@ -49,15 +62,23 @@ def verify(source=OUTPUT, dest=DEST):
             font.save(data)
             part = hb.Font(hb.Face(data.getvalue()))
         selected = [cp for cp in points if winner[cp] == i]
+        clusters = [seq for seq in sequences if winner[seq[0]] == i]
+        if ord("x") in selected:
+            clusters.append((ord("x"), 0x304))
         pairs = [(original.get_nominal_glyph(cp), part.get_nominal_glyph(cp)) for cp in selected]
         for w, size in product(range(100, 801, 100), (8, 14, 32)):
             for face in (original, part):
                 face.set_variations(dict(wght=w, opsz=size, YAKU=83))
+            for seq, direction in product(clusters, ("ltr", "ttb")):
+                ref = cluster(original, seq, direction)
+                got = cluster(part, seq, direction)
+                assert got == ref, (i, seq, direction, w, size, ref, got)
             for a, b in pairs:
                 errors["width"] += original.get_glyph_h_advance(a) != part.get_glyph_h_advance(b)
                 errors["bounds"] += original.get_glyph_extents(a) != part.get_glyph_extents(b)
             for cp in vertical_points.intersection(selected):
                 errors["vertical"] += vertical(original, cp) != vertical(part, cp)
+    print("ccmp sequences", len(sequences))
     print("woff2", total, "css", len(css), "gzip", len(gzip.compress(css, compresslevel=9)))
     print("codepoints", len(supported), "vertical", len(vertical_points),
           "UVS", len(retained), "missing", len(expected - retained), errors)

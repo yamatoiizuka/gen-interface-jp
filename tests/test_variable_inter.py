@@ -136,7 +136,7 @@ def test_japanese_advances_and_bearings(path):
 @pytest.mark.parametrize("size", [14, 32])
 def test_adjusted_outlines(size):
     from font.variable_direct import WORK
-    from scripts.verify_noto_master import check
+    from scripts.verify_noto_master import check, within_limits
 
     if not (MASTER.exists() and OUTPUT.exists() and (WORK / "Thin" / "Noto.ttf").exists()
             and all(p.exists() for *_, p in GRID + direct_grid())):
@@ -145,9 +145,7 @@ def test_adjusted_outlines(size):
              "uni30FB.ss09", "Iota", "space"]
     _, results = check((OUTPUT, size, range(100, 801, 100)), names, root=MASTERS)
     for w, result in results.items():
-        if w in (100, 800):
-            assert result["exact"] <= 0.5
-            assert result["static"] <= int(size == 32)
+        assert within_limits(size, w, result), (size, w, result)
         assert result["position"] <= 0.5
         assert result["phantom"] == 0
 
@@ -164,18 +162,10 @@ def test_inter_knots_match_direct(row):
     assert errors["direct"][2][0] == 0
 
 
-def vertical(font, cp):
-    buf = hb.Buffer()
-    buf.add_str(chr(cp))
-    buf.direction = "ttb"
-    buf.script = "hani"
-    buf.language = "ja"
-    hb.shape(font, buf, {"vert": True, "vrt2": True})
-    return [(p.x_offset, p.y_offset, p.y_advance) for p in buf.glyph_positions]
-
-
 @pytest.mark.skipif(not (DEST / "vf.css").exists(), reason="Run webfont.variable first")
 def test_variable_webfont_output():
+    from scripts.verify_subsets import cluster, vertical
+
     original = TTFont(MICRO)
     source = hb.Font(hb.Face(MICRO.read_bytes()))
     rules = plan(set(original.getBestCmap()))
@@ -185,6 +175,7 @@ def test_variable_webfont_output():
         assert f"unicode-range:{text};" in css[i]
         assert "font-weight:100 800;" in css[i]
         with TTFont(DEST / f"{i:03}.woff2") as t:
+            assert t["name"].getDebugName(25) == "GenInterfaceJPVariable"
             assert points <= set(t.getBestCmap())
             if ord("東") in points:
                 assert_endpoint_weight_spans(t)
@@ -192,11 +183,16 @@ def test_variable_webfont_output():
             assert t["post"].formatType == 2
             assert t["avar"].segments == original["avar"].segments
             marks = points & {0x302A, 0x302B, 0x302C, 0x302D, 0x3099, 0x309A}
-            if marks or i == 123:
+            checks = {53: "ㇷ゚", 119: "か゚", 123: "x̄"}
+            if marks or i in checks:
                 data = BytesIO()
                 t.flavor = None
                 t.save(data)
                 part = hb.Font(hb.Face(data.getvalue()))
+                if i in checks:
+                    seq = tuple(map(ord, checks[i]))
+                    for direction in ("ltr", "ttb"):
+                        assert cluster(part, seq, direction) == cluster(source, seq, direction)
                 if i == 123:
                     from scripts.verify_inter_masters import kern
                     for size in (8, 14, 32):

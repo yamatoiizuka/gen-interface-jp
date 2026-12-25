@@ -6,7 +6,9 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 from fontTools.varLib.iup import iup_delta
 
+from font.build import PALT_FEATURE_CHARS
 from font.noto_master import MASTER
+from font.variable_yaku import alternates
 from font.variable_inter import OUTPUT
 from font.variable_micro import OUTPUT as MICRO
 from font.variable_yaku import OUTPUT as YAKU
@@ -58,6 +60,25 @@ def compare():
     assert cmap_ids(old) == cmap_ids(MICRO)
     current = TTFont(MICRO)
     jp = {current.getGlyphID(n) for n in TTFont(MASTER).getGlyphOrder()}
+    # Compare against the archived build including only the intentional
+    # additions to the two existing tracking classes.
+    cmap = current.getBestCmap()
+    ss09 = alternates(current)
+    added = {current.getGlyphID(ss09[cmap[ord(ch)]]): 40 for ch in PALT_FEATURE_CHARS}
+    for table in current["cmap"].tables:
+        for pairs in getattr(table, "uvsDict", {}).values():
+            for cp, name in pairs:
+                if name and chr(cp) in PALT_FEATURE_CHARS:
+                    added[current.getGlyphID(name)] = 27
+    for base in "あいえおかきくけこんアイエオカキクケコセツトンㇷ":
+        mark = "゙" if base in "あいえおんアイエオン" else "゚"
+        buf = hb.Buffer()
+        buf.add_str(base + mark)
+        buf.guess_segment_properties()
+        hb.shape(b, buf)
+        info, = buf.glyph_infos
+        added[info.codepoint] = 27
+    assert Counter(added.values()) == {27: 32, 40: 48}
     tracking = {}
     mismatches = 0
     for o, w in product((8, 14, 32), range(100, 801, 100)):
@@ -67,6 +88,9 @@ def compare():
                 font.set_variations(dict(opsz=o, wght=w, YAKU=y))
             diffs = [b.get_glyph_h_advance(i) - a.get_glyph_h_advance(i)
                      for i in range(a.face.glyph_count)]
+            if o == 8:
+                for gid, increase in added.items():
+                    diffs[gid] -= increase
             errors = Counter(("JP" if i in jp else "Inter", d)
                              for i, d in enumerate(diffs) if d)
             if o == 8:

@@ -26,6 +26,8 @@ from font.build import (
     _feature_adjustments_for_codepoints,
     _final_ttf_path,
     _install_final_ss09_features,
+    _noto_instance_path,
+    _proportional_path,
     _EXTREME_YMAX,
     _EXTREME_YMIN,
     _final_output_metadata,
@@ -164,6 +166,15 @@ class TestBuildCli:
     def test_rejects_zero_jobs(self):
         with pytest.raises(SystemExit):
             _parse_args(["--jobs", "0"])
+
+    def test_noto_bake_is_shared_and_proportional_intermediates_are_family_scoped(self):
+        assert _noto_instance_path("Bold").endswith("NotoSansJP-Bold-Inst.ttf")
+        normal_prop = _proportional_path(FAMILIES["normal"], "Bold")
+        display_prop = _proportional_path(FAMILIES["display"], "Bold")
+
+        assert normal_prop != display_prop
+        assert "GenInterfaceJP-Bold" in normal_prop
+        assert "GenInterfaceJPDisplay-Bold" in display_prop
 
     @pytest.mark.parametrize(
         "family_keys,selection",

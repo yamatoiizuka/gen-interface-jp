@@ -3,12 +3,56 @@
 import pytest
 import uharfbuzz as hb
 
-from font.variable_micro import OUTPUT, SOURCE
+from fontTools.ttLib import TTFont
+
+from font.build import PALT_FEATURE_CHARS
+from font.variable_micro import OUTPUT, SOURCE, ccmp_sequences
 from font.variable_yaku import PUNCTUATION
 
 pytestmark = pytest.mark.skipif(
     not (OUTPUT.exists() and SOURCE.exists()), reason="Build font.variable_micro first"
 )
+
+
+def test_micro_variants():
+    with TTFont(OUTPUT) as font:
+        kana = {n for seq, n in ccmp_sequences(font).items() if seq[-1] in (0x3099, 0x309A)}
+        uvs = {n for t in font["cmap"].tables for pairs in getattr(t, "uvsDict", {}).values()
+               for cp, n in pairs if n and chr(cp) in PALT_FEATURE_CHARS}
+        assert (len(kana), len(uvs)) == (24, 8)
+        ids = [font.getGlyphID(n) for n in kana | uvs]
+        assert all(r.platformID == 3 for r in font["name"].names)
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    for weight in range(100, 801, 100):
+        def widths(size):
+            vf.set_variations(dict(wght=weight, opsz=size))
+            return [vf.get_glyph_h_advance(i) for i in ids]
+        assert all(a - b == 27 for a, b in zip(widths(8), widths(14), strict=True))
+
+
+def test_horizontal_ss09_matches_halt():
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+
+    def measure(feature):
+        buf = hb.Buffer()
+        buf.add_str("".join(PALT_FEATURE_CHARS))
+        buf.direction, buf.script, buf.language = "ltr", "hani", "ja"
+        hb.shape(vf, buf, {feature: True, "kern": False})
+        assert len(buf.glyph_infos) == 48
+        return [(p.x_advance, p.x_offset + vf.get_glyph_extents(g.codepoint).x_bearing)
+                for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
+
+    for weight in range(100, 801, 100):
+        for size in range(8, 33):
+            vf.set_variations(dict(wght=weight, opsz=size, YAKU=83))
+            expected = measure("ss09")
+            assert measure("halt") == expected, (weight, size)
+            for yaku in (50, 66.5, 91.5, 100):
+                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                assert measure("ss09") == expected
+                # The GPOS correction and advance round separately.
+                for (aw, x), (bw, y) in zip(measure("halt"), expected, strict=True):
+                    assert abs(aw - bw) <= 1 and abs(x - y) <= 2
 
 
 def test_original_range():

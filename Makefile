@@ -45,7 +45,7 @@ variable: masters
 	$(PY) -m font.variable_micro
 
 variable-webfont: variable
-	$(PY) -m webfont.variable --micro --jobs $(WEBFONT_JOBS)
+	$(PY) -m webfont.variable --jobs $(WEBFONT_JOBS)
 
 # Static fonts and the complete local site, without release packaging.
 preview: font site

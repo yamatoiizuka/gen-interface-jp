@@ -126,6 +126,13 @@ def check(args, names=None, root=BASELINE_DIR):
     return size, results
 
 
+def within_limits(size, weight, result):
+    # Regression bounds detect a wrong master or curve, not fitting targets.
+    endpoint = weight in (100, 800)
+    return (result["static"] <= (0 if endpoint and size == 14 else 1)
+            and result["exact"] <= (0.5 if endpoint else 1))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", type=Path, default=MASTER)
@@ -141,6 +148,5 @@ if __name__ == "__main__":
             for w, r in rows.items():
                 print(size, w, r, flush=True)
                 failed |= bool(r["phantom"] or r["h"] or r["v"])
-                if w in (100, 800):
-                    failed |= r["static"] > int(size == 32)
+                failed |= not within_limits(size, w, r)
     raise SystemExit(int(failed))

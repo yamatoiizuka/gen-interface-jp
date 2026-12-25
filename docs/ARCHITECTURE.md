@@ -459,8 +459,10 @@ records release URLs for downstream tooling.
 
 ## Variable subsets and site
 
-`webfont.variable --micro` preserves the order and overlaps of 120 Japanese and four
+`webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
+Each base slice retains the combining inputs and outputs of ccmp, and
+slices with combining marks retain a GDEF mark class.
 Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
 `site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
 npm ci, lint, make preview and pytest in that order to test generated artifacts.
