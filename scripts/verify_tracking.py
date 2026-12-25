@@ -17,6 +17,7 @@ from font.variable_yaku import OUTPUT as YAKU
 def inventory(path):
     font = TTFont(path)
     jp = set(TTFont(MASTER).getGlyphOrder())
+    jp.update(n for n in font.getGlyphOrder() if n.endswith(".vert") and n[:-5] in jp)
     tuples, points, phantom = Counter(), Counter(), Counter()
     crosses = set()
     for name, terms in font["gvar"].variations.items():
@@ -53,7 +54,10 @@ def halt(font):
 def compare():
     old = OUTPUT.parents[3] / "dist-baseline/variable/delivery/inter-2048/micro" / OUTPUT.name
     a, b = [hb.Font(hb.Face(p.read_bytes())) for p in (old, MICRO)]
-    assert a.face.glyph_count == b.face.glyph_count
+    with TTFont(MICRO) as built:
+        copies = built.getGlyphOrder()[a.face.glyph_count:]
+        assert len(copies) == 8 and all(n.endswith(".vert") for n in copies)
+
     def cmap_ids(path):
         font = TTFont(path)
         return {cp: font.getGlyphID(n) for cp, n in font.getBestCmap().items()}

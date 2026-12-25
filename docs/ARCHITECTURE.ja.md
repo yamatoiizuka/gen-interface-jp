@@ -33,6 +33,8 @@ Noto Sans JP Variable
    gvar、HVAR、VVAR、GPOS が参照する GDEF、BASE の支持区間を direct 生成時からそろえる。wght は100–800、
    既定は Thin（100）。和文の輪郭差分は Thin→Black の1本。YAKU は50–100（既定83）、Micro は opsz を8–32（既定14）に広げる。
    各段で TTF と WOFF2 を出力する。
+   YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
+   左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
 詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
 

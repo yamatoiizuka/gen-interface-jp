@@ -157,3 +157,30 @@ def test_clamping_and_halt_at_all_knots(path):
                     return [(font.get_glyph_h_advance(g), font.get_glyph_extents(g))
                             for g in map(font.get_nominal_glyph, map(ord, "東あ。Aa"))]
                 assert measure(w) == measure(outside)
+
+
+def test_vertical_centering():
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    text = "".join(PUNCTUATION)
+    widths = {c: vf.get_glyph_h_advance(vf.get_nominal_glyph(ord(c))) for c in text}
+    for weight in (100, 400, 800):
+        for size in (8, 14, 32):
+            for yaku in (50, 83, 100):
+                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                buf = hb.Buffer()
+                buf.add_str(text)
+                buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
+                hb.shape(vf, buf)
+                count = 0
+                for char, info, pos in zip(text, buf.glyph_infos, buf.glyph_positions, strict=True):
+                    src = vf.get_nominal_glyph(ord(char))
+                    dst = info.codepoint
+                    if vf.get_glyph_name(dst) != vf.get_glyph_name(src) + ".vert":
+                        continue
+                    count += 1
+                    left = vf.get_glyph_extents(dst).x_bearing + pos.x_offset
+                    original = vf.get_glyph_extents(src).x_bearing - vf.get_glyph_h_advance(src) // 2
+                    assert abs(left - original) <= 1
+                    assert vf.get_glyph_h_advance(dst) == widths[char]
+                    assert pos.y_advance == vf.get_glyph_v_advance(src)
+                assert count == 8

@@ -1,5 +1,7 @@
 """Add an optional horizontal punctuation spacing axis to the Inter VF."""
 
+from copy import deepcopy
+
 from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
@@ -22,15 +24,18 @@ LOW = (-1, -1, 0)
 HIGH = (0, 1, 1)
 
 
-def alternates(font):
+def substitution_tables(font, tags):
     gsub = font["GSUB"].table
-    result = {}
     for record in gsub.FeatureList.FeatureRecord:
-        if record.FeatureTag == "ss09":
+        if record.FeatureTag in tags:
             for index in record.Feature.LookupListIndex:
                 for table in gsub.LookupList.Lookup[index].SubTable:
-                    result.update(getattr(table, "ExtSubTable", table).mapping)
-    return result
+                    yield getattr(table, "ExtSubTable", table).mapping
+
+
+def alternates(font):
+    return {base: target for mapping in substitution_tables(font, {"ss09"})
+            for base, target in mapping.items()}
 
 
 def add_axis(font):
@@ -61,9 +66,9 @@ def add_axis(font):
         regions.RegionAxisCount += 1
 
 
-def halt_values(font):
+def position_values(font, tag):
     gpos = font["GPOS"].table
-    index, = {i for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "halt"
+    index, = {i for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == tag
               for i in r.Feature.LookupListIndex}
     lookup = gpos.LookupList.Lookup[index]
     values = {}
@@ -79,7 +84,7 @@ def vary_halt(font, supports, moves):
 
     moves maps a glyph to one (left phantom dx, advance dw) pair per support.
     """
-    lookup, values = halt_values(font)
+    lookup, values = position_values(font, "halt")
     store = font["GDEF"].table.VarStore
     regions = store.VarRegionList
     tags = [a.axisTag for a in font["fvar"].axes]
@@ -189,6 +194,51 @@ def add_spacing(font):
     store.VarData.append(buildVarData(list(range(start, regions.RegionCount)), rows))
     store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)
+    add_vertical_forms(font, moves)
+
+
+def add_vertical_forms(font, moves):
+    """Keep vertical centering independent of the renderer's advance source."""
+    vert = list(substitution_tables(font, {"vert"}))
+    vrt2 = list(substitution_tables(font, {"vrt2"}))
+    replaced = {base for mapping in vert + vrt2 for base in mapping}
+    copies = {name: name + ".vert" for name in moves if name not in replaced}
+    # Noto shares a SingleSubst between vert and vrt2. Update each feature
+    # once even if they stop sharing it or only vert is present.
+    for tables in (vert, vrt2):
+        if tables:
+            tables[0].update(copies)
+    for mapping in substitution_tables(font, {"ss09"}):
+        mapping.update({dst: mapping[src] for src, dst in copies.items() if src in mapping})
+
+    hvar = font["HVAR"].table
+    heights = font["VVAR"].table.AdvHeightMap.mapping
+    store = hvar.VarStore
+    zero = len(store.VarData) << 16
+    store.VarData.append(buildVarData([0], [[0]]))
+    store.VarDataCount = len(store.VarData)
+    glyf = font["glyf"]
+    metrics = font["hmtx"], font["vmtx"]
+    variations = font["gvar"].variations
+    font.setGlyphOrder(font.getGlyphOrder() + list(copies.values()))
+    for src, dst in copies.items():
+        glyf[dst] = deepcopy(glyf[src])
+        for table in metrics:
+            table[dst] = table[src]
+        heights[dst] = heights[src]
+        hvar.AdvWidthMap.mapping[dst] = zero
+        variations[dst] = deepcopy(variations[src])
+        for term in variations[dst]:
+            # -L - (W + R - L)/2 == -(L + R)/2 - W/2. Micro's
+            # symmetric tracking also averages to zero on these glyphs.
+            left, right = [(p or (0, 0))[0] for p in term.coordinates[-4:-2]]
+            term.coordinates[-4:-2] = [(round((left + right) / 2), 0)] * 2
+
+    for tag in ("halt", "vhal"):
+        lookup, values = position_values(font, tag)
+        values.update({dst: values[src] for src, dst in copies.items() if src in values})
+        lookup.SubTable = buildSinglePos(values, font.getReverseGlyphMap())
+        lookup.SubTableCount = len(lookup.SubTable)
 
 
 def build():

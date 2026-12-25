@@ -35,7 +35,8 @@ def vertical(font, cp):
     buf.add_codepoints([cp])
     buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
     hb.shape(font, buf, {"vert": True, "vrt2": True})
-    return [(p.x_offset, p.y_offset, p.y_advance) for p in buf.glyph_positions]
+    return [(font.get_glyph_name(g.codepoint), p.x_offset, p.y_offset, p.y_advance)
+            for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
 
 
 def cluster(font, sequence, direction):

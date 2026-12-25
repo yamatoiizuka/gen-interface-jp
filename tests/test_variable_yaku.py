@@ -18,7 +18,7 @@ def test_yaku_default():
     axis = vf.face.axis_infos[-1]
     assert (axis.tag, axis.min_value, axis.default_value, axis.max_value) == ("YAKU", 50, 83, 100)
     assert len(PUNCTUATION) == 42
-    assert base.face.glyph_count == vf.face.glyph_count
+    assert base.face.glyph_count + 8 == vf.face.glyph_count
     for opsz in (14, 32):
         for weight in range(100, 801, 100):
             coords = {"wght": weight, "opsz": opsz}
@@ -101,3 +101,29 @@ def test_halt_is_independent_of_yaku():
                     # The advance and each ink edge round independently.
                     assert abs(got[char][0] - advance) <= 1
                     assert abs(got[char][1] - ink) <= 2
+
+
+def test_vertical_copies():
+    from font.variable_yaku import alternates, position_values, substitution_tables
+
+    with TTFont(SOURCE) as base, TTFont(OUTPUT) as vf:
+        cmap = base.getBestCmap()
+        old = {src for m in substitution_tables(base, {"vert", "vrt2"}) for src in m}
+        targets = {cmap[ord(c)] for c in PUNCTUATION} - old
+        assert len(targets) == 8
+        copies = {src: src + ".vert" for src in targets}
+        assert vf.getGlyphOrder()[:len(base.getGlyphOrder())] == base.getGlyphOrder()
+        assert set(copies.values()).isdisjoint(vf.getBestCmap().values())
+        for tag in ("vert", "vrt2"):
+            mappings = {k: v for m in substitution_tables(vf, {tag}) for k, v in m.items()}
+            assert copies.items() <= mappings.items()
+        ss09 = alternates(vf)
+        for src, dst in copies.items():
+            assert ss09[dst] == ss09[src]
+            assert vf["vmtx"][dst] == vf["vmtx"][src]
+            for term in vf["gvar"].variations[dst]:
+                assert term.coordinates[-4] == term.coordinates[-3]
+        for tag in ("halt", "vhal"):
+            _, values = position_values(vf, tag)
+            for src, dst in copies.items():
+                assert values.get(src) == values.get(dst)

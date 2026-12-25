@@ -38,6 +38,8 @@ Noto Sans JP Variable
    default. A single Thin-to-Black delta serves Japanese outlines. YAKU adds punctuation width
    50–100 (default 83). Micro extends opsz to 8–32 (default 14). Each stage writes
    TTF and WOFF2.
+   For YAKU glyphs without vertical alternates, `vert` and `vrt2` select fixed-width copies
+   with averaged horizontal phantom deltas to preserve vertical centering.
 
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 

@@ -8,7 +8,7 @@ from font.build import _vertical_body_glyphs
 from font.noto_master import MASTER
 from font.variable import GRID, VF, location, noto_positions
 from font.variable_micro import OUTPUT as MICRO
-from font.variable_yaku import OUTPUT as YAKU
+from font.variable_yaku import OUTPUT as YAKU, substitution_tables
 
 
 def shaped(font, chars, feature):
@@ -39,6 +39,9 @@ def non_body_origins(vf, names):
 def verify(source):
     with TTFont(MASTER) as master, TTFont(source) as vf:
         names = set(master.getGlyphOrder())
+        copies = {vf.getGlyphID(dst): vf.getGlyphID(src)
+                  for mapping in substitution_tables(vf, {"vert"})
+                  for src, dst in mapping.items() if dst == src + ".vert" and dst not in names}
         ends = non_body_origins(vf, names)
         ids = [vf.getGlyphID(n) for n in names]
         chars = sorted(cp for cp, name in vf.getBestCmap().items() if name in names)
@@ -70,9 +73,14 @@ def verify(source):
             b = shaped(static, chars, feature)
             distances = Counter()
             for x, y in zip(a, b, strict=True):
-                if x[:3] != y[:3]:
+                if x[0] in copies:
+                    # Compare ink edges: the copy has a fixed horizontal advance.
+                    left = x[1] + variable.get_glyph_extents(x[0]).x_bearing
+                    expected = y[1] + static.get_glyph_extents(y[0]).x_bearing
+                    assert copies[x[0]] == y[0] and x[2] == y[2] and abs(left - expected) <= 1
+                elif x[:3] != y[:3]:
                     raise SystemExit(f"Glyph/x_offset/y_advance: {source} {path} {feature} {x} {y}")
-                failures += y[3] - x[3] != allowed.get(x[0], 0)
+                failures += y[3] - x[3] != allowed.get(y[0], 0)
                 distances[abs(x[3] - y[3])] += 1
             offsets[feature] = dict(distances)
         print(family["interOpsz"], w, advances, dict(origins), offsets)

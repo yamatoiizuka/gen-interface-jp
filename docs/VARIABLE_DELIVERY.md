@@ -84,13 +84,13 @@ Local build on 2026-12-25. The first three rows each use
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,497,676 | 5,682,372 |
-| yaku | 13,666,940 | 5,688,364 |
-| micro | 13,851,128 | 5,718,276 |
-| micro/webfont (132 files) | | 8,985,024 |
+| two-axis | 13,497,676 | 5,682,492 |
+| yaku | 13,668,756 | 5,688,084 |
+| micro | 13,852,948 | 5,718,992 |
+| micro/webfont (132 files) | | 8,985,928 |
 
-The slices save 1,942,952 bytes (17.8%) over the Regular-default build.
-They cost 725,264 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
+The slices save 1,942,048 bytes (17.8%) over the Regular-default build.
+They cost 726,168 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -137,13 +137,21 @@ between 50 and 100 at 400 / 14.
 
 ### Vertical browser measurements
 
-On macOS, Playwright Chromium 156 kept the default vmtx advance and top
-bearing across variations. At 400/32/83, （ advanced 1,911 units (93.3125 px
-at 100 px) versus 1,894 (92.484375 px) in static Display, HarfBuzz and
-Playwright WebKit 27.2. The top bearing also stayed fixed in vendor Noto
-Sans JP. At 800/14/83, 東 started 50 units too low. At 400/14/50, ？
-sat about 386 units too far left even though YAKU leaves vertical advances
-alone. Static faces avoid this issue. See the [controlled tests](VARIABLE_MASTER_DESIGN.ja.md#ブラウザの縦組み).
+YAKU controls horizontal spacing only. Static punctuation retains a full
+vertical cell (including optical tracking) unless a spacing feature is enabled.
+Chromium centers upright glyphs using half the default horizontal advance.
+For the eight YAKU glyphs without an existing vertical substitution, `vert`
+and `vrt2` select copies with fixed width and averaged horizontal phantom
+deltas. Across 42 characters at 27 locations, the maximum left-edge error
+against pinned instances fell from 19 to 2 px at 100 px in Chromium 156.
+WebKit 27.2 changed by at most 1 px and HarfBuzz by at most one font unit.
+
+Chromium on macOS still uses the default vertical top bearing and advance.
+At 100 px, 東 starts about 1.2 px too low at wght 400 and 2.4 px too low
+at 800. At opsz 32, （ advances 93.3125 px instead of 92.484375 px
+(+0.83 px per character). Noto Sans JP Variable shows the same top-bearing
+issue. WebKit and HarfBuzz follow the variable metrics. Use static instances
+for precise vertical placement. See the [controlled tests](VARIABLE_MASTER_DESIGN.ja.md#ブラウザの縦組み).
 
 ## Verification
 
@@ -169,7 +177,7 @@ are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
   0, 1 and 2 occur 263,616, 2,308 and 12 times. All body glyphs match.
   Outside this set the static fonts retain unscaled top bearings. The
   highest point switches in U+FB01 and U+FB03, so the linear origin
-  differs by two units at 400, 500 and 600. HarfBuzz matched glyph IDs
+  differs by two units at 400, 500 and 600. HarfBuzz matched glyphs (mapping vertical copies back to their sources)
   on 16,141 codepoints with vert, vert + vhal and vert + ss09. Each
   feature combination gave 257,654, 590 and 12 y offsets at differences
   of 0, 1 and 2. See the [weight breakdown](VARIABLE_MASTER_DESIGN.ja.md).
