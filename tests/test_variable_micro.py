@@ -188,6 +188,6 @@ def test_vertical_centering():
                     assert abs(left - original) <= 1
                     assert vf.get_glyph_h_advance(dst) == widths[char]
                     base.set_variations(dict(wght=weight, opsz=size))
-                    ratio = yaku / 100 if vf.get_glyph_name(dst) in vertical else 1
-                    assert abs(pos.y_advance - base.get_glyph_v_advance(src) * ratio) <= .5
+                    cut = 1894 * (100 - yaku) / 100 if vf.get_glyph_name(dst) in vertical else 0
+                    assert abs(pos.y_advance - base.get_glyph_v_advance(src) - cut) <= .5
                 assert count == 8

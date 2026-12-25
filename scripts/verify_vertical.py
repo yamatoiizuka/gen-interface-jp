@@ -39,12 +39,6 @@ def non_body_origins(vf, names, size):
     return result
 
 
-def trim_side(value):
-    if not getattr(value, "YPlacement", 0):
-        return 0
-    return 1 if value.YPlacement == -value.YAdvance else .5
-
-
 def verify_grid(source):
     """Exercise unencoded forms too, without changing the delivered cmap."""
     with TTFont(source) as font, TTFont(VF) as full:
@@ -61,7 +55,19 @@ def verify_grid(source):
         data = BytesIO()
         font.save(data)
         reference_ids = [full.getGlyphID(forms.get(n, n)) for n in names]
-        sides = [trim_side(v) for v in values.values()]
+        endpoints = {}
+        for family, weight, _, path in GRID:
+            if weight not in (100, 400, 800):
+                continue
+            with TTFont(path) as static:
+                vhal = position_values(static, "vhal")[1]
+                ends = {}
+                for n in names:
+                    base = forms.get(n, n)
+                    height = static["vmtx"][base][0]
+                    value = vhal[base]
+                    ends[n] = height, height + value.YAdvance, value.YPlacement
+                endpoints[weight, family["interOpsz"]] = ends
         axis = [a.axisTag for a in font["fvar"].axes].index("YAKU")
         for region in font["VVAR"].table.VarStore.VarRegionList.Region:
             assert region.VarRegionAxis[axis].PeakCoord == 0
@@ -75,34 +81,38 @@ def verify_grid(source):
     vf = hb.Font(hb.Face(data.getvalue()))
     reference = hb.Font(hb.Face(VF.read_bytes()))
     maxima = Counter()
+    advance_errors = Counter()
     known = Counter()
     for w, o, y in product((100, 400, 800), (8, 14, 32), (50, 60, 70, 83, 90, 100)):
         reference.set_variations(dict(wght=w, opsz=o))
         vf.set_variations(dict(wght=w, opsz=o, YAKU=y))
         for mode in ("vert", "vhal", "ss09", "ss09 vhal"):
             rows = shaped(vf, codes, mode)
-            for n, gid, side, (target, dx, ay, dy) in zip(names, reference_ids, sides, rows, strict=True):
-                height = -reference.get_glyph_v_advance(gid)
-                ratio = y / 100 if mode == "vert" else .5
+            for n, gid, (target, dx, ay, dy) in zip(names, reference_ids, rows, strict=True):
+                height, half, shift = endpoints[w, max(o, 14)][n]
+                assert height == -reference.get_glyph_v_advance(gid)
+                fraction = (100 - y) / 50 if mode == "vert" else 1
                 ext = vf.get_glyph_extents(target)
                 ref = reference.get_glyph_extents(gid)
                 x, top = reference.get_glyph_v_origin(gid)
-                advance = -ay - height * ratio
-                upper = -dy - ext.y_bearing - (top - ref.y_bearing - height * (1 - ratio) * side)
+                advance = -ay - (height - (height - half) * fraction)
+                advance_errors[mode, y] = max(advance_errors[mode, y], round(abs(advance), 6))
+                upper = -dy - ext.y_bearing - (top - ref.y_bearing - shift * fraction)
                 left = dx + ext.x_bearing - (ref.x_bearing - x)
                 # #44 removes the inherited component origin from both glyphs.
                 if n == dot and inherited:
-                    missing = 512 if "ss09" in mode else 174
+                    missing = shift if "ss09" in mode else round(shift * .34)
                     known[mode, missing] += 1
                     upper -= missing
                 for key, delta in (("advance", advance), ("top", upper), ("left", left)):
                     maxima[mode, key] = max(maxima[mode, key], round(abs(delta), 6))
                 assert max(abs(advance), abs(upper), abs(left)) <= 1, (
                     n, mode, w, o, y, advance, upper, left)
-                if ratio == .5:
-                    assert -ay == height // 2
-                if ratio == 1:
+                if fraction == 1:
+                    assert -ay == half
+                if fraction == 0:
                     assert -ay == height
+    print(source, "max advance error by mode and YAKU", dict(advance_errors))
     print(source, len(names), "x 54", dict(maxima), "#44", dict(known))
 
 
@@ -113,15 +123,13 @@ def verify(source):
                   for mapping in substitution_tables(vf, {"vert"})
                   for src, dst in mapping.items() if dst == src + ".vert" and dst not in names}
         # Raw metrics always include the 83% base, even at YAKU 100.
-        cuts, sides = {}, {}
+        cuts = {}
         if source != VF:
             with TTFont(VF) as base:
                 for n, v in position_values(base, "vhal")[1].items():
                     if n in names:
                         gid = vf.getGlyphID(n)
-                        removed = base["vmtx"][n][0] * .17
-                        sides[gid] = trim_side(v)
-                        cuts[gid] = round(removed), round(removed * sides[gid])
+                        cuts[gid] = round(-v.YAdvance * .34), round(v.YPlacement * .34)
         ends = {size: non_body_origins(vf, names, size) for size in (14, 32)}
         ids = [vf.getGlyphID(n) for n in names]
         chars = sorted(cp for cp, name in vf.getBestCmap().items() if name in names)
@@ -162,10 +170,8 @@ def verify(source):
                 if source != VF and feature == "vert":
                     assert full[index][0] == x[0] and full[index][2] == y[2]
                     if y[0] in cuts:
-                        # Optical tracking changes the effective default.
-                        removed = -y[2] * .17
-                        shift = round(removed * sides[y[0]])
-                        x = x[0], x[1], x[2] - round(removed), x[3] - shift
+                        removed, shift = cuts[y[0]]
+                        x = x[0], x[1], x[2] - removed, x[3] - shift
                 if x[0] in copies:
                     # Compare ink edges: the copy has a fixed horizontal advance.
                     left = x[1] + variable.get_glyph_extents(x[0]).x_bearing

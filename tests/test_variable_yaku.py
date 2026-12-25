@@ -127,3 +127,18 @@ def test_vertical_copies():
             _, values = position_values(vf, tag)
             for src, dst in copies.items():
                 assert values.get(src) == values.get(dst)
+
+
+def test_vertical_tracking_survives_body_scaling():
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    for size, full in ((14, 1911), (32, 1894)):
+        for yaku in (50, 60, 70, 83, 90, 100):
+            vf.set_variations(dict(wght=400, opsz=size, YAKU=yaku))
+            for features in ({}, {"vhal": True}, {"ss09": True}, {"ss09": True, "vhal": True}):
+                buf = hb.Buffer()
+                buf.add_str("（‧")
+                buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
+                hb.shape(vf, buf, features)
+                cut = 947 if features else 1894 * (100 - yaku) / 100
+                for pos, height in zip(buf.glyph_positions, (full, 2048), strict=True):
+                    assert abs(-pos.y_advance - (height - cut)) <= .5

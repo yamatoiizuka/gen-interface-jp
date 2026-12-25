@@ -43,16 +43,22 @@ Noto Sans JP Variable
 
 ### Vertical YAKU
 
-Static faces keep full vertical cells. YAKU and Micro default to 83% for
-the final `vhal` coverage and its `vert` forms. At 100 they use the static
-advance H. At 50 they leave floor(H/2). Opening marks lose space above,
-closing marks and stops below, and centered marks on both sides.
-The default cut and upward shift are baked into the advance and top
-bearing in `vmtx`. GPOS `vert` adds only the difference, using GDEF regions
-for YAKU, opsz and their products. VVAR and vertical gvar phantom points
-have no YAKU variation. `vhal` supplies only the remaining cut, including
-when selected by Chromium's `text-spacing-trim`. The `ss09` copies already
-carry the half-height metrics from the direct masters.
+Static faces use full vertical advances. For the 44 glyphs covered by
+`vhal` and their `vert` mappings, YAKU and Micro scale the 1894-unit body
+and retain optical tracking. The advance is `1894 × YAKU / 100 + T`.
+At 50 / 83 / 100 this gives 964 / 1589 / 1911 at opsz 8 and 14 (T = 17)
+and 947 / 1572 / 1894 at 32 (T = 0). The five 2048-unit marks including
+U+2027 also lose up to 947 units, giving 1101 / 1726 / 2048.
+
+Multiply both static `vhal` adjustments by `(100 − YAKU) / 50`. At the
+default 83, the horizontal rounding helper and scale of 0.34 give a
+322-unit cut. Opening marks move up 322 units, closing marks and stops
+stay put, and centered marks move up 161. The default is baked into
+`vmtx`. GPOS `vert` interpolates differences on either side of YAKU 83.
+Optical tracking stays in `vmtx` and VVAR. Neither VVAR nor vertical gvar
+phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
+including when Chromium selects a glyph for `text-spacing-trim`. The
+`ss09` copies already carry the static adjustments.
 
 Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
 27.2 the painted text stayed at the default even when DOM ranges changed.

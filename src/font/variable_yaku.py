@@ -2,8 +2,6 @@
 
 from copy import deepcopy
 
-from fontTools.misc.roundTools import otRound
-from fontTools.varLib.varStore import VarStoreInstancer
 from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
@@ -14,6 +12,7 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
+from .proportional import _scale_position_adjustment
 from .variable import encode
 from .noto_master import STORES
 from .variable_inter import OUTPUT as SOURCE
@@ -133,6 +132,11 @@ def optical_only(regions, data):
     ] == [0, 1, 0]
 
 
+def spacing_deltas(default, half, full):
+    """YAKU endpoint deltas from the baked default. Common tracking cancels."""
+    return half - default, full - default
+
+
 def add_spacing(font):
     add_axis(font)
     cmap = font.getBestCmap()
@@ -180,8 +184,9 @@ def add_spacing(font):
         if not optical_only(regions, data) or data.Item[index & 65535] != [dw]:
             raise ValueError(f"Unexpected advance model for {char}")
         row = [dw]
+        low, high = spacing_deltas(width, minimum, em)
         moves[name] = [
-            (-shifts[0], minimum - width), (-shifts[1], em - width),
+            (-shifts[0], low), (-shifts[1], high),
             (translation, -dw), (translation, -dw),
         ]
         for support, (dx, dw) in zip(supports[1:], moves[name]):
@@ -197,7 +202,7 @@ def add_spacing(font):
     store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
-    add_vertical_spacing(font, supports)
+    add_vertical_spacing(font, supports[1:3])
 
 
 def add_vertical_forms(font, moves):
@@ -244,38 +249,24 @@ def add_vertical_forms(font, moves):
         lookup.SubTableCount = len(lookup.SubTable)
 
 
-def vertical_positions(height, value):
-    """Return (advance delta, upward shift) at default, half and full."""
-    side = 0 if not value.YPlacement else 1 if value.YPlacement == -value.YAdvance else 0.5
-    result = []
-    for width in (DEFAULT, 50, 100):
-        removed = height * (100 - width) / 100
-        result.append((-otRound(removed), otRound(side * removed)))
-    return result
-
-
 def add_vertical_spacing(font, supports):
-    """Bake the default into vmtx and vary only the residual in GPOS vert."""
+    """Keep optical tracking in vmtx/VVAR. Only the body cut varies in GPOS."""
     lookup, values = position_values(font, "vhal")
     for mapping in substitution_tables(font, {"vert"}):
         values.update({dst: values[src] for src, dst in mapping.items() if src in values})
     ss09 = alternates(font)
-    vvar = font["VVAR"].table
-    display = VarStoreInstancer(vvar.VarStore, font["fvar"].axes, {"opsz": 1})
     store = font["GDEF"].table.VarStore
     rows = []
 
-    def record(points):
+    def adjustment(half, default, residual):
         fields = {}
-        for (field, device), column in zip(
-            (("YAdvance", "YAdvDevice"), ("YPlacement", "YPlaDevice")), zip(*points), strict=True
+        for (field, device), target, base in zip(
+            (("YPlacement", "YPlaDevice"), ("YAdvance", "YAdvDevice")), half, default, strict=True
         ):
-            base, low, high, optical, ol, oh = column
-            # Match supports: opsz, YAKU-/+, then the two products.
-            row = [optical - base, low - base, high - base,
-                   ol - optical - low + base, oh - optical - high + base]
-            if base:
-                fields[field] = base
+            row = list(spacing_deltas(base, target, 0))
+            if residual:
+                fields[field] = target - base
+                row = [-d for d in row]
             if any(row):
                 if row not in rows:
                     rows.append(row)
@@ -286,21 +277,15 @@ def add_vertical_spacing(font, supports):
     metrics = font["vmtx"]
     for name, value in values.items():
         height, top = metrics[name]
-        large = height + otRound(display[vvar.AdvHeightMap.mapping[name]])
-        points = vertical_positions(height, value) + vertical_positions(large, value)
-        da, dy = points[0]
-        metrics[name] = height + da, top - dy
-        normal[name] = record([(a - da, y - dy) for a, y in points])
-        residuals = []
-        for group in (points[:3], points[3:]):
-            half, shift = group[1]
-            residuals.extend((half - a, shift - y) for a, y in group)
-        remaining[name] = record(residuals)
-        # Direct masters already carry the exact half in ss09, including
-        # the optical delta. Neither lookup should adjust it again.
-        half, shift = points[1]
-        if metrics[ss09[name]] != (height + half, top - shift):
+        # vhal removes half the body even for marks with a full UPM cell.
+        # The direct masters already include tracking in both advances.
+        half = value.YPlacement, value.YAdvance
+        if metrics[ss09[name]] != (height + half[1], top - half[0]):
             raise ValueError(f"Inconsistent vertical ss09 for {name}")
+        default = _scale_position_adjustment(half, RUNTIME_PALT_BASE_SCALE)
+        metrics[name] = height + default[1], top - default[0]
+        normal[name] = adjustment(half, default, residual=False)
+        remaining[name] = adjustment(half, default, residual=True)
 
     regions = store.VarRegionList
     start = len(regions.Region)
