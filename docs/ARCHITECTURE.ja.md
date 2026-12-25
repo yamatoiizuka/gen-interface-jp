@@ -110,8 +110,10 @@ inst に対して 4 つのサブパスを in-place で実行:
    palt-off で `-348` が base advance に焼かれ、`ss09` 有効時に残り
    `-676` が適用される。runtime `vpal` は再生成せず、縦方向の `vkrn` も
    削除する。代わりに production build は Noto の baseline `vhal` を読み、
-   縦メトリクスには base への焼き込みがないため、その全調整量を縦組み form
-   の `.ss09` alternate に適用する。`ss09` / `text-spacing-trim` 無効時は基本の
+   対象と詰める側を決める。`vhal` と縦の `.ss09` は最終送り H の半分を
+   切り上げて詰め、残りは切り捨てる。開きは上、閉じ・句読点は下を詰め、
+   中央は H/4 を四捨五入して上げる。1911、1894、2048 の残りは順に
+   955、947、1024。`ss09` / `text-spacing-trim` 無効時は基本の
    全角ベタ組を維持する。`make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
@@ -290,7 +292,7 @@ base metrics は merge 時に一度だけ scale
 残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、default の
 縦組みは基本ボディグリッド上で組まれる。optional 約物は GSUB 側で扱う:
 `_install_ss09_punctuation_feature` が従来の palt 残差から横方向 `.ss09` metric
-alternate を作り、baseline `vhal` から縦組み form の `vmtx` delta を持つ
+alternate を作り、最終送りと baseline `vhal` の向きから縦組み form の `vmtx` delta を持つ
 alternate を作って、UI 名「約物半角」の `ss09` stylistic set を生成する。
 既存の横方向 PairPos kerning は `.ss09` alternate にも拡張するため、substitution
 後も `kern` は効き続ける。横方向 alternate は元 glyph の `vmtx` record を
