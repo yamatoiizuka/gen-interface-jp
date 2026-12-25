@@ -36,6 +36,19 @@ Noto Sans JP Variable
    YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
    左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
+### 縦組みの YAKU
+
+静的版は既定で全角。可変版の YAKU と Micro は最終 `vhal` の対象とその
+`vert` 置換先で既定を83%とする。100で静的版の送り H、50で H/2 の切り捨て。
+開きは上、閉じ・句読点は下、中央は両側を詰める。
+`vmtx` の送りと上余白に既定の詰めを入れ、GPOS `vert` はそこからの差だけを
+GDEF の YAKU、opsz と両軸の積の領域で補間する。VVAR と gvar の上下の仮想点に
+YAKU の変形は持たせない。Chromium の `text-spacing-trim` が使う `vhal` も
+半分までの残りだけを詰める。`ss09` 置換先は direct マスターで既に半分になっている。
+
+Safari では縦組みの83%固定を前提にする。Playwright WebKit 27.2 では DOM の
+範囲が変わっても描画は既定値に留まった。横組みでの `vhal` 強制は保証外。
+
 詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
 
 
@@ -113,7 +126,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    対象と詰める側を決める。`vhal` と縦の `.ss09` は最終送り H の半分を
    切り上げて詰め、残りは切り捨てる。開きは上、閉じ・句読点は下を詰め、
    中央は H/4 を四捨五入して上げる。1911、1894、2048 の残りは順に
-   955、947、1024。`ss09` / `text-spacing-trim` 無効時は基本の
+   955、947、1024。静的版は既定で基本の
    全角ベタ組を維持する。`make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
@@ -289,7 +302,7 @@ base metrics は merge 時に一度だけ scale
 レコードのインデックスを動かすので、各 LangSys の `FeatureIndex` 配列を
 生き残ったレコードに対して再キーする必要がある。feature 削除後は、どの
 生存 feature からも参照されない lookup だけを pruning する; 共有 lookup は
-残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、default の
+残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、静的版の既定の
 縦組みは基本ボディグリッド上で組まれる。optional 約物は GSUB 側で扱う:
 `_install_ss09_punctuation_feature` が従来の palt 残差から横方向 `.ss09` metric
 alternate を作り、最終送りと baseline `vhal` の向きから縦組み form の `vmtx` delta を持つ

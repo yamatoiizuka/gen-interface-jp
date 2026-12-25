@@ -238,6 +238,7 @@ def test_no_optical_weight_outline_cross_terms():
 @pytest.mark.parametrize("row", GRID)
 def test_static_equivalence(row):
     from font.build import DIST_TTF
+    from scripts.verify_static_rounding import check_vhal
 
     path = row[-1]
     old = path.parents[3] / "dist-baseline/ttf-0.8.1" / path.relative_to(DIST_TTF)
@@ -245,9 +246,11 @@ def test_static_equivalence(row):
         pytest.skip("Build static fonts and save the previous release first")
     with TTFont(old) as a, TTFont(path) as b, TTFont(MASTER) as master:
         assert a.getGlyphOrder() == b.getGlyphOrder()
-        for tag in ("GSUB", "GPOS", "GDEF", "BASE", "name", "cmap"):
+        changes = check_vhal(a, b)
+        for tag in ("GSUB", "GDEF", "BASE", "name", "cmap"):
             assert a.reader[tag] == b.reader[tag]
         for tag in ("hmtx", "vmtx"):
-            assert all(a[tag][n][0] == b[tag][n][0] for n in a.getGlyphOrder())
+            deltas = {n + ".ss09": da for n, (_, da) in changes.items()} if tag == "vmtx" else {}
+            assert all(a[tag][n][0] + deltas.get(n, 0) == b[tag][n][0] for n in a.getGlyphOrder())
         for n in set(a.getGlyphOrder()) - set(master.getGlyphOrder()):
             assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])

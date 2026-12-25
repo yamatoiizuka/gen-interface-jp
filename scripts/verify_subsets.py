@@ -30,11 +30,11 @@ def selectors(font):
             for vs, pairs in getattr(table, "uvsDict", {}).items() for cp, _ in pairs}
 
 
-def vertical(font, cp):
+def vertical(font, cp, mode="vert"):
     buf = hb.Buffer()
     buf.add_codepoints([cp])
     buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
-    hb.shape(font, buf, {"vert": True, "vrt2": True})
+    hb.shape(font, buf, {"vert": True, "vrt2": True, mode: True})
     return [(font.get_glyph_name(g.codepoint), p.x_offset, p.y_offset, p.y_advance)
             for g, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)]
 
@@ -101,8 +101,11 @@ def verify(source=OUTPUT, dest=DEST):
             for a, b in pairs:
                 errors["width"] += original.get_glyph_h_advance(a) != part.get_glyph_h_advance(b)
                 errors["bounds"] += original.get_glyph_extents(a) != part.get_glyph_extents(b)
-            for cp in vertical_points.intersection(selected):
-                errors["vertical"] += vertical(original, cp) != vertical(part, cp)
+            for y in (50, 83, 100):
+                for face in (original, part):
+                    face.set_variations(dict(wght=w, opsz=size, YAKU=y))
+                for cp, mode in product(vertical_points.intersection(selected), ("vert", "vhal", "ss09")):
+                    errors["vertical"] += vertical(original, cp, mode) != vertical(part, cp, mode)
     print("ccmp sequences", len(sequences), "differing non-kana", sorted(other))
     print("woff2", total, "css", len(css), "gzip", len(gzip.compress(css, compresslevel=9)))
     print("codepoints", len(supported), "vertical", len(vertical_points),

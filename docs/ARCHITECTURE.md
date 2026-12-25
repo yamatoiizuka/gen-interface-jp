@@ -41,6 +41,23 @@ Noto Sans JP Variable
    For YAKU glyphs without vertical alternates, `vert` and `vrt2` select fixed-width copies
    with averaged horizontal phantom deltas to preserve vertical centering.
 
+### Vertical YAKU
+
+Static faces keep full vertical cells. YAKU and Micro default to 83% for
+the final `vhal` coverage and its `vert` forms. At 100 they use the static
+advance H. At 50 they leave floor(H/2). Opening marks lose space above,
+closing marks and stops below, and centered marks on both sides.
+The default cut and upward shift are baked into the advance and top
+bearing in `vmtx`. GPOS `vert` adds only the difference, using GDEF regions
+for YAKU, opsz and their products. VVAR and vertical gvar phantom points
+have no YAKU variation. `vhal` supplies only the remaining cut, including
+when selected by Chromium's `text-spacing-trim`. The `ss09` copies already
+carry the half-height metrics from the direct masters.
+
+Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
+27.2 the painted text stayed at the default even when DOM ranges changed.
+Forcing `vhal` in horizontal text is unsupported.
+
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
 
@@ -120,7 +137,7 @@ Four sub-passes, all in-place on the inst:
    height H, both `vhal` and the vertical `.ss09` copy remove ceil(H/2),
    leaving floor(H/2). Opening marks lose space above, closing marks and
    stops below. Centered marks move up by H/4 rounded half up.
-   Heights 1911, 1894 and 2048 leave 955, 947 and 1024 respectively. Without `ss09` or `text-spacing-trim`, vertical
+   Heights 1911, 1894 and 2048 leave 955, 947 and 1024 respectively. Without optional features, static vertical
    writing remains on the basic full-width grid. `make_proportional` strips
    `palt`, `vpal`, `halt`, `vhal`, and `vkrn`; after the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
@@ -309,7 +326,7 @@ Removing a record changes the indices of every later record, so each
 LangSys's `FeatureIndex` array is re-keyed against the surviving records.
 After feature removal, lookup indices are pruned only when no surviving
 feature references them; shared lookups stay intact. Horizontal `kern`
-remains in GPOS, while `vkrn` is removed so default vertical writing stays on
+remains in GPOS, while `vkrn` is removed so static vertical writing stays on
 the basic body grid. Optional yakumono is handled as GSUB:
 `_install_ss09_punctuation_feature` creates horizontal `.ss09` metric
 alternates from the former palt residual and vertical-form alternates whose

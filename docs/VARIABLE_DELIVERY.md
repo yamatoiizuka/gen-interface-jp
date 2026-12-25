@@ -39,7 +39,7 @@ body {
 | --- | --- | ---: | --- |
 | wght | 100–800 | 100 | Eight Japanese avar knots, shared clamping for both scripts |
 | opsz | 8–32 | 14 | Extra Japanese tracking below 14, Display at 32 |
-| YAKU | 50–100 | 83 | Half to full width for 42 punctuation characters |
+| YAKU | 50–100 | 83 | 42 horizontal characters and 44 vertical glyphs |
 
 Leave ss09 off to adjust punctuation with YAKU. The six symbols 〒＃＄＆＊￥
 keep Gen spacing. The static CDN package and the local variable site assets
@@ -62,12 +62,12 @@ It stores rounded Thin and a single delta to Black, including vertical
 origins. Advances retain all eight samples. Display translates the rounded
 Normal outlines by an integer to avoid per-point interaction deltas.
 
-Against 0.8.1 the static faces retain all advances, Latin outlines and layout
-tables. The changed tables are glyf, loca, hmtx, vmtx, head and, in some
+Against 0.8.1 the static faces retain horizontal advances and Latin outlines.
+Vertical ss09 metrics now follow each full height. The changed tables are GPOS, glyf, loca, hmtx, vmtx, head and, in some
 faces, hhea and vhea. Head flags change from 1 to 3. Compare old x as
 `x − xMin + lsb`. The counts at maximum absolute differences 0, 1, 2 and
 3 are 446, 169,907, 88,454 and 6,697 for nonempty Japanese glyphs.
-Vertical origin differences of 0, 1 and 2 occur 146,650, 115,794 and 3,204
+After accounting for ss09 shifts, vertical origin differences of 0, 1 and 2 occur 146,650, 115,794 and 3,204
 times including empty slots.
 
 An existing Latin composite issue affects upright Latin in vertical text.
@@ -84,13 +84,13 @@ Local build on 2026-12-25. The first three rows each use
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,497,676 | 5,682,492 |
-| yaku | 13,668,756 | 5,688,084 |
-| micro | 13,852,948 | 5,718,992 |
-| micro/webfont (132 files) | | 8,985,928 |
+| two-axis | 13,497,912 | 5,682,176 |
+| yaku | 13,669,132 | 5,684,712 |
+| micro | 13,853,324 | 5,716,920 |
+| micro/webfont (132 files) | | 8,986,908 |
 
-The slices save 1,942,048 bytes (17.8%) over the Regular-default build.
-They cost 726,168 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
+The slices save 1,941,068 bytes (17.8%) over the Regular-default build.
+They cost 727,148 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -135,10 +135,34 @@ advance values can also make halt differ by one unit at intermediate YAKU.
 In vertical text YAKU can move ink horizontally, by 104 units for U+FF40
 between 50 and 100 at 400 / 14.
 
+### Vertical YAKU
+
+Static faces keep full vertical cells. YAKU and Micro default to 83% for
+the final `vhal` coverage and its `vert` forms. At 100 they use the static
+advance H. At 50 they leave floor(H/2). Opening marks lose space above,
+closing marks and stops below, and centered marks on both sides.
+The default cut and upward shift are baked into the advance and top
+bearing in `vmtx`. GPOS `vert` adds only the difference, using GDEF regions
+for YAKU, opsz and their products. VVAR and vertical gvar phantom points
+have no YAKU variation. `vhal` supplies only the remaining cut, including
+when selected by Chromium's `text-spacing-trim`. The `ss09` copies already
+carry the half-height metrics from the direct masters.
+
+Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
+27.2 the painted text stayed at the default even when DOM ranges changed.
+Forcing `vhal` in horizontal text is unsupported.
+
+At 100 px, wght 400 and opsz 14, Chromium 156 advances （ by 46.641,
+77.453 and 93.313 px at 50, 83 and 100. WebKit paints the same four
+repeated glyphs at all three settings (77.441 px per cell), even with
+`vhal`. WebKit also handles `ss09` inconsistently. Chromium chooses which
+punctuation to trim based on context and width. Specify `vhal` explicitly
+to request every covered glyph. Until #44 lands, HarfBuzz inherits the
+component origin for U+2027 and its copy, placing them 174 and 512 units
+too low respectively.
+
 ### Vertical browser measurements
 
-YAKU controls horizontal spacing only. Static punctuation retains a full
-vertical cell (including optical tracking) unless a spacing feature is enabled.
 Chromium centers upright glyphs using half the default horizontal advance.
 For the eight YAKU glyphs without an existing vertical substitution, `vert`
 and `vrt2` select copies with fixed width and averaged horizontal phantom
@@ -148,9 +172,12 @@ WebKit 27.2 changed by at most 1 px and HarfBuzz by at most one font unit.
 
 Chromium on macOS still uses the default vertical top bearing and advance.
 At 100 px, 東 starts about 1.2 px too low at wght 400 and 2.4 px too low
-at 800. At opsz 32, （ advances 93.3125 px instead of 92.484375 px
-(+0.83 px per character). Noto Sans JP Variable shows the same top-bearing
-issue. WebKit and HarfBuzz follow the variable metrics. Use static instances
+at 800. At opsz 32 and YAKU 100, （ advances 93.3125 px instead of 92.484375 px
+(+0.83 px per character). At 32, explicit `vhal` gives 47.078 px and
+`ss09` gives 46.641 px. HarfBuzz gives 46.240 px for both. The browser
+uses the default 1911-unit cell for the original and 955 for its copy.
+Noto Sans JP Variable shows the same top-bearing
+issue. WebKit and HarfBuzz follow the underlying optical metrics. Use static instances
 for precise vertical placement. See the [controlled tests](VARIABLE_MASTER_DESIGN.ja.md#ブラウザの縦組み).
 
 ## Verification
@@ -172,18 +199,18 @@ are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
   position, the maximum is 1.3986 units.
   Normal matches static at both endpoints. At intermediate weights and
   in Display, rounded coordinates differ by at most one unit.
-- At the 16 named locations all 265,936 Japanese advance pairs match.
+- After reversing the baked 83% adjustment at the 16 named locations, all 265,936 Japanese advance pairs match.
   In each of two-axis, YAKU and Micro, vertical origin differences of
   0, 1 and 2 occur 263,616, 2,308 and 12 times. All body glyphs match.
   Outside this set the static fonts retain unscaled top bearings. The
   highest point switches in U+FB01 and U+FB03, so the linear origin
   differs by two units at 400, 500 and 600. HarfBuzz matched glyphs (mapping vertical copies back to their sources)
-  on 16,141 codepoints with vert, vert + vhal and vert + ss09. Each
-  feature combination gave 257,654, 590 and 12 y offsets at differences
+  at 83 on 16,141 codepoints with vert, vert + vhal and vert + ss09. Each
+  feature combination, after removing the intended shift, gave 257,654, 590 and 12 y offsets at differences
   of 0, 1 and 2. See the [weight breakdown](VARIABLE_MASTER_DESIGN.ja.md).
 - Latin outlines, widths and kerning match the direct Inter grid.
   Compared with the official static Inter sources in 0.8.1, 34 horizontal
-  advances differ by one unit, as before the merge. All vertical advances match.
+  advances differ by one unit, as before the merge. Vertical advances match the rebuilt static faces at full spacing.
 - At all eight weights, opsz 8, 14 and 32 and YAKU 83, HarfBuzz matched
   full Micro advances and glyph extents for 18,916 codepoints in the
   effective CSS slices. All 13,416 variation selector mappings survived.

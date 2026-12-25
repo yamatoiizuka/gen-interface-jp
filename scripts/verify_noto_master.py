@@ -83,7 +83,7 @@ def check(args, names=None, root=BASELINE_DIR):
         results[w] = dict(
             h=sum(hbfont.get_glyph_h_advance(font.getGlyphID(n)) != ref["hmtx"][n][0]
                   for n in names),
-            v=sum(-hbfont.get_glyph_v_advance(font.getGlyphID(n)) != ref["vmtx"][n][0]
+            v=sum(-hbfont.get_glyph_v_advance(font.getGlyphID(n)) != exports[w]["vmtx"][n][0]
                   for n in names),
             phantom=0, position=0, absolute=0, exact=0, static=0, distribution=Counter(), errors=array("d"),
         )
@@ -106,7 +106,7 @@ def check(args, names=None, root=BASELINE_DIR):
                     coords += d * scalar
             coords.toInt()
             if (coords[-3][0] - coords[-4][0] != ref["hmtx"][n][0] or
-                    coords[-2][1] - coords[-1][1] != ref["vmtx"][n][0]):
+                    coords[-2][1] - coords[-1][1] != exports[w]["vmtx"][n][0]):
                 r["phantom"] += 1
             static = exports[w]["glyf"][n]
             assert signature(g) == signature(static), (n, size, w)

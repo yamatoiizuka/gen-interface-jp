@@ -1,13 +1,15 @@
-"""Add an optional horizontal punctuation spacing axis to the Inter VF."""
+"""Add an optional punctuation spacing axis to the Inter VF."""
 
 from copy import deepcopy
 
+from fontTools.misc.roundTools import otRound
+from fontTools.varLib.varStore import VarStoreInstancer
 from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.ttLib.tables._f_v_a_r import Axis
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
-from fontTools.otlLib.builder import buildSinglePos, buildValue
+from fontTools.otlLib.builder import buildLookup, buildSinglePos, buildValue
 from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRegion,
                                       buildVarRegionAxis)
 
@@ -195,6 +197,7 @@ def add_spacing(font):
     store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
+    add_vertical_spacing(font, supports)
 
 
 def add_vertical_forms(font, moves):
@@ -239,6 +242,82 @@ def add_vertical_forms(font, moves):
         values.update({dst: values[src] for src, dst in copies.items() if src in values})
         lookup.SubTable = buildSinglePos(values, font.getReverseGlyphMap())
         lookup.SubTableCount = len(lookup.SubTable)
+
+
+def vertical_positions(height, value):
+    """Return (advance delta, upward shift) at default, half and full."""
+    side = 0 if not value.YPlacement else 1 if value.YPlacement == -value.YAdvance else 0.5
+    result = []
+    for width in (DEFAULT, 50, 100):
+        removed = height * (100 - width) / 100
+        result.append((-otRound(removed), otRound(side * removed)))
+    return result
+
+
+def add_vertical_spacing(font, supports):
+    """Bake the default into vmtx and vary only the residual in GPOS vert."""
+    lookup, values = position_values(font, "vhal")
+    for mapping in substitution_tables(font, {"vert"}):
+        values.update({dst: values[src] for src, dst in mapping.items() if src in values})
+    ss09 = alternates(font)
+    vvar = font["VVAR"].table
+    display = VarStoreInstancer(vvar.VarStore, font["fvar"].axes, {"opsz": 1})
+    store = font["GDEF"].table.VarStore
+    rows = []
+
+    def record(points):
+        fields = {}
+        for (field, device), column in zip(
+            (("YAdvance", "YAdvDevice"), ("YPlacement", "YPlaDevice")), zip(*points), strict=True
+        ):
+            base, low, high, optical, ol, oh = column
+            # Match supports: opsz, YAKU-/+, then the two products.
+            row = [optical - base, low - base, high - base,
+                   ol - optical - low + base, oh - optical - high + base]
+            if base:
+                fields[field] = base
+            if any(row):
+                if row not in rows:
+                    rows.append(row)
+                fields[device] = buildVarDevTable((len(store.VarData) << 16) | rows.index(row))
+        return buildValue(fields)
+
+    normal, remaining = {}, {}
+    metrics = font["vmtx"]
+    for name, value in values.items():
+        height, top = metrics[name]
+        large = height + otRound(display[vvar.AdvHeightMap.mapping[name]])
+        points = vertical_positions(height, value) + vertical_positions(large, value)
+        da, dy = points[0]
+        metrics[name] = height + da, top - dy
+        normal[name] = record([(a - da, y - dy) for a, y in points])
+        residuals = []
+        for group in (points[:3], points[3:]):
+            half, shift = group[1]
+            residuals.extend((half - a, shift - y) for a, y in group)
+        remaining[name] = record(residuals)
+        # Direct masters already carry the exact half in ss09, including
+        # the optical delta. Neither lookup should adjust it again.
+        half, shift = points[1]
+        if metrics[ss09[name]] != (height + half, top - shift):
+            raise ValueError(f"Inconsistent vertical ss09 for {name}")
+
+    regions = store.VarRegionList
+    start = len(regions.Region)
+    tags = [axis.axisTag for axis in font["fvar"].axes]
+    regions.Region.extend(buildVarRegion(s, tags) for s in supports)
+    regions.RegionCount = len(regions.Region)
+    store.VarData.append(buildVarData(list(range(start, regions.RegionCount)), rows))
+    store.VarDataCount = len(store.VarData)
+    glyphs = font.getReverseGlyphMap()
+    lookup.SubTable = buildSinglePos(remaining, glyphs)
+    lookup.SubTableCount = len(lookup.SubTable)
+    gpos = font["GPOS"].table
+    vert, = (r.Feature for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "vert")
+    vert.LookupListIndex.append(len(gpos.LookupList.Lookup))
+    vert.LookupCount = len(vert.LookupListIndex)
+    gpos.LookupList.Lookup.append(buildLookup(buildSinglePos(normal, glyphs)))
+    gpos.LookupList.LookupCount = len(gpos.LookupList.Lookup)
 
 
 def build():

@@ -161,6 +161,11 @@ def test_clamping_and_halt_at_all_knots(path):
 
 def test_vertical_centering():
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    from font.variable_yaku import SOURCE as TWO_AXIS, position_values
+
+    base = hb.Font(hb.Face(TWO_AXIS.read_bytes()))
+    with TTFont(OUTPUT) as font:
+        vertical = set(position_values(font, "vhal")[1])
     text = "".join(PUNCTUATION)
     widths = {c: vf.get_glyph_h_advance(vf.get_nominal_glyph(ord(c))) for c in text}
     for weight in (100, 400, 800):
@@ -182,5 +187,7 @@ def test_vertical_centering():
                     original = vf.get_glyph_extents(src).x_bearing - vf.get_glyph_h_advance(src) // 2
                     assert abs(left - original) <= 1
                     assert vf.get_glyph_h_advance(dst) == widths[char]
-                    assert pos.y_advance == vf.get_glyph_v_advance(src)
+                    base.set_variations(dict(wght=weight, opsz=size))
+                    ratio = yaku / 100 if vf.get_glyph_name(dst) in vertical else 1
+                    assert abs(pos.y_advance - base.get_glyph_v_advance(src) * ratio) <= .5
                 assert count == 8
