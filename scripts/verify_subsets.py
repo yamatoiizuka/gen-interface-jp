@@ -1,14 +1,28 @@
 """Measure the Micro CSS and validate the last matching slice for each character."""
 from collections import Counter
 import gzip
+import unicodedata
 from io import BytesIO
 from itertools import product
 
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
-from font.variable_micro import ccmp_sequences
+from font.variable_micro import ccmp_sequences, kana_pairs
 from webfont.variable import DEST, OUTPUT, plan
+
+
+KNOWN_DIFFERENCES = {
+    tuple(map(ord, text)) for text in ("Ǟ", "Ȫ", "Ǖ", "÷⃝", "÷⃞")
+}
+
+
+def check_marks(font, points):
+    # Check CSS inputs, excluding selectors carried internally for UVS.
+    if any(unicodedata.category(chr(cp)).startswith("M") for cp in points):
+        assert "GDEF" in font, font.reader.file.name
+        classes = font["GDEF"].table.GlyphClassDef
+        assert classes and 3 in classes.classDefs.values(), font.reader.file.name
 
 
 def selectors(font):
@@ -39,13 +53,15 @@ def verify(source=OUTPUT, dest=DEST):
         supported = set(full.getBestCmap())
         expected = selectors(full)
         sequences = ccmp_sequences(full)
-        rules = plan(supported, sequences)
-        kana = [seq for seq in sequences if seq[-1] in (0x3099, 0x309A)]
-        assert len(kana) == 24
-        # Every kana cluster must fit in one unicode-range.
-        assert all(any(set(seq) <= points for _, points in rules) for seq in kana)
+        kana = kana_pairs(full)
+        assert len(kana) == 82
+        rules = plan(supported, kana)
     winner = {cp: index for index, (_, points) in enumerate(rules) for cp in points}
     assert set(winner) == supported
+    for (base, mark), cp in kana.items():
+        points = rules[winner[base]][1]
+        assert mark in points and (cp is None or cp in points)
+
     css = (dest / "vf.css").read_bytes()
     lines = css.decode().splitlines()
     assert len(lines) == len(rules) == len(list(dest.glob("*.woff2"))) == 132
@@ -60,13 +76,15 @@ def verify(source=OUTPUT, dest=DEST):
         assert f'url("./{path.name}")' in lines[i] and f"unicode-range:{text};" in lines[i]
         total += path.stat().st_size
         with TTFont(path) as font:
+            check_marks(font, points)
+            assert points <= font.getBestCmap().keys()
             retained.update(selectors(font))
             data = BytesIO()
             font.flavor = None
             font.save(data)
             part = hb.Font(hb.Face(data.getvalue()))
         selected = [cp for cp in points if winner[cp] == i]
-        clusters = [seq for seq in sequences if set(seq) <= points]
+        clusters = [seq for seq in sequences.keys() | kana.keys() if set(seq) <= points]
         if ord("x") in selected:
             clusters.append((ord("x"), 0x304))
         pairs = [(original.get_nominal_glyph(cp), part.get_nominal_glyph(cp)) for cp in selected]
@@ -77,9 +95,7 @@ def verify(source=OUTPUT, dest=DEST):
                 ref = cluster(original, seq, direction)
                 got = cluster(part, seq, direction)
                 if got != ref:
-                    # Kana clusters must match. Elsewhere pruning can expose
-                    # Inter's ccmp, which the full font does not reach.
-                    assert seq not in kana, (i, seq, direction, w, size, ref, got)
+                    assert seq in KNOWN_DIFFERENCES, (i, seq, direction, w, size, ref, got)
                     other.add(seq)
             for a, b in pairs:
                 errors["width"] += original.get_glyph_h_advance(a) != part.get_glyph_h_advance(b)

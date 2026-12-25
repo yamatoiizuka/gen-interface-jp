@@ -13,7 +13,7 @@ from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
 from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan
-from font.variable_micro import ccmp_sequences
+from font.variable_micro import kana_pairs
 
 
 def test_weight_calibration():
@@ -164,18 +164,33 @@ def test_inter_knots_match_direct(row):
 
 
 @pytest.mark.skipif(not (DEST / "vf.css").exists(), reason="Run webfont.variable first")
+def test_css_kana_coverage():
+    ranges = [parse_range(line.split("unicode-range:")[1].split(";")[0])
+              for line in (DEST / "vf.css").read_text().splitlines()]
+    owner = {cp: points for points in ranges for cp in points}
+    with TTFont(MICRO) as font:
+        pairs = kana_pairs(font)
+    assert len(pairs) == 82 and sum(cp is not None for cp in pairs.values()) == 58
+    for (base, mark), cp in pairs.items():
+        assert mark in owner[base], (base, mark)
+        if cp is not None:
+            assert cp in owner[base], (base, cp)
+
+
+@pytest.mark.skipif(not (DEST / "vf.css").exists(), reason="Run webfont.variable first")
 def test_variable_webfont_output():
-    from scripts.verify_subsets import cluster, vertical
+    from scripts.verify_subsets import check_marks, cluster, vertical
 
     original = TTFont(MICRO)
     source = hb.Font(hb.Face(MICRO.read_bytes()))
-    rules = plan(set(original.getBestCmap()), ccmp_sequences(original))
+    rules = plan(set(original.getBestCmap()), kana_pairs(original))
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
     for i, (text, points) in enumerate(rules):
         assert f"unicode-range:{text};" in css[i]
         assert "font-weight:100 800;" in css[i]
         with TTFont(DEST / f"{i:03}.woff2") as t:
+            check_marks(t, points)
             assert t["name"].getDebugName(25) == "GenInterfaceJPVariable"
             assert points <= set(t.getBestCmap())
             if ord("東") in points:
