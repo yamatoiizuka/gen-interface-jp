@@ -464,9 +464,13 @@ The TTF/WOFF2 outputs from `font.build` are too large to load whole on
 the web (~5 MB WOFF2 per weight). `webfont.build` slices each weight
 along Unicode ranges and emits one `@font-face` rule per slice with a
 `unicode-range:` guard. Browsers download only the chunks the page text
-references. The plan is cmap/codepoint-driven because `unicode-range` is a
-user-facing character policy; `fontTools.subset` performs the layout closure
-needed to retain referenced alternates and positioning data inside each WOFF2.
+references. After partitioning the cmap, the planner reads GSUB `ccmp`
+pairs and adds U+3099 or U+309A to the base's CSS range and WOFF2 when the
+pair spans slices. This keeps the cluster in one face while preserving the
+mark's original slice. Currently only U+31F7 + U+309A (ㇷ゚) spans slices.
+Slices containing either mark also retain U+0301 internally so fontTools
+keeps the GDEF mark class. U+0301 does not widen the CSS range.
+`fontTools.subset` performs layout closure inside each WOFF2.
 That layout closure preserves the final font's GSUB `ss09` and GPOS
 `halt`/`vhal` records in the relevant subsets, enabling Chromium
 `text-spacing-trim` in both writing modes in the shipped webfonts; `chws` and
@@ -483,8 +487,7 @@ webfont task fan-out (issue #33).
 
 - **`google-japanese`** *(default)* — replays Google Fonts' Japanese
   slicing strategy (`vendor/nam-files/slices/japanese_default.txt`).
-  Same chunk boundaries as Google's hosted Noto, so coverage and cache
-  behaviour match what users already encounter on most Japanese sites.
+  The initial partition follows Google's hosted Noto boundaries.
 - **`gen`** — hand-tuned plan: Latin / kana / punct / JIS row 16-92 /
   remaining Han split into `extra_han_slices` even chunks.
 
@@ -604,8 +607,8 @@ Tests live under `tests/`, split by surface:
   layout including `files` glob, generated README, `cdn/*.css` entrypoints,
   and license metadata that jsDelivr / `npm publish` consume.
 - **`tests/test_webfont_build.py`** — codepoint range merging, unicode-range
-  formatting, JIS row → codepoint mapping, subset plan non-overlap +
-  per-bucket placement, Google-Japanese strategy parsing including the
+  formatting, JIS row → codepoint mapping, base partition and kana mark overlap,
+  WOFF2 layout retention, Google-Japanese strategy parsing including the
   closing-brace-inside-comment edge case.
 
 | File | Tests | Verifies |
@@ -614,7 +617,7 @@ Tests live under `tests/`, split by surface:
 | `test_proportional.py` | 30 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
-| `test_webfont_build.py` | 42 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, subset plan placement / non-overlap / coverage, strategy parser edge cases |
+| `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
 
 ## Commands
 

@@ -1,29 +1,28 @@
 """Tests for the webfont subsetting plan + helpers in webfont/build.py.
 
-The functions under test all run *before* the actual `fontTools.subset`
-call: they decide which codepoints land in which slice, what the slice
-files are named, and what `unicode-range:` declarations the CSS will
-emit. A bug in any of these silently rewrites the public CSS surface —
-file names that npm consumers reference (`400.css`), `unicode-range:`
-guards that determine which WOFF2 chunk the browser fetches, and
-non-overlap of slices (a codepoint living in two slices forces the
-browser to download both chunks for one character).
-
-The actual `fontTools.subset` call is not exercised here — that's
-covered indirectly by the `make webfont` integration step, and unit-
-testing fontTools' own behavior is out of scope.
+The base partition determines file names and CSS unicode-range guards.
+Only ccmp kana marks may overlap slices in the final plan. Exercise one
+real WOFF2 to check the layout data behind that overlap.
 """
 
-import pytest
+from argparse import Namespace
 
+import pytest
+from fontTools.ttLib import TTFont
+
+from conftest import NOTO_VARIABLE_PATH
 from webfont.build import (
+    DEFAULT_GOOGLE_JAPANESE_SLICE,
     build_google_japanese_subset_plan,
     build_subset_plan,
+    build_woff2_subset,
+    ccmp_kana_pairs,
     format_unicode_range,
     is_han_codepoint,
     jis_row_codepoints,
     merge_codepoints_to_ranges,
     parse_slicing_strategy,
+    select_subset_plan,
     weight_css_filename,
 )
 
@@ -427,9 +426,7 @@ class TestGoogleJapaneseSubsetPlan:
             "google-japanese-002",
         ]
 
-    def test_slices_are_non_overlapping(self, tmp_path):
-        # Same hard requirement as build_subset_plan — no codepoint may
-        # land in two slices (browser would double-fetch).
+    def test_base_slices_are_non_overlapping(self, tmp_path):
         strategy = self._write_strategy(tmp_path, [
             [0x20, 0x3042, 0x4E00],
             [0x41, 0x3042, 0x4E00],  # overlapping with first
@@ -444,3 +441,31 @@ class TestGoogleJapaneseSubsetPlan:
             current = set(item.codepoints)
             assert not (seen & current)
             seen.update(current)
+
+    def test_ccmp_kana_clusters_share_a_face(self, tmp_path):
+        args = Namespace(
+            strategy="google-japanese",
+            google_japanese_slice=DEFAULT_GOOGLE_JAPANESE_SLICE,
+            no_remaining=False,
+            remaining_slices=8,
+        )
+        with TTFont(NOTO_VARIABLE_PATH) as font:
+            original = build_google_japanese_subset_plan(font.getBestCmap())
+            plan = select_subset_plan(args, font)
+            pairs = set(ccmp_kana_pairs(font))
+
+        assert len(pairs) == 24
+        slices = [set(item.codepoints) for item in plan]
+        for base, mark in pairs:
+            assert any({base, mark} <= points for points in slices)
+        changed = [(old, new) for old, new in zip(original, plan, strict=True) if old != new]
+        assert len(changed) == 1
+        old, new = changed[0]
+        assert 0x31F7 in old.codepoints
+        assert set(new.codepoints) == set(old.codepoints) | {0x309A}
+
+        path = tmp_path / "kana.woff2"
+        build_woff2_subset(NOTO_VARIABLE_PATH, path, new.codepoints)
+        with TTFont(path) as subset:
+            assert (0x31F7, 0x309A) in set(ccmp_kana_pairs(subset))
+            assert 3 in subset["GDEF"].table.GlyphClassDef.classDefs.values()
