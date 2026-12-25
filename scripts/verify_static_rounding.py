@@ -32,9 +32,28 @@ REFERENCE_SHIFTS = {
 }
 
 
-def reference_shifts(vf, prop, family):
+def vendor_palt(vf):
+    """Read the vendor's single baseline ExtensionPos lookup without build helpers."""
+    table = vf["GPOS"].table
+    feature, = (r.Feature for r in table.FeatureList.FeatureRecord if r.FeatureTag == "palt")
+    index, = feature.LookupListIndex
+    lookup = table.LookupList.Lookup[index]
+    assert lookup.LookupType == 9
+    result = {}
+    for extension in lookup.SubTable:
+        assert extension.ExtensionLookupType == 1
+        sub = extension.ExtSubTable
+        names = sub.Coverage.glyphs
+        assert sub.Format in (1, 2)
+        values = [sub.Value] * len(names) if sub.Format == 1 else sub.Value
+        for name, value in zip(names, values, strict=True):
+            assert name not in result
+            result[name] = (getattr(value, "XPlacement", 0), getattr(value, "XAdvance", 0))
+    return result
+
+
+def reference_shifts(vf, prop, family, palt):
     """Reconstruct fractional placement from vendor GPOS and design settings."""
-    palt = _read_palt(vf)
     reduced = _glyphs_for_codepoints(prop, family["runtimePalt"])
     ignored = _glyphs_for_codepoints(prop, family["trackingIgnore"])
     reverse = _reverse_cmap(prop)
@@ -144,10 +163,14 @@ def compare(task):
         actual = prop["hmtx"][cmap[ord(char)]][1] - inst["hmtx"][source][1]
         if actual != shifts[column]:
             errors[f"shift_{char}"] += 1
-    fractional = reference_shifts(vf, prop, family)
+    palt = vendor_palt(vf)
+    if palt != _read_palt(vf):
+        errors["baseline_palt"] += 1
+    fractional = reference_shifts(vf, prop, family, palt)
     latin = {
         cmap[cp] for cp in inter.getBestCmap().keys() - parse_codepoint_list(SUB_EXCLUDE_CODEPOINTS)
     }
+    ligatures = {new.getBestCmap()[cp] for cp in range(0xFB00, 0xFB05)}
     body = _vertical_body_glyphs(old)
     positions, origins, counts = Counter(), Counter(), Counter()
     maximum = top_error = old_maximum = shift_delta = 0
@@ -181,8 +204,11 @@ def compare(task):
                     or any(old[tag][name] != new[tag][name] for tag in ("hmtx", "vmtx"))):
                 errors["other"] += 1
             continue
-        counts["jp"] += 1
-        if getattr(b, "xMin", 0) != new["hmtx"][name][1]:
+        counts["noto"] += 1
+        if name in ligatures:
+            counts["noto_ligatures_U+FB00-FB04"] += 1
+        xmin = min((x for x, _ in getattr(b, "coordinates", ())), default=0)
+        if xmin != new["hmtx"][name][1]:
             errors["lsb"] += 1
         # Bounds from accumulated rounding in 0.8.1 (also the observed
         # maxima). These detect wrong glyphs or shifts independently of the
@@ -250,6 +276,8 @@ def compare(task):
             counts["ss09_moved_points"] += moved
             counts["ss09_moved_glyphs"] += bool(distance)
         positions[distance] += 1
+    if counts["noto_ligatures_U+FB00-FB04"] != 5:
+        errors["ligature_source"] += 1
     offsets = check_shaping(paths, old, new, counts, errors)
 
     # maxp.recalc updates head bounds and flags in place. Check the saved

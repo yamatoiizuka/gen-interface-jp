@@ -34,7 +34,12 @@ PYTHONPATH=src python3 -m font.build
 
 Generated outputs stay under `dist/` and are not committed.
 
-## Static Japanese outlines
+## Static Noto outlines
+
+Inter glyphs stay unchanged. The build recalculates every Noto glyph with
+the same formula, including the five Latin ligatures U+FB00–U+FB04
+(ﬀ ﬁ ﬂ ﬃ ﬄ) missing from Inter's cmap. Their outlines can move by 2–3 units
+relative to 0.8.1.
 
 Each weight uses the original Noto variable outlines at its tuned axis
 position. The build combines UPM conversion, optical scaling, baseline and
@@ -51,7 +56,7 @@ PYTHONPATH=src .venv/bin/python scripts/verify_static_rounding.py /path/to/ttf-0
 ```
 
 For a comparison with the pre-change PR #41 build, add `--head` and pass
-its saved TTF directory. This also checks byte equality of non-Japanese
+its saved TTF directory. This also checks byte equality of Inter
 glyphs and unchanged tables, including vmtx. `oldMaxXY` and `maxXY` measure
 point errors against the same fractional reference. `shiftDelta` isolates
 the largest placement difference from using integer intermediate LSBs.
@@ -59,7 +64,10 @@ the largest placement difference from using integer intermediate LSBs.
 `visible` counts nonempty glyphs by maximum absolute coordinate change
 after applying the old LSB. `origins` counts absolute vertical origin changes
 including empty slots. `HB-dy` counts signed changes in vertical y_offset.
-The script checks every Japanese point flag (including `OVERLAP_SIMPLE`)
+The script reads baseline `palt` directly from Noto’s GPOS table and compares
+it with the build reader. It counts the five ligatures under `noto` and
+reports them separately as `noto_ligatures_U+FB00-FB04`.
+It checks every Noto point flag (including `OVERLAP_SIMPLE`)
 and contour endpoint against 0.8.1. It also rejects visible shifts over
 3 units horizontally or 1 vertically, and vertical origin shifts over 2.
 The script reports timestamps, checksum and the automatic head flag for

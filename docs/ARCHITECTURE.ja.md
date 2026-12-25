@@ -116,7 +116,7 @@ WEIGHTS の各ウェイトに対して:
   → merge 後の TTF を一度だけ読み込み、メモリ上で patch して最後に 1 回
     保存する: まず GSUB/GPOS coverage を merge 後の glyph ID 順に正規化
     (fontTools reorderGlyphs) し、Noto Variable の元の点列から
-    和文の輪郭と縦原点を計算する
+    Noto 由来のグリフの輪郭と縦原点を計算する
   → final glyph 名に対して yakumono-only ss09 を生成: 横方向 alternate は
     palt 残差、縦組み form alternate は baseline vhal の全量を使う;
     optional spacing 無効時の縦組みは基本の全角ベタ組を維持
@@ -303,7 +303,11 @@ UPM 変換ではなく光学的な CJK デザインスケールとして残し�
 Inter の cap-height と揃うように Noto を縮める — 欧文/CJK 混植で CJK を少し
 小さくして釣り合いを取る、という慣例的な配分。
 
-#### 和文の輪郭を最後に 1 回だけ丸める
+#### Noto 由来の輪郭を最後に 1 回だけ丸める
+
+Inter 由来のグリフは変えない。Noto 由来のグリフはすべて下記の式で再計算する。
+欧文の合字 5 字（U+FB00〜U+FB04、ﬀ ﬁ ﬂ ﬃ ﬄ）も Inter の cmap にないため
+Noto 由来で、0.8.1 と比べて輪郭が 2〜3 単位動くことがある。
 
 中間ファイルはレイアウト、送り幅、グリフを空にする判断に使う。
 各ウェイトで 1 回、fontTools の `instantiateVariableFont` が対応する Noto の

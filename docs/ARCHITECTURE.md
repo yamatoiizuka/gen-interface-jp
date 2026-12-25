@@ -115,7 +115,7 @@ For each family in FAMILIES at that weight:
                      manufacturer / manufacturerURL stamped
   → load the merged TTF once and patch it in memory (saved once at the
     end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
-    (fontTools reorderGlyphs), then write Japanese outlines and vertical origins
+    (fontTools reorderGlyphs), then write Noto outlines and vertical origins
     directly from the Noto variable source
   → install yakumono-only ss09 against final glyph names: horizontal
     alternates use palt residuals, while vertical-form alternates use full
@@ -314,7 +314,12 @@ lines up in width with Inter's cap-height — a
 typographic convention for Latin/CJK pairing where CJK is slightly down-scaled
 to feel proportionate.
 
-#### Single rounding of Japanese outlines
+#### Single rounding of Noto outlines
+
+Inter glyphs stay unchanged. All glyphs sourced from Noto use the same
+formula below. This includes the five Latin ligatures U+FB00–U+FB04
+(ﬀ ﬁ ﬂ ﬃ ﬄ), which are absent from Inter’s cmap. Their outlines can
+move by 2–3 units relative to 0.8.1.
 
 The baked instances supply layout, advances and the decisions about which
 glyphs to empty. Once per weight, fontTools `instantiateVariableFont`

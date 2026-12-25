@@ -943,6 +943,8 @@ def _write_noto_geometry(
 
         source = middle_dot if prop_name == "uni30FB" else prop_name
         original = noto["glyf"][source]
+        if original.isComposite():
+            raise ValueError(f"Unsupported composite Noto glyph: {source}")
         points = getattr(original, "coordinates", ())
         origin = getattr(original, "yMax", 0) + noto["vmtx"][source][1]
         visible = prop["glyf"][prop_name].numberOfContours != 0
@@ -1452,6 +1454,57 @@ def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int) -> st
     return inst_path
 
 
+def _apply_horizontal_spacing(
+    font: TTFont, family: dict,
+) -> tuple[dict[str, float], dict[int, tuple[int, int]], str | None]:
+    """Bake integer metrics and retain source-unit shifts for the final outlines."""
+    font_upm = font["head"].unitsPerEm
+    ss09_punctuation_chars = family["runtimePalt"]
+    # Split U+30FB from U+2027 before metrics work. Noto maps both to
+    # ``uni2027``, but U+30FB is one of the yakumono glyphs that should
+    # keep an ss09 alternate while U+2027 stays on its own palt data.
+    split_source = _split_cmap_codepoint_glyph(font, 0x30FB, "uni30FB")
+    ss09_punctuation_glyphs = _glyphs_for_codepoints(font, ss09_punctuation_chars)
+
+    # Use Noto's baseline palt for every weight. Thin through SemiBold carry
+    # identical vendor palt values, while Bold / ExtraBold switch to a heavier
+    # FeatureVariation set that looks too tight for this UI family.
+    placements = _get_baseline_palt().copy()
+    if split_source in placements:
+        placements["uni30FB"] = placements[split_source]
+    palt_data = _scale_design_adjustments(placements, font_upm)
+    ss09_punctuation_by_codepoint = _runtime_palt_residuals_by_codepoint(
+        _feature_adjustments_for_codepoints(
+            font,
+            ss09_punctuation_chars,
+            palt_data,
+        )
+    )
+    # Bake Noto palt entries at full strength except ss09 yakumono, which
+    # receive a reduced baked base. Their residual is captured above and later
+    # exposed as final ss09 alternates. Glyphs without palt keep original hmtx.
+    # Accumulate outline shifts in source units alongside integer metrics.
+    shifts = dict.fromkeys(font.getGlyphOrder(), 0.0)
+    for name, (placement, _) in placements.items():
+        shifts[name] = placement * (RUNTIME_PALT_BASE_SCALE if name in ss09_punctuation_glyphs else 1)
+    make_proportional(
+        font,
+        palt_override=palt_data,
+        reduced_palt=ss09_punctuation_glyphs,
+        reduced_palt_scale=RUNTIME_PALT_BASE_SCALE,
+    )
+    _apply_tracking(
+        font, family["tracking"], family["trackingKana"], family["trackingIgnore"],
+        target_upm=font_upm, shifts=shifts,
+    )
+    spacing_adjusted = _apply_glyph_spacing(
+        font, family["glyphSpacing"], target_upm=font_upm, shifts=shifts,
+    )
+    if spacing_adjusted:
+        print(f"          Per-glyph spacing: {spacing_adjusted} glyph(s) adjusted")
+    return shifts, ss09_punctuation_by_codepoint, split_source
+
+
 def build_family(
     family: dict, weight_num: int, weight_name: str, noto: TTFont, inst_path: str,
 ) -> str:
@@ -1492,33 +1545,13 @@ def build_family(
     font_upm = font["head"].unitsPerEm
 
     vertical_tracking = _scale_design_unit(family["verticalTracking"], font_upm)
-    ss09_punctuation_chars = family["runtimePalt"]
     print(
         f"    [2/3] Proportional (palt) + tracking +{family['tracking']} "
         f"(kana/punct +{family['trackingKana']}, "
         f"vertical JP +{family['verticalTracking']}) at {SOURCE_UPM} UPM..."
     )
 
-    # Split U+30FB from U+2027 before metrics work. Noto maps both to
-    # ``uni2027``, but U+30FB is one of the yakumono glyphs that should
-    # keep an ss09 alternate while U+2027 stays on its own palt data.
-    split_source = _split_cmap_codepoint_glyph(font, 0x30FB, "uni30FB")
-    ss09_punctuation_glyphs = _glyphs_for_codepoints(font, ss09_punctuation_chars)
-
-    # Use Noto's baseline palt for every weight. Thin through SemiBold carry
-    # identical vendor palt values, while Bold / ExtraBold switch to a heavier
-    # FeatureVariation set that looks too tight for this UI family.
-    placements = _get_baseline_palt().copy()
-    if split_source in placements:
-        placements["uni30FB"] = placements[split_source]
-    palt_data = _scale_design_adjustments(placements, font_upm)
-    ss09_punctuation_by_codepoint = _runtime_palt_residuals_by_codepoint(
-        _feature_adjustments_for_codepoints(
-            font,
-            ss09_punctuation_chars,
-            palt_data,
-        )
-    )
+    shifts, ss09_punctuation_by_codepoint, split_source = _apply_horizontal_spacing(font, family)
     vhal_data = _scale_design_adjustments(_get_baseline_vhal(), font_upm)
     # U+30FB was split from Noto's shared uni2027 glyph above; preserve the
     # source glyph's vertical half-width adjustment on the new uni30FB glyph.
@@ -1537,28 +1570,6 @@ def build_family(
         if glyph_name not in mapped_vhal_glyphs
     }
 
-    # Bake Noto palt entries at full strength except ss09 yakumono, which
-    # receive a reduced baked base. Their residual is captured above and later
-    # exposed as final ss09 alternates. Glyphs without palt keep original hmtx.
-    # Accumulate outline shifts in source units alongside integer metrics.
-    shifts = dict.fromkeys(font.getGlyphOrder(), 0.0)
-    for name, (placement, _) in placements.items():
-        shifts[name] = placement * (RUNTIME_PALT_BASE_SCALE if name in ss09_punctuation_glyphs else 1)
-    make_proportional(
-        font,
-        palt_override=palt_data,
-        reduced_palt=ss09_punctuation_glyphs,
-        reduced_palt_scale=RUNTIME_PALT_BASE_SCALE,
-    )
-    _apply_tracking(
-        font, family["tracking"], family["trackingKana"], family["trackingIgnore"],
-        target_upm=font_upm, shifts=shifts,
-    )
-    spacing_adjusted = _apply_glyph_spacing(
-        font, family["glyphSpacing"], target_upm=font_upm, shifts=shifts,
-    )
-    if spacing_adjusted:
-        print(f"          Per-glyph spacing: {spacing_adjusted} glyph(s) adjusted")
     _strip_extreme_glyphs(font)
     vertical_tracking_adjusted = _apply_vertical_tracking(font, vertical_tracking)
     if vertical_tracking_adjusted:
