@@ -16,6 +16,21 @@ from font.build import (
 )
 
 
+# Pin shifts independently of the intermediate metrics. At 2048 UPM,
+# round baseline palt first (then 34% for 「 and ・), add left glyphSpacing
+# and half tracking (Normal: 46 kana/punctuation, 30 Han, 0 ignored).
+#                 Normal  Display
+REFERENCE_SHIFTS = {
+    "あ": (  17,  -29),  # palt -14
+    "ぁ": (-118, -164),  # palt -95, left +15
+    "く": (-176, -222),  # palt -138, left +30
+    "「": (-289, -335),  # palt -481
+    "漢": (  30,    0),
+    "─": (   0,    0),
+    "・": (-128, -174),  # palt -250 from the shared U+2027 glyph
+}
+
+
 def origin(font, name):
     return getattr(font["glyf"][name], "yMax", 0) + font["vmtx"][name][1]
 
@@ -65,11 +80,15 @@ def compare(task):
     errors = Counter()
     changed = sorted(tag for tag in set(old.reader.keys()) | set(new.reader.keys())
                      if tag not in old or tag not in new or old.reader[tag] != new.reader[tag])
-    allowed = {
-        "head": {"xMin", "xMax", "yMin", "yMax", "created", "modified", "checkSumAdjustment"},
+    if new["head"].flags != 3:
+        errors["head.flags"] += 1
+    ranges = {
+        "head": {"xMin", "xMax", "yMin", "yMax"},
         "hhea": {"minLeftSideBearing", "minRightSideBearing", "xMaxExtent"},
         "vhea": {"minTopSideBearing", "minBottomSideBearing", "yMaxExtent"},
     }
+    allowed = dict(ranges)
+    allowed["head"] = ranges["head"] | {"flags", "created", "modified", "checkSumAdjustment"}
     fields = {}
     for tag in changed:
         if tag in allowed:
@@ -77,9 +96,6 @@ def compare(task):
                 other = getattr(new[tag], k)
                 if v != other:
                     fields[f"{tag}.{k}"] = (v, other)
-                    # fontTools marks bit 1 when all LSBs equal xMin.
-                    if (tag, k, v, other) == ("head", "flags", 1, 3):
-                        continue
                     if k not in allowed[tag]:
                         errors[f"{tag}.{k}"] += 1
         elif tag not in {"glyf", "loca", "hmtx", "vmtx"}:
@@ -96,6 +112,12 @@ def compare(task):
     prop = TTFont(_proportional_path(family, label))
     inter = TTFont(INTER_VARIABLE)
     cmap = old.getBestCmap()
+    column = {"normal": 0, "display": 1}[key]
+    for char, shifts in REFERENCE_SHIFTS.items():
+        source = vf.getBestCmap()[ord(char)]
+        actual = prop["hmtx"][cmap[ord(char)]][1] - inst["hmtx"][source][1]
+        if actual != shifts[column]:
+            errors[f"shift_{char}"] += 1
     latin = {
         cmap[cp] for cp in inter.getBestCmap().keys() - parse_codepoint_list(SUB_EXCLUDE_CODEPOINTS)
     }
@@ -141,10 +163,12 @@ def compare(task):
             exact_top = 1.8944 * top + 51
         else:
             exact_top = (1.8944 * ymax + 51 if a.numberOfContours else 0) + 2.048 * (top - ymax)
-        exact_top += origin(old, name) - origin(old, base)
-        diff = abs(origin(new, name) - exact_top)
+        # ss09 applies integer offsets after rounding the base geometry.
+        top_residual = origin(old, name) - origin(old, base)
+        actual_top = origin(new, name) - top_residual
+        diff = abs(actual_top - exact_top)
         top_error = max(top_error, diff)
-        if diff > 0.5:
+        if actual_top != round(exact_top):
             errors["origin"] += 1
         if not a.numberOfContours:
             if b.numberOfContours:
@@ -164,13 +188,24 @@ def compare(task):
             if dx > 3 or dy > 1:
                 errors["old_position"] += 1
             distance = max(distance, dx, dy)
-            error = max(abs(x - (1.8944 * u + 0.925 * shift + residual)),
-                        abs(y - (1.8944 * v + 51)))
+            exact_x = 0.925 * (2.048 * u + shift)
+            exact_y = 1.8944 * v + 51
+            error = max(abs(x - residual - exact_x), abs(y - exact_y))
             maximum = max(maximum, error)
-            if error > 0.5:
+            if x != round(exact_x) + residual or y != round(exact_y):
                 errors["point"] += 1
         positions[distance] += 1
     offsets = check_shaping(paths, old, new, counts, errors)
+
+    # maxp.recalc updates head bounds and flags in place. Check the saved
+    # values above before running any of these recalculations.
+    saved = {(tag, k): getattr(new[tag], k) for tag in ranges for k in ranges[tag]}
+    for tag in ("maxp", "hhea", "vhea"):
+        new[tag].recalc(new)
+    for (tag, k), value in saved.items():
+        if value != getattr(new[tag], k):
+            errors[f"{tag}.{k}"] += 1
+
     for font in (old, new, vf, inst, prop, inter):
         font.close()
     return (key, weight, maximum, top_error, changed, fields, counts,
