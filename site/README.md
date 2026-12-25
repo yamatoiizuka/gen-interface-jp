@@ -23,12 +23,18 @@ the [Micro preview](../docs/VARIABLE_DELIVERY.md). Vite serves the generated
 and its referenced WOFF2 files to `site/dist/variable/`. Running Vite directly
 without these assets leaves the static CDN examples available.
 
-Open `/#variable` to enable Variable in Reading. The font axes are weight
-100–800, optical size 8–32 and punctuation width 50–100. The font defaults
-are 100, 14 and 83. Reading explicitly requests weight 400, opsz 14 and
-YAKU 83 through CSS. Below opsz 14 only Japanese tracking expands. Web Fonts
-has separate controls for its sample and CSS example. Type Tester uses
-Normal and Display rows. Reload Vite after regenerating the fonts.
+Reading and Web Fonts each start at wght 400, opsz 14 and YAKU 83.
+In static mode, use the arrow keys or drag to choose one of eight weights
+(100–800) and switch between Normal (14) and Display (32). YAKU stays at
+Gen (83). Check Variable for integer steps across wght 100–800, opsz 8–32
+and YAKU 50–100. Switching back to static preserves the precise values.
+Below opsz 14 only Japanese tracking expands. Open `/#variable` to start
+Reading in Variable mode. Web Fonts updates its sample and CSS together.
+Type Tester keeps its Normal/Display selector and continuous size slider.
+
+Without the variable assets, only the static weight and optical size
+controls appear. YAKU requires a font with that axis. Reload Vite after
+regenerating the fonts.
 
 ## Development
 

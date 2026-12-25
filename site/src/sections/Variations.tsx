@@ -1,27 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { APP_VERSION, HAS_VARIABLE, HAS_YAKU } from "../config";
-import { usePreviewFont } from "../usePreviewFont";
+import { useAxes } from "../useAxes";
+import { STOPS, WEIGHT_NAMES } from "../variable";
+import { AxisControls } from "./AxisControls";
 import { SectionHead } from "./SectionHead";
-import { Slider } from "./Slider";
-import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
-import { VariableControls } from "./VariableControls";
 
-type WeightCell = { sample: string; label: string; weight: number };
-
-const WEIGHTS: WeightCell[] = [
-  { sample: "あA1", label: "Thin", weight: 100 },
-  { sample: "いB2", label: "ExtraLight", weight: 200 },
-  { sample: "うC3", label: "Light", weight: 300 },
-  { sample: "えD4", label: "Regular", weight: 400 },
-  { sample: "おE5", label: "Medium", weight: 500 },
-  { sample: "かF6", label: "SemiBold", weight: 600 },
-  { sample: "きG7", label: "Bold", weight: 700 },
-  { sample: "くH8", label: "ExtraBold", weight: 800 },
-];
-
-const WEIGHT_NAMES: Record<number, string> = Object.fromEntries(
-  WEIGHTS.map(({ weight, label }) => [weight, label]),
-);
+const WEIGHT_SAMPLES = ["あA1", "いB2", "うC3", "えD4", "おE5", "かF6", "きG7", "くH8"];
 
 type CommandToken = string | { text: string; href: string };
 
@@ -64,14 +48,6 @@ const TOOLS: ToolBlock[] = [
   },
 ];
 
-type FontMode = "normal" | "display" | "variable";
-
-const MODES: { key: FontMode; label: string }[] = [
-  { key: "normal", label: "Normal" },
-  { key: "display", label: "Display" },
-  { key: "variable", label: "Variable" },
-];
-
 function CodeLine({
   className,
   children,
@@ -90,8 +66,8 @@ function CodeLine({
    - comment / tag-punct / tag-name / attr / string / selector / prop / value /
      punct — each rendered via .webfont__code-<type> in styles.css.
    - `hl` tags a token as a focus point for control-hover dimming:
-     - "url"    — the stylesheet URL (kept blue on radio AND slider hover)
-     - "family" — the font-family name (kept blue on radio hover)
+     - "url"    — the stylesheet URL (kept blue on toggle and slider hover)
+     - "family" — the font-family name (kept blue on toggle or static opsz hover)
      - "weight" — the font-weight number (kept blue on slider hover)
      CSS in styles.css decides which `hl-*` survives each hover state. */
 type HlKind = "url" | "family" | "weight";
@@ -207,20 +183,10 @@ function CssRule({
 }
 
 export function Variations() {
-  const [mode, setMode] = useState<FontMode>("normal");
-  const [weight, setWeight] = useState(400);
-  const [axes, setAxes] = useState(DEFAULT_AXES);
-  const families = {
-    normal: "Gen Interface JP",
-    display: "Gen Interface JP Display",
-    variable: VF_FAMILY,
-  };
-  const family = families[mode];
-  const { ref, shown, warm } = usePreviewFont(family, weight);
-  const previewStyle = shown.family === VF_FAMILY
-    ? variableStyle(axes)
-    : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
-  const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
+  const controls = useAxes();
+  const { ref, previewStyle, family, display, variable, values: axes } = controls;
+  const weight = axes.wght;
+  const linkFile = display ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
   // while it (or any part of it) is part of a non-collapsed selection so the
@@ -286,15 +252,15 @@ export function Variations() {
         <div className="variations__row">
           <span className="variations__caption">8 Weights</span>
           <div className="weights-grid">
-            {WEIGHTS.map(({ sample, label, weight }) => (
-              <div key={label} className="weights-grid__cell">
+            {STOPS.wght.map((weight, index) => (
+              <div key={weight} className="weights-grid__cell">
                 <span
                   className="weights-grid__sample"
                   style={{ fontWeight: weight }}
                 >
-                  {sample}
+                  {WEIGHT_SAMPLES[index]}
                 </span>
-                <span className="weights-grid__label">{label}</span>
+                <span className="weights-grid__label">{WEIGHT_NAMES[weight]}</span>
               </div>
             ))}
           </div>
@@ -337,50 +303,19 @@ export function Variations() {
 
         <div className="variations__row">
           <div className="webfont__controls">
-            <div className="radio-group">
-              {MODES.filter(({ key }) => key !== "variable" || HAS_VARIABLE).map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`radio${mode === key ? " radio--active" : ""}`}
-                  aria-pressed={mode === key}
-                  onPointerEnter={() => warm(families[key])}
-                  onFocus={() => warm(families[key])}
-                  onClick={() => setMode(key)}
-                >
-                  <span className="radio__circle" />
-                  {label}
-                </button>
-              ))}
-            </div>
-            {mode === "variable" ? (
-              <VariableControls value={axes} onChange={setAxes} />
-            ) : (
-              <Slider
-                kind="weight"
-                opsz={mode === "display" ? 32 : 14}
-                variable={false}
-                value={weight}
-                min={100}
-                max={800}
-                step={100}
-                onChange={setWeight}
-                label={WEIGHT_NAMES[weight]}
-                pillLabels={Object.values(WEIGHT_NAMES)}
-              />
-            )}
+            <AxisControls controls={controls} />
           </div>
           <pre className="webfont__code">
             <CodeLine>
-              <Tok type="comment">{mode === "variable" ? "<!-- Local preview · index.html -->" : "<!-- index.html -->"}</Tok>
+              <Tok type="comment">{variable ? "<!-- Local preview · index.html -->" : "<!-- index.html -->"}</Tok>
             </CodeLine>
             <CodeLine>
               <Tok type="tag-punct">{"<"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
               <Tok type="tag-punct">{">"}</Tok>
             </CodeLine>
-            {mode !== "variable" && <PreconnectLine />}
-            <LinkLine url={mode === "variable"
+            {!variable && <PreconnectLine />}
+            <LinkLine url={variable
               ? "./variable/vf.css"
               : `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${linkFile}`}
             />
@@ -393,7 +328,7 @@ export function Variations() {
             <CodeLine>
               <Tok type="comment">{"/* style.css */"}</Tok>
             </CodeLine>
-            {mode === "variable" && (
+            {variable && (
               <CssRule
                 selector={<Tok type="selector">body</Tok>}
                 family={family}
@@ -402,7 +337,7 @@ export function Variations() {
                 yaku={HAS_YAKU ? axes.yaku : undefined}
               />
             )}
-            {mode === "normal" && (
+            {!variable && !display && (
               <CssRule
                 selector={<Tok type="selector">body</Tok>}
                 family={family}
@@ -410,7 +345,7 @@ export function Variations() {
                 weightName={WEIGHT_NAMES[weight]}
               />
             )}
-            {mode === "display" && (
+            {!variable && display && (
               <CssRule
                 selector={
                   <>
