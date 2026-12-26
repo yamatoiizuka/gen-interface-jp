@@ -1,29 +1,32 @@
 """Tests for the webfont subsetting plan + helpers in webfont/build.py.
 
-The functions under test all run *before* the actual `fontTools.subset`
-call: they decide which codepoints land in which slice, what the slice
-files are named, and what `unicode-range:` declarations the CSS will
-emit. A bug in any of these silently rewrites the public CSS surface —
-file names that npm consumers reference (`400.css`), `unicode-range:`
-guards that determine which WOFF2 chunk the browser fetches, and
-non-overlap of slices (a codepoint living in two slices forces the
-browser to download both chunks for one character).
-
-The actual `fontTools.subset` call is not exercised here — that's
-covered indirectly by the `make webfont` integration step, and unit-
-testing fontTools' own behavior is out of scope.
+The base partition determines file names and CSS unicode-range guards.
+Check kana coverage in both the CSS plan and real WOFF2s.
 """
 
-import pytest
+import io
+from argparse import Namespace
 
+import pytest
+import uharfbuzz as hb
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.ttLib import TTFont
+
+from conftest import NOTO_VARIABLE_PATH
+from font.build import NORMAL_VERTICAL_TRACKING, _apply_vertical_tracking
 from webfont.build import (
+    KANA_MARKS,
+    DEFAULT_GOOGLE_JAPANESE_SLICE,
     build_google_japanese_subset_plan,
     build_subset_plan,
+    build_woff2_subset,
     format_unicode_range,
     is_han_codepoint,
     jis_row_codepoints,
+    kana_pairs,
     merge_codepoints_to_ranges,
     parse_slicing_strategy,
+    select_subset_plan,
     weight_css_filename,
 )
 
@@ -427,9 +430,7 @@ class TestGoogleJapaneseSubsetPlan:
             "google-japanese-002",
         ]
 
-    def test_slices_are_non_overlapping(self, tmp_path):
-        # Same hard requirement as build_subset_plan — no codepoint may
-        # land in two slices (browser would double-fetch).
+    def test_base_slices_are_non_overlapping(self, tmp_path):
         strategy = self._write_strategy(tmp_path, [
             [0x20, 0x3042, 0x4E00],
             [0x41, 0x3042, 0x4E00],  # overlapping with first
@@ -444,3 +445,65 @@ class TestGoogleJapaneseSubsetPlan:
             current = set(item.codepoints)
             assert not (seen & current)
             seen.update(current)
+
+    def test_kana_clusters_share_a_face(self, tmp_path):
+        args = Namespace(
+            strategy="google-japanese",
+            google_japanese_slice=DEFAULT_GOOGLE_JAPANESE_SLICE,
+            no_remaining=False,
+            remaining_slices=8,
+        )
+        source = tmp_path / "tracked.ttf"
+        with TTFont(NOTO_VARIABLE_PATH) as font:
+            original = build_google_japanese_subset_plan(font.getBestCmap())
+            plan = select_subset_plan(args, font)
+            pairs = kana_pairs(font)
+            # Untracked Noto gives isolated marks zero vertical advance even
+            # when shaped correctly. Apply the same tracking as the build.
+            _apply_vertical_tracking(font, NORMAL_VERTICAL_TRACKING)
+            font.save(source)
+
+        assert len(pairs) == 82
+        assert sum(cp is not None for cp in pairs.values()) == 58
+        changed = [i for i, item in enumerate(plan) if item != original[i]]
+        assert changed == [53, 61, 119]
+
+        def shape(font, text, direction):
+            buf = hb.Buffer()
+            buf.add_str(text)
+            buf.guess_segment_properties()
+            buf.direction = direction
+            hb.shape(font, buf)
+            result = []
+            for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+                assert info.codepoint != 0
+                # Subsetting renumbers glyphs and strips names.
+                pen = RecordingPen()
+                font.draw_glyph_with_pen(info.codepoint, pen)
+                result.append((pen.value, pos.x_advance, pos.y_advance, pos.x_offset, pos.y_offset))
+            return result
+
+        full = hb.Font(hb.Face(source.read_bytes()))
+        for i in changed:
+            points = set(plan[i].codepoints)
+            path = tmp_path / f"{i}.woff2"
+            build_woff2_subset(source, path, points)
+            with TTFont(path) as subset:
+                # Model Chromium's unicode-range filter before shaping.
+                for table in subset["cmap"].tables:
+                    table.cmap = {cp: g for cp, g in table.cmap.items() if cp in points}
+                subset.flavor = None
+                data = io.BytesIO()
+                subset.save(data)
+            face = hb.Font(hb.Face(data.getvalue()))
+            texts = []
+            for (base, mark), composed in pairs.items():
+                if base in original[i].codepoints:
+                    texts.append(chr(base) + chr(mark))
+                    if composed is not None:
+                        texts.append(chr(composed))
+            texts.extend(chr(m) for m in KANA_MARKS & points)
+            for text in texts:
+                for direction in ("ltr", "ttb"):
+                    expected = shape(full, text, direction)
+                    assert shape(face, text, direction) == expected, (i, text, direction)

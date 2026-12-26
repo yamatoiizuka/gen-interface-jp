@@ -4,10 +4,11 @@ This is the landing and font inspection site for Gen Interface JP. It covers
 weight and family comparisons, reading samples, HarfBuzz shaping checks, and
 the GitHub Release download entry point.
 
-The site loads the published web font CSS from npm through jsDelivr:
+Static mode loads the npm package version from `pyproject.toml` through jsDelivr.
+Vite replaces `%APP_VERSION%` in `index.html` at build time.
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@%APP_VERSION%/cdn/all.css">
 ```
 
 Local `dist/ttf/` outputs are not required for site development or
@@ -52,7 +53,7 @@ To run directly inside `site/`:
 npm run dev
 ```
 
-Local `dist/` outputs are not required.
+Without generated Micro assets, this starts a static-only preview.
 
 ## Build
 
@@ -64,7 +65,9 @@ make site
 small checked-in TTF subsets before Vite bundles the site.
 
 `make site` writes the Vite static build to `site/dist/`, which is also the
-GitHub Pages artifact uploaded by `.github/workflows/pages.yml`. It includes the local Micro preview.
+GitHub Pages artifact. The Pages workflow installs dependencies, lints the site,
+runs `make preview` (static TTFs plus `make site`) and runs pytest before deployment.
+Pull requests run the same checks and skip deployment.
 
 ## Download URL
 

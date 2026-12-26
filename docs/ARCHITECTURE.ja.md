@@ -2,7 +2,7 @@
 
 ## 静的版と可変版の生成
 
-`make preview` は静的版16本と可変版を含むデモサイトをローカルで生成する。
+`make preview` は静的版16本、可変版の Web フォント、デモサイトをローカルで生成する。
 静的版と可変版は `font.build` の和文計算を共有し、それぞれ単独で生成できる。
 
 ```text
@@ -14,7 +14,7 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/ → site/dist/variable/
+                           └─ webfont.variable → micro/webfont/
 ```
 
 ### 1. マスター生成と合成
@@ -36,6 +36,68 @@ Noto Sans JP Variable
    YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
    左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
+```
+WEIGHTS の各ウェイトに対して:
+  → font-baker bake: variable Noto → static TTF
+                    (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
+                    inheritBase で designer/OFL/version を継承
+                    weight だけを上書き。bake はファミリーに依存しない
+                    ため、両ファミリーで再利用する
+そのウェイトの FAMILIES 各ファミリーに対して:
+  → Inter source を選択:
+      - ExtraLight から Bold は vendor の static Inter/InterDisplay TTF
+      - Thin と ExtraBold は InterVariable.ttf から static instance を生成:
+          Gen Interface JP         : opsz=14, wght=125 / 775
+          Gen Interface JP Display : opsz=32, wght=125 / 775
+        生成後の static instance は usWeightClass 100 / 800 に戻し、
+        公開ウェイト名の metadata が内部 wght 座標に引きずられない
+        ようにする。
+  → 共有 inst を読み込み、Noto Variable の baseline palt / vhal を active
+    2048-UPM build grid へ scale して使う
+  → ss09 約物を除き Noto の palt エントリを全量で焼き込み
+    ss09 約物は 34% を base に焼き、66% を ss09 残差として保持
+    (palt なしグリフはメトリクス維持)
+  → make_proportional で palt → hmtx に焼き込み (ss09 約物は reduced_palt)
+    palt/vpal/halt/vhal/vkrn を削除; 横方向の palt 残差と baseline vhal
+    record を final ss09 用に保持し、縦方向の vpal/vkrn 挙動は公開しない
+  → _apply_tracking で advance を広げ LSB を半分シフト
+    kana / 句読点は reverse cmap で分類
+    ただし family["trackingIgnore"] の連続・隙間なし記号は除外
+  → normal family では Inter merge 前の Noto 中間 font に対し、
+    和文縦組み glyph の vmtx advance に +9 設計 units を加える;
+    Display は +0 のまま
+  → _apply_glyph_spacing で family["glyphSpacing"] の個別調整を適用
+  → _strip_extreme_glyphs で縦組み用繰り返し記号 〱-〵 を無効化
+    (1000-UPM 設計値: yMax > 1200 / yMin < -400)
+  → font-baker merge: Inter source + proportional Noto
+                     subFont.excludeCodepoints = SUB_EXCLUDE_CODEPOINTS で
+                     日本語慣習記号 (① Ⓐ ※ ◯ …) は Noto を維持
+                     glyph-name collision (Inter U+0298 と Noto U+25CE が
+                     共に `uni25CE`) も font-baker が自動 rename
+                     family/weight を「Gen Interface JP …」に刻印
+                     output.upm=2048 で Inter ネイティブグリッドを維持
+                     metricsSource=sub で Inter 基準の hhea を採用
+                     project version を name metadata に刻印
+                     manufacturer / manufacturerURL を刻印
+  → merge 後の TTF を一度だけ読み込み、メモリ上で patch して最後に 1 回
+    保存する: まず GSUB/GPOS coverage を merge 後の glyph ID 順に正規化
+    (fontTools reorderGlyphs) し、Noto Variable の元の点列から
+    Noto 由来のグリフの輪郭と縦原点を計算する
+  → final glyph 名に対して yakumono-only ss09 を生成: 横方向 alternate は
+    palt 残差、縦組み form alternate は baseline vhal の全量を使う;
+    optional spacing 無効時の縦組みは基本の全角ベタ組を維持
+  → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
+    CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
+    意図的に生成しない
+  → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
+    default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
+    Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
+    selector や ZWJ が来たとき、literal なコンポーザーが tofu 表示するのを防ぐ。
+    format 14 UVS は変更しない
+  → 保存後に再読込して final TTF の整合性を検証: .notdef が GID 0、
+    maxp count、cmap target、composite component、GSUB/GPOS compile
+```
+
 ### 縦組みの YAKU
 
 静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
@@ -54,8 +116,20 @@ YAKU の変形を加えない。`vhal` は静的版との差だけを詰める�
 `text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
 置換先を使い、併用時も二重に詰めない。
 
-Safari では縦組みの83%固定を前提にする。Playwright WebKit 27.2 では DOM の
-範囲が変わっても描画は既定値に留まった。横組みでの `vhal` 強制は保証外。
+縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
+縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
+`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+
+YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
+両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
+66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
+たとえば 400/14 の「（」の送りは964に対して965になる。
+
+Playwright WebKit 27.2 では DOM の範囲が変わっても描画は既定83%に留まり、
+静的 Regular と可変 Micro の両方で `vhal` を指定しても描画位置が変わらなかった。
+Safari では可変版の縦組みは83%固定、`vhal` と行頭の詰めも効かない前提で使う。
+横組みでの `vhal` 強制は保証外。Chromium の行中の詰めは文字列と幅に依存する。
+[WebKit と Chromium の測定条件](VARIABLE_DELIVERY.ja.md#縦組みとブラウザ)を参照。
 
 Chromium の縦組みでは、既定以外のウェイトで字がずれる。Blink は縦原点を
 「そのウェイトの輪郭の上端＋既定の `vmtx` の上余白」で決め、gvar の仮想点を
@@ -63,7 +137,7 @@ Chromium の縦組みでは、既定以外のウェイトで字がずれる。Bl
 800 で約6%、漢字と約物はそれより小さい。正立の欧文は、既定の `hmtx` の幅で
 中央を決めるため横にもずれる。OTS は `CFF ` 表のないフォントから VORG を
 落とすので、一定の原点を渡す手段はない。Noto Sans JP Variable も同じ挙動。
-HarfBuzz と WebKit は正しい。縦組みの位置を厳密にそろえる場合は静的版を使う。
+HarfBuzz と WebKit は縦原点の変化を反映する。縦組みの位置を厳密にそろえる場合は静的版を使う。
 
 詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
 
@@ -325,8 +399,12 @@ base metrics は merge 時に一度だけ scale
 alternate を作り、baseline `vhal` から縦組み form の `vmtx` delta を持つ
 alternate を作って、UI 名「約物半角」の `ss09` stylistic set を生成する。
 既存の横方向 PairPos kerning は `.ss09` alternate にも拡張するため、substitution
-後も `kern` は効き続ける。横方向 alternate は元 glyph の `vmtx` record を
-コピーし、縦組み form alternate は vhal の advance / placement 全量を適用する。
+後も `kern` は効き続ける。横・縦の調整後、`ss09` の元 glyph と複製だけを対象に、
+それぞれの `USE_MY_METRICS` を調べる。部品と複合 glyph の横送り、
+横原点（xMin − 左サイドベアリング）、縦送り、縦原点（yMax ＋ 上サイドベアリング）のいずれかが違えば、継承フラグを外す。
+輪郭と元のメトリクス表は変えず、元 glyph と複製が自身の値を使えるようにする。
+横方向 alternate は元 glyph の `vmtx` record をコピーし、
+縦組み form alternate は vhal の advance / placement 全量を適用する。
 `ss09` を追加した後は GSUB `FeatureList` を
 `FeatureTag` 順に戻し、LangSys の feature index を再マップする。lookup order
 は変更しない。
@@ -393,9 +471,26 @@ Inter の Latin 専用挙動 (各行のグリフに応じた行高動的調整) 
 あたり約 5 MB)。`webfont.build` は各ウェイトを Unicode の範囲で
 スライスし、各スライスに対して `unicode-range:` 付き `@font-face` を 1 つ
 出す。ブラウザはページのテキストが参照したチャンクだけをダウンロードする。
-ここも `unicode-range` というユーザー向けコードポイント方針なので cmap
-起点で計画し、各 WOFF2 内で必要な alternate / positioning data は
-`fontTools.subset` の layout closure に任せる。
+
+cmap の分割後、基底のかなと濁点・半濁点 (U+3099 / U+309A) の組を、GSUB の
+`ccmp` 合字規則 (24 組) と cmap の符号位置を NFD で 2 字に分解した結果
+(58 組) から集める。結合文字と、存在する場合は合成済みの字を、基底の
+スライスの CSS `unicode-range` と WOFF2 の両方に加える。元のスライスにも残す。
+合成字形のない組（む゙・モ゙、ㇰ〜ㇿ＋濁点など）は対象外とする。
+
+HarfBuzz は GSUB の前に正規合成することがある。Chromium では、合成済みの字を
+基底の WOFF2 だけに加えた段階では 5 組が合成されなかった。基底の CSS 範囲にも
+U+3094 と U+30F7〜U+30FA を加えると、5 組とも合成された。これらの字を直接
+入力した場合は、どちらのスライスでも横組み・縦組みともにグリフ・送り・位置が
+一致する。
+
+全体のフォントは Inter の GDEF の分類を引き継ぐが、濁点・半濁点は未分類のまま。
+053・061・119 に分類済みのグリフがないと、fontTools は GDEF の
+`GlyphClassDef` を削除する。すると HarfBuzz が濁点・半濁点をマークと推定し、
+単独で縦組みしたときの送りをゼロにして字間調整分が失われる。
+このため WOFF2 内に U+0301（分類 3）を残し、CSS の範囲には加えない。
+
+各 WOFF2 内の layout closure は `fontTools.subset` に任せる。
 この layout closure により final font の GSUB `ss09` と GPOS `halt` / `vhal` は
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が
 両 writing mode で有効になる。`chws` と `vchw` は引き続き存在しない。
@@ -409,9 +504,8 @@ Inter の Latin 専用挙動 (各行のグリフに応じた行高動的調整) 
 ### ストラテジー
 
 - **`google-japanese`** *(デフォルト)* — Google Fonts の日本語スライス
-  方式 (`vendor/nam-files/slices/japanese_default.txt`) を再現。Google
-  ホスティングの Noto と同じチャンク境界を使うので、カバレッジとキャッシュ
-  挙動が既存の日本語サイトと整合する。
+  方式 (`vendor/nam-files/slices/japanese_default.txt`) に従い、最初の分割には
+  Google が配信する Noto と同じチャンク境界を使う。
 - **`gen`** — 手動設計のプラン: Latin / kana / 句読点 / JIS 16-92 区 /
   残余漢字を `extra_han_slices` で均等分割。
 
@@ -480,9 +574,11 @@ version record を刻印するため、フォント本体とリリース成果�
 残りを8分割する。全体版が1字に合成するかな82組（ccmp 24、正規合成58）は、
 基底の面の WOFF2 と unicode-range の両方に濁点・半濁点と符号化済みの合成字を入れる。
 053・061・119に計7件を追加する。結合文字のある分割先では GDEF のマーク分類を保つ。
-Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
-`site/dist/variable/` に収録する。静的サンプルは公開済みの jsDelivr CSS を使う。
-Pages の CI は npm ci、lint、make preview、pytest の順で生成物を検証する。
+`make variable-webfont` で `dist/variable/micro/webfont/` に CSS と132本を生成する。
+`make site` と `make serve` はともに `variable-webfont` に依存する。
+Vite は開発時に CSS と参照先のサブセットを `./variable/` で配信し、本番ビルドでは `site/dist/variable/` にコピーする。
+Reading と Web Fonts ではこの可変版と jsDelivr で公開中の静的版を切り替えられる。
+Pages は依存関係のインストールとサイトの lint を済ませ、`make preview` の後に pytest で生成物を検証する。
 
 `site/index.html` には `https://gen.typesetting.jp/` の Google Search Console
 所有権確認用メタタグを含む。URL 検査と再インデックス申請を引き続き利用できる
@@ -515,7 +611,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
 - **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
-  縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した 0.8.1 と比較する。
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、main の dd28a38 (#44, baker 0.4.12) でビルドした TTF と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
@@ -535,11 +631,19 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
   メタデータ、CSS エントリポイントの root 配置)。
 - **`tests/test_webfont_build.py`** — コードポイント範囲のマージ、
   unicode-range のフォーマット (5 桁含む)、JIS 区 → コードポイント、
-  サブセット計画の配置 / 非重複 / 完全カバレッジ、Google-Japanese
+  初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、Google-Japanese
   ストラテジーパーサーのエッジケース (コメント内 `}` を含む)。
 
 可変版のテストは全8ウェイトの direct との一致、軸端、halt、縦組み、サブセットの範囲・カーニングを検査する。
 旧静的版との比較だけは `dist-baseline/ttf-0.8.1/` を必要とする。
+
+| ファイル | テスト数 | 検証内容 |
+|---|---|---|
+| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
+| `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
+| `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
+| `test_webfont_build.py` | 43 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、ストラテジーパーサーのエッジケース |
 
 ## コマンド
 
@@ -548,7 +652,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `make masters` | direct と調整済み和文を生成 |
 | `make variable` | 共通マスターから Micro まで生成 |
 | `make variable-webfont` | 可変サブセットと CSS を生成 |
-| `make preview` | 静的版と可変版を含むサイトを生成 |
+| `make preview` | 静的版16本、可変版の Web フォント、デモサイトを生成 |
 | `make font` | `FONT_JOBS ?= 4` (ウェイトごとに 1 job) で全ファミリー × 全ウェイトの TTF を生成 |
 | `make verify-edge-instances` | Thin / ExtraBold をビルドし、InterVariable edge instance と final TTF metadata を検証 |
 | `make webfont` | unicode-range サブセットを生成 (`font` 依存) |
@@ -573,7 +677,7 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — コンポジットフォントマージエンジン。
+- `ofl-font-baker` (>= 0.4.12) — コンポジットフォントマージエンジン。
   `metadataMode` で base / sub の identity を継承する。Stage 1 (bake) と
   Stage 3 (merge) を駆動。0.4.0 で `subFont.excludeCodepoints` と
   glyph-name collision rename が追加され、merge 段で日本語慣習記号を
@@ -592,6 +696,12 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 - `pytest` (>= 9.1.1) — テストランナー。
 - `uharfbuzz` (>= 0.57.0) — shaping テストを skip せず実行するための開発依存。
 
+0.4.12 は言語系ごとに同じタグの機能を統合するため、Noto と Inter の
+両方の `ccmp` が働く。Inter の GDEF 分類とマーク集合も引き継ぎ、
+結合記号の送りや合字処理に使う。コピーした Inter の字には共通の
+縦原点を与える。和文の字面縮小とベースライン移動に合わせた
+縦メトリクスの調整は引き続き Gen 側で行う。
+
 0.4.11 は性能改善リリース: merge 後のフォントを 1 回だけ保存し
 (hb.repack の kern フォールバック判定は GPOS のみをコンパイルして確認)、
 Latin lookup の重複 deep copy を省き、glyph order の二乗オーダーのループを
@@ -603,8 +713,7 @@ Latin lookup の重複 deep copy を省き、glyph order の二乗オーダー�
 ### Node.js (サイトのみ)
 
 - `vite` — ビルドツール / 開発サーバー。
-- サイトは webfont のソースには依存しない — jsDelivr 経由で公開済み npm
-  パッケージを読み込む。
+- Micro の CSS がない状態で Vite を直接起動すると、jsDelivr の静的版だけを表示する。
 
 ### 再現可能な開発環境
 

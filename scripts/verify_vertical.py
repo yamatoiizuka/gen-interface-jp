@@ -5,9 +5,8 @@ from itertools import product
 
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
 
-from font.build import _vertical_body_glyphs
+from font.build import RUNTIME_PALT_BASE_SCALE, _vertical_body_glyphs
 from font.noto_master import MASTER
 from font.variable import GRID, VF, location, noto_positions
 from font.variable_micro import OUTPUT as MICRO
@@ -75,15 +74,12 @@ def verify_grid(source):
             for term in font["gvar"].variations[name]:
                 if "YAKU" in term.axes:
                     assert not any(term.coordinates[-2:]), name
-        dot = font.getBestCmap()[0x2027]
-        components = getattr(font["glyf"][dot], "components", ())
-        inherited = any(c.flags & USE_MY_METRICS for c in components)
     vf = hb.Font(hb.Face(data.getvalue()))
     reference = hb.Font(hb.Face(VF.read_bytes()))
     maxima = Counter()
     advance_errors = Counter()
-    known = Counter()
-    for w, o, y in product((100, 400, 800), (8, 14, 32), (50, 60, 70, 83, 90, 100)):
+    locations = list(product((100, 400, 800), (8, 14, 32), (50, 60, 66.5, 70, 83, 90, 100)))
+    for w, o, y in locations:
         reference.set_variations(dict(wght=w, opsz=o))
         vf.set_variations(dict(wght=w, opsz=o, YAKU=y))
         for mode in ("vert", "vhal", "ss09", "ss09 vhal"):
@@ -99,21 +95,16 @@ def verify_grid(source):
                 advance_errors[mode, y] = max(advance_errors[mode, y], round(abs(advance), 6))
                 upper = -dy - ext.y_bearing - (top - ref.y_bearing - shift * fraction)
                 left = dx + ext.x_bearing - (ref.x_bearing - x)
-                # #44 removes the inherited component origin from both glyphs.
-                if n == dot and inherited:
-                    missing = shift if "ss09" in mode else round(shift * .34)
-                    known[mode, missing] += 1
-                    upper -= missing
                 for key, delta in (("advance", advance), ("top", upper), ("left", left)):
                     maxima[mode, key] = max(maxima[mode, key], round(abs(delta), 6))
                 assert max(abs(advance), abs(upper), abs(left)) <= 1, (
                     n, mode, w, o, y, advance, upper, left)
-                if fraction == 1:
+                if fraction == 1 and (mode != "vhal" or y != 66.5):
                     assert -ay == half
                 if fraction == 0:
                     assert -ay == height
     print(source, "max advance error by mode and YAKU", dict(advance_errors))
-    print(source, len(names), "x 54", dict(maxima), "#44", dict(known))
+    print(source, len(names), "x", len(locations), dict(maxima))
 
 
 def verify(source):
@@ -129,7 +120,10 @@ def verify(source):
                 for n, v in position_values(base, "vhal")[1].items():
                     if n in names:
                         gid = vf.getGlyphID(n)
-                        cuts[gid] = round(-v.YAdvance * .34), round(v.YPlacement * .34)
+                        cuts[gid] = (
+                            round(-v.YAdvance * RUNTIME_PALT_BASE_SCALE),
+                            round(v.YPlacement * RUNTIME_PALT_BASE_SCALE),
+                        )
         ends = {size: non_body_origins(vf, names, size) for size in (14, 32)}
         ids = [vf.getGlyphID(n) for n in names]
         chars = sorted(cp for cp, name in vf.getBestCmap().items() if name in names)

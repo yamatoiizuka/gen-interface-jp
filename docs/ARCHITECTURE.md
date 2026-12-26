@@ -2,7 +2,7 @@
 
 ## Static and variable builds
 
-`make preview` builds 16 static fonts and the local demo site with variable fonts.
+`make preview` builds 16 static fonts, variable web fonts and the local demo site.
 Both paths use the same Japanese geometry functions in `font.build`. Each can run independently.
 
 ```text
@@ -14,7 +14,7 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/ → site/dist/variable/
+                           └─ webfont.variable → micro/webfont/
 ```
 
 ### 1. Build masters and combine scripts
@@ -41,6 +41,69 @@ Noto Sans JP Variable
    For YAKU glyphs without vertical alternates, `vert` and `vrt2` select fixed-width copies
    with averaged horizontal phantom deltas to preserve vertical centering.
 
+```
+For each weight in WEIGHTS:
+  → font-baker bake: variable Noto → static TTF
+                    (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
+                    inheritBase passes designer/OFL/version
+                    through; only weight is stamped. The bake does not
+                    depend on the family, so both families reuse it.
+For each family in FAMILIES at that weight:
+  → choose Inter source:
+      - ExtraLight through Bold use vendor static Inter/InterDisplay TTFs
+      - Thin and ExtraBold are instantiated from InterVariable.ttf:
+          Gen Interface JP         : opsz=14, wght=125 / 775
+          Gen Interface JP Display : opsz=32, wght=125 / 775
+        The generated static instances are stamped back to usWeightClass
+        100 / 800 so output metadata follows the public weight names, not
+        the internal wght-axis coordinates.
+  → load the shared inst, read baseline palt and vhal from Noto Variable and scale
+    both to the active 2048-UPM build grid
+  → bake Noto palt at full strength except ss09 yakumono,
+    whose palt is split into a 34% baked base + 66% ss09 residual
+    (glyphs without palt keep metrics)
+  → make_proportional bakes palt → hmtx (ss09 yakumono via reduced_palt)
+    and removes palt/vpal/halt/vhal/vkrn;
+    horizontal palt residuals and baseline vhal records are held for final
+    ss09 alternates while vertical vpal/vkrn behavior is not exposed
+  → _apply_tracking widens advances + half-balances LSB
+    using reverse-cmap kana / punctuation classification
+    except repeatable no-gap symbols in family["trackingIgnore"]
+  → normal-family vertical tracking adds +9 design units to Japanese
+    vmtx advances before the Inter merge; Display stays at +0
+  → _apply_glyph_spacing applies family["glyphSpacing"] sidebearing tweaks
+  → _strip_extreme_glyphs neutralises vertical iteration marks 〱-〵
+    (1000-UPM design thresholds: yMax > 1200 / yMin < -400)
+  → font-baker merge: Inter source + proportional Noto
+                     subFont.excludeCodepoints = SUB_EXCLUDE_CODEPOINTS
+                     keeps CJK-conventional symbols on Noto;
+                     font-baker also auto-renames glyph-name collisions
+                     (e.g. Inter U+0298 vs Noto U+25CE both `uni25CE`)
+                     family/weight stamped to "Gen Interface JP …"
+                     output.upm=2048 preserves Inter's native grid
+                     metricsSource=sub anchors hhea on Inter
+                     project version stamped into name metadata
+                     manufacturer / manufacturerURL stamped
+  → load the merged TTF once and patch it in memory (saved once at the
+    end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
+    (fontTools reorderGlyphs), then write Noto outlines and vertical origins
+    directly from the Noto variable source
+  → install yakumono-only ss09 against final glyph names: horizontal
+    alternates use palt residuals, while vertical-form alternates use full
+    baseline vhal deltas; without optional spacing, vertical writing stays
+    on the basic full-width grid
+  → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
+    so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
+    chws and vchw are intentionally absent
+  → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
+    and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
+    prevent literal composers from rendering tofu for emoji variation
+    selectors or ZWJ after a base text symbol resolved to Gen Interface JP;
+    format 14 UVS data is not modified.
+  → save, then reload and validate final TTF integrity: .notdef at GID 0,
+    maxp count, cmap targets, composite components, and GSUB/GPOS compilation
+```
+
 ### Vertical YAKU
 
 Static faces use full vertical advances. For the 44 glyphs covered by
@@ -60,9 +123,23 @@ phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
-27.2 the painted text stayed at the default even when DOM ranges changed.
-Forcing `vhal` in horizontal text is unsupported.
+Vertical coverage follows static `vhal`. Only horizontal YAKU affects
+！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+and the covered vertical forms in U+FE10–FE48. With `vert` off, the
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+Without it, the residual alone misses half height away from 83.
+The two lookups round separately. At 66.5 HarfBuzz can differ from
+static `vhal` by one unit in both advance and vertical position
+(965 instead of 964 for （ at 400/14). The two lookups share the same
+negative and positive YAKU regions in GDEF.
+
+Playwright WebKit 27.2 painted the default 83% even when DOM ranges changed.
+Explicit `vhal` did not move the ink in static Regular or Micro. In Safari,
+plan for fixed vertical spacing in Micro without `vhal` or line-start trimming.
+Horizontal `vhal` is unsupported. Chromium selects internal punctuation
+according to context and width. See [browser measurements](VARIABLE_DELIVERY.md#vertical-yaku).
 
 Chromium shifts vertical glyphs at non-default weights. Blink computes the
 vertical origin as the top of the instance outline plus the default
@@ -71,8 +148,7 @@ drops by its yMax change from Thin: about 3% of the em for kana at 400 and
 6% at 800, less for kanji and punctuation. Upright Latin also shifts
 sideways because the default `hmtx` width centres it. OTS drops VORG from
 fonts without a `CFF ` table, so a constant origin cannot be supplied.
-Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit are
-correct. Use the static fonts where vertical text must be exact.
+Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit track the vertical origin. Use the static fonts where vertical text must be exact.
 
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
@@ -350,7 +426,13 @@ alternates from the former palt residual and vertical-form alternates whose
 `vmtx` deltas come from baseline `vhal`, then installs an `ss09` stylistic set
 with the UI name "約物半角". Existing horizontal PairPos kerning is extended
 to those alternates so `kern` continues to apply after substitution.
-Horizontal alternates copy their source glyphs' `vmtx` records, while
+After both sets of adjustments, the build checks `USE_MY_METRICS` only on
+each `ss09` source and its alternate, independently. It clears the flag
+when the component and composite differ in advance width, horizontal
+origin (xMin − left side bearing), advance height or vertical origin
+(yMax + top side bearing). This lets the source and its copy
+use their own metrics without moving outlines or rewriting the source tables.
+Horizontal alternates copy the source `vmtx` record, while
 vertical-form alternates apply the full vhal advance/placement delta. After `ss09` is
 appended, the GSUB `FeatureList` is sorted back into `FeatureTag` order and
 all LangSys feature indices are remapped; lookup order is left untouched.
@@ -417,9 +499,29 @@ The TTF/WOFF2 outputs from `font.build` are too large to load whole on
 the web (~5 MB WOFF2 per weight). `webfont.build` slices each weight
 along Unicode ranges and emits one `@font-face` rule per slice with a
 `unicode-range:` guard. Browsers download only the chunks the page text
-references. The plan is cmap/codepoint-driven because `unicode-range` is a
-user-facing character policy; `fontTools.subset` performs the layout closure
-needed to retain referenced alternates and positioning data inside each WOFF2.
+references.
+
+After partitioning the cmap, the planner groups kana bases with U+3099 or
+U+309A. It combines GSUB `ccmp` ligature inputs (24 pairs) with two-character
+NFD decompositions of cmap entries (58 pairs). The planner adds the mark and any
+precomposed character to both the base slice's CSS `unicode-range` and its
+WOFF2. Both characters also remain in their original slices.
+Pairs without a combined glyph, such as む゙, モ゙ or ㇰ–ㇿ with dakuten, are outside this rule.
+
+HarfBuzz can compose the pair before GSUB. In Chromium, storing the
+composition in the WOFF2 alone left five pairs uncomposed. Including
+U+3094 and U+30F7–U+30FA in the base CSS ranges fixed all five. For
+direct input, both copies yield the same glyph, advances and offsets
+in horizontal and vertical text.
+
+The full font inherits Inter’s GDEF classes but leaves both kana marks
+unclassified. Without a classified glyph in slices 053, 061 and 119,
+fontTools drops GDEF `GlyphClassDef`. HarfBuzz then infers mark status
+and zeros the vertical advance of an isolated kana mark, losing tracking.
+Keeping U+0301 (class 3) in the WOFF2 preserves the table without
+extending the CSS range.
+
+`fontTools.subset` performs layout closure inside each WOFF2.
 That layout closure preserves the final font's GSUB `ss09` and GPOS
 `halt`/`vhal` records in the relevant subsets, enabling Chromium
 `text-spacing-trim` in both writing modes in the shipped webfonts; `chws` and
@@ -436,8 +538,7 @@ webfont task fan-out (issue #33).
 
 - **`google-japanese`** *(default)* — replays Google Fonts' Japanese
   slicing strategy (`vendor/nam-files/slices/japanese_default.txt`).
-  Same chunk boundaries as Google's hosted Noto, so coverage and cache
-  behaviour match what users already encounter on most Japanese sites.
+  The initial partition follows Google's hosted Noto boundaries.
 - **`gen`** — hand-tuned plan: Latin / kana / punct / JIS row 16-92 /
   remaining Han split into `extra_han_slices` even chunks.
 
@@ -510,9 +611,13 @@ For 82 single-glyph kana sequences (24 ccmp, 58 canonical), the base face
 includes the mark and any encoded composition in both WOFF2 and unicode-range.
 This adds seven entries across 053, 061 and 119. Chromium filters cmap
 lookups during shaping. Slices with combining marks retain a GDEF mark class.
-Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
-`site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
-npm ci, lint, make preview and pytest in that order to test generated artifacts.
+`make variable-webfont` writes CSS and 132 WOFF2 files to `dist/variable/micro/webfont/`.
+Both `make site` and `make serve` depend on `variable-webfont`. Vite serves the
+CSS and referenced subsets at `./variable/` during development and copies them
+to `site/dist/variable/` for production. Reading and Web Fonts switch between
+these files and the published static fonts on jsDelivr.
+Pages installs dependencies, lints the site, runs `make preview` and then
+runs pytest against the generated files.
 
 `site/index.html` includes the Google Search Console ownership verification
 meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
@@ -546,7 +651,7 @@ Tests live under `tests/`, split by surface:
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
 - **`scripts/verify_static_rounding.py`** compares the full static matrix with
-  a saved 0.8.1 tree, including point errors with fractional shifts, vertical origins, table
+  a saved main build at dd28a38 (#44, baker 0.4.12), including point errors with fractional shifts, vertical origins, table
   changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
@@ -565,12 +670,20 @@ Tests live under `tests/`, split by surface:
   layout including `files` glob, generated README, `cdn/*.css` entrypoints,
   and license metadata that jsDelivr / `npm publish` consume.
 - **`tests/test_webfont_build.py`** — codepoint range merging, unicode-range
-  formatting, JIS row → codepoint mapping, subset plan non-overlap +
-  per-bucket placement, Google-Japanese strategy parsing including the
+  formatting, JIS row → codepoint mapping, base partition and kana mark overlap,
+  WOFF2 layout retention, Google-Japanese strategy parsing including the
   closing-brace-inside-comment edge case.
 
 Variable tests check all direct knots, clamping, halt, vertical shaping, CSS ranges
 and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8.1/`.
+
+| File | Tests | Verifies |
+|---|---|---|
+| `test_font_build.py` | 116 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
+| `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
+| `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
+| `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
 
 ## Commands
 
@@ -579,7 +692,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `make masters` | Build direct and adjusted Japanese masters |
 | `make variable` | Build through Micro from the direct masters |
 | `make variable-webfont` | Generate Micro subsets and CSS |
-| `make preview` | Build static fonts and the variable demo site |
+| `make preview` | Build static fonts, variable web fonts and the demo site |
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |
@@ -604,7 +717,7 @@ flow.
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — Composite font merge engine. Inherits
+- `ofl-font-baker` (>= 0.4.12) — Composite font merge engine. Inherits
   base/sub identity records via `metadataMode`. Drives Stage 1 (bake)
   and Stage 3 (merge) of the build pipeline. 0.4.0 added
   `subFont.excludeCodepoints` and glyph-name collision rename, used by
@@ -625,6 +738,12 @@ flow.
 - `pytest` (>= 9.1.1) — Test runner.
 - `uharfbuzz` (>= 0.57.0) — Development dependency so shaping tests run rather than skip.
 
+Version 0.4.12 combines features with the same tag per language system,
+so both Noto and Inter `ccmp` lookups run. It preserves Inter's GDEF
+classes and mark sets for mark positioning and ligature processing,
+and gives copied Inter glyphs a common vertical origin. Gen still adjusts
+Japanese vertical metrics for outline scaling and the baseline shift.
+
 Version 0.4.11 is a performance release: it saves the merged font once
 (probing only GPOS for the hb.repack kern fallback), skips a redundant deep
 copy of Latin lookups, and removes quadratic glyph-order loops. All 16 TTFs
@@ -636,8 +755,8 @@ Version 0.4.9 adds guarded package export destinations and staged replacement wi
 ### Node.js (site only)
 
 - `vite` — Build tool / dev server.
-- The site has no dependency on the webfont source — it loads the
-  published npm package via jsDelivr.
+- Running Vite directly without the generated Micro CSS enables only the
+  static examples from jsDelivr.
 
 ### Reproducible development environment
 

@@ -12,7 +12,7 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
-from .proportional import _scale_position_adjustment
+from .proportional import _clear_conflicting_metrics, _scale_position_adjustment
 from .variable import encode
 from .noto_master import STORES
 from .variable_inter import OUTPUT as SOURCE
@@ -80,6 +80,23 @@ def position_values(font, tag):
     return lookup, values
 
 
+def region_indices(font, store, supports):
+    """Return store-local indices in delta order, sharing identical axis supports."""
+    tags = [axis.axisTag for axis in font["fvar"].axes]
+    regions = store.VarRegionList
+    indices = []
+    for support in supports:
+        region = buildVarRegion(support, tags)
+        try:
+            index = regions.Region.index(region)
+        except ValueError:
+            index = len(regions.Region)
+            regions.Region.append(region)
+        indices.append(index)
+    regions.RegionCount = len(regions.Region)
+    return indices
+
+
 def vary_halt(font, supports, moves):
     """Cancel phantom moves under halt, so it yields the same half-width form.
 
@@ -87,12 +104,7 @@ def vary_halt(font, supports, moves):
     """
     lookup, values = position_values(font, "halt")
     store = font["GDEF"].table.VarStore
-    regions = store.VarRegionList
-    tags = [a.axisTag for a in font["fvar"].axes]
-    start = len(regions.Region)
-    regions.Region.extend(buildVarRegion(support, tags) for support in supports)
-    regions.RegionCount = len(regions.Region)
-    added = list(range(start, regions.RegionCount))
+    added = region_indices(font, store, supports)
     fields = (("XPlacement", "XPlaDevice", 1), ("XAdvance", "XAdvDevice", -1))
     if not any(hasattr(values[name], device) for name in moves for _, device, _ in fields):
         # First pass. Give every glyph its own record and device pair.
@@ -150,10 +162,7 @@ def add_spacing(font):
     # towards both endpoints so half and full remain fixed across opsz.
     supports = [{"opsz": HIGH}, {"YAKU": LOW}, {"YAKU": HIGH},
                 {"opsz": HIGH, "YAKU": LOW}, {"opsz": HIGH, "YAKU": HIGH}]
-    start = len(regions.Region)
-    for support in supports:
-        regions.Region.append(buildVarRegion(support, ["wght", "opsz", "YAKU"]))
-    regions.RegionCount = len(regions.Region)
+    indices = region_indices(font, store, supports)
     rows = []
     moves = {}
     for char in PUNCTUATION:
@@ -198,7 +207,7 @@ def add_spacing(font):
             row.append(dw)
         hvar.AdvWidthMap.mapping[name] = (len(store.VarData) << 16) | len(rows)
         rows.append(row)
-    store.VarData.append(buildVarData(list(range(start, regions.RegionCount)), rows))
+    store.VarData.append(buildVarData(indices, rows))
     store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
@@ -284,15 +293,13 @@ def add_vertical_spacing(font, supports):
             raise ValueError(f"Inconsistent vertical ss09 for {name}")
         default = _scale_position_adjustment(half, RUNTIME_PALT_BASE_SCALE)
         metrics[name] = height + default[1], top - default[0]
+        # The default YAKU cut can invalidate component metrics after the merge.
+        _clear_conflicting_metrics(font, name)
         normal[name] = adjustment(half, default, residual=False)
         remaining[name] = adjustment(half, default, residual=True)
 
-    regions = store.VarRegionList
-    start = len(regions.Region)
-    tags = [axis.axisTag for axis in font["fvar"].axes]
-    regions.Region.extend(buildVarRegion(s, tags) for s in supports)
-    regions.RegionCount = len(regions.Region)
-    store.VarData.append(buildVarData(list(range(start, regions.RegionCount)), rows))
+    indices = region_indices(font, store, supports)
+    store.VarData.append(buildVarData(indices, rows))
     store.VarDataCount = len(store.VarData)
     glyphs = font.getReverseGlyphMap()
     lookup.SubTable = buildSinglePos(remaining, glyphs)

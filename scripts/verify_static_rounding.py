@@ -1,4 +1,4 @@
-"""Compare make font outputs with a saved 0.8.1 dist/ttf tree."""
+"""Compare make font outputs with the dist/ttf tree from main at dd28a38 (#44)."""
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor

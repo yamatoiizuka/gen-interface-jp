@@ -1,8 +1,10 @@
 # Gen Interface JP variable fonts
 
+[日本語](VARIABLE_DELIVERY.ja.md)
+
 ## Build and use
 
-The site uses the Micro font at 2048 UPM. Static and variable builds share Japanese
+Variable subsets use Micro at 2048 UPM. Static and variable builds share Japanese
 spacing and geometry functions. The Latin outlines, advances and kerning
 come from all eight named InterVariable weights at opsz 14 and 32.
 
@@ -10,18 +12,22 @@ From the repository root, with the bundled vendor fonts and project runtimes:
 
 ```sh
 uv sync --frozen --extra dev
-npm ci --prefix site
+(cd site && npm ci && npm run lint)
 make preview
-.venv/bin/python -m pytest -q
+PYTHONPATH=src uv run --frozen --extra dev pytest
 ```
 
-`make preview` builds the static TTFs and the variable site. For only the
-variable CSS and slices, run `make variable-webfont`. With Micro already built,
+Pages runs the steps above. `make preview` builds the static TTFs and runs
+`make site`, which builds the variable web fonts and bundles them under
+`site/dist/variable/`. Reading and Web Fonts load static fonts from jsDelivr
+and use the bundled subsets in Variable mode.
+
+For all three variable fonts run `make variable`. To include Micro CSS and slices run `make variable-webfont`. With Micro already built,
 `PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`
 regenerates just the slices. These commands do not publish anything.
 
 Keep `dist/variable/micro/webfont/vf.css` and its numbered siblings together.
-Vite copies this set to `site/dist/variable/`. Use the stylesheet once and
+Serve this directory at `./variable/` for the example below. Use the stylesheet once and
 let the browser fetch slices as needed.
 
 ```css
@@ -42,7 +48,7 @@ body {
 | YAKU | 50–100 | 83 | 42 horizontal characters and 44 vertical glyphs |
 
 Leave ss09 off to adjust punctuation with YAKU. The six symbols 〒＃＄＆＊￥
-keep Gen spacing. The static CDN package and the local variable site assets
+keep Gen spacing. The static CDN package and the variable subsets
 have independent distribution paths.
 
 The default PostScript name is `GenInterfaceJPVariable-Thin`. STAT still
@@ -62,7 +68,7 @@ It stores rounded Thin and a single delta to Black, including vertical
 origins. Advances retain all eight samples. Display translates the rounded
 Normal outlines by an integer to avoid per-point interaction deltas.
 
-Against 0.8.1 the static faces retain horizontal advances and Latin outlines.
+Against the PR #44 static build (baker 0.4.12) the static faces retain horizontal advances and Latin outlines.
 GPOS and vertical ss09 adjustments also match. The changed tables are glyf, loca, hmtx, vmtx, head and, in some
 faces, hhea and vhea. Head flags change from 1 to 3. Compare old x as
 `x − xMin + lsb`. The counts at maximum absolute differences 0, 1, 2 and
@@ -70,27 +76,27 @@ faces, hhea and vhea. Head flags change from 1 to 3. Compare old x as
 Vertical origin differences of 0, 1 and 2 occur 146,650, 115,794 and 3,204
 times including empty slots.
 
-An existing Latin composite issue affects upright Latin in vertical text.
-  With `USE_MY_METRICS`, HarfBuzz can take the vertical origin from a
-  component. At either weight endpoint, 1,218 composites differ between
-  the variable HarfBuzz origin and the static table value (yMax plus top
-  bearing). This is not a count of rendered mismatches between engines.
-  HarfBuzz can also apply component metrics to static fonts.
+All 16 direct masters use the same baker merge as static builds. The
+two-axis VF retains the merged GSUB and combines GPOS variations with
+149 marks and two mark sets in GDEF. The Inter source has no separate
+mark attachment class definition. Vertical advances and origins agree
+with the static faces for all Inter glyphs at the grid locations. A
+different outline maximum can still give a different top bearing.
 
 ## Output sizes
 
-Local build on 2026-12-25. The first three rows each use
+Local build on 2026-12-26. The first three rows each use
 `GenInterfaceJP-VF` under `dist/variable/`. Sizes are in bytes.
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,497,676 | 5,682,444 |
-| yaku | 13,668,908 | 5,690,716 |
-| micro | 13,853,100 | 5,719,788 |
-| micro/webfont (132 files) | | 8,986,704 |
+| two-axis | 13,401,436 | 5,646,628 |
+| yaku | 13,571,592 | 5,652,596 |
+| micro | 13,755,780 | 5,679,440 |
+| micro/webfont (132 files) | | 8,861,168 |
 
-The slices save 1,941,272 bytes (17.8%) over the Regular-default build.
-They cost 726,944 bytes more than the old 8,259,760-byte delivery (+8.8%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
+The slices save 2,066,808 bytes (18.9%) over the Regular-default build.
+They cost 601,408 bytes more than the old 8,259,760-byte delivery (+7.3%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -119,15 +125,12 @@ the distributed CSS matched full Micro pixel for pixel for 82 decomposed
 inputs and 58 direct inputs at 100/400/800 × 8/14/32 in both directions
 (YAKU 83, 80 px, 2,520 comparisons).
 
-Of 608 ccmp inputs, 475 remain split. The verifier allows five specific
+Of 608 ccmp inputs, 475 remain split. The verifier allows three specific
 differences among the sequences tested within one face. In the full font
 Unicode normalization correctly composes Ä, Ö and Ü plus macron to Ǟ, Ȫ
-and Ǖ. Slice 123 lacks these glyphs. For ÷ plus U+20DD or U+20DE the
-slice composes correctly. The full font has two DFLT ccmp features after
-the ofl-font-baker merge and only the first runs, also in release 0.8.1.
-Neither issue is fixed here. Keeping a GDEF mark class preserves the full font’s
-behavior, including the existing one-em vertical advance of some combining
-marks such as U+0304 in x̄.
+and Ǖ. Slice 123 lacks these glyphs. For ÷ plus U+20DD or U+20DE both
+the full font and slice now compose correctly. Combining marks such as
+U+0304 in x̄ have zero vertical advance.
 
 Between knots HarfBuzz and fontTools can differ by one unit of advance due
 to normalized coordinate quantization. Independently rounded GPOS and
@@ -154,18 +157,41 @@ phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
-27.2 the painted text stayed at the default even when DOM ranges changed.
-Forcing `vhal` in horizontal text is unsupported.
+Vertical coverage follows static `vhal`. Only horizontal YAKU affects
+！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+and the covered vertical forms in U+FE10–FE48. With `vert` off, the
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+Without it, the residual alone misses half height away from 83.
+The two lookups round separately. At 66.5 HarfBuzz can differ from
+static `vhal` by one unit in both advance and vertical position
+(965 instead of 964 for （ at 400/14). The two lookups share the same
+negative and positive YAKU regions in GDEF.
+
+In Playwright WebKit 27.2 on macOS, `font-feature-settings: "vhal"`
+did not change the painted positions in **either** static Regular or Micro.
+At 100 CSS px, wght 400, opsz 14 and device scale 2, the first and fourth
+（ started at 63 and 343 px in static, 48 and 280.5 px in Micro at YAKU
+50, 83 and 100. The following あ in （あ also stayed put. WebKit did not
+support `text-spacing-trim: trim-start`. Plan for fixed 83% vertical
+spacing in Safari with Micro, without explicit or line-start trimming.
+This test used Playwright, not a Safari device. Horizontal `vhal` is unsupported.
+
+Chromium 156 selected different marks with `trim-start` in （東）、東。「東」・東.
+At 100 px, wght 400 and opsz 8, 14 or 32, the initial （ and closing 」
+trimmed from 50.1 through 75.0. At 75.1 through 100, ） and 「 also
+trimmed (0.1 steps). At 50 the marks are already half height.
+This boundary depends on the text and browser.
 
 At 100 px, wght 400 and opsz 14, Chromium 156 advances （ by 47.078,
 77.594 and 93.313 px at 50, 83 and 100. WebKit paints the same four
 repeated glyphs at all three settings (77.590 px per cell), even with
 `vhal`. WebKit also handles `ss09` inconsistently. Chromium chooses which
-punctuation to trim based on context and width. Specify `vhal` explicitly
-to request every covered glyph. Until #44 lands, HarfBuzz inherits the
-component origin for U+2027 and its copy, placing them 161 and 474 units
-too low respectively.
+punctuation to trim based on context and width. In Chromium, specify `vhal` explicitly
+to request every covered glyph. After baking the default cut, recheck
+component metrics with the same helper used for ss09. U+2027 now uses
+its own adjusted origin, so vhal and ss09 both yield y_offset −1295.
 
 ### Vertical browser measurements
 
@@ -177,7 +203,9 @@ against pinned instances fell from 19 to 2 px at 100 px in Chromium 156.
 WebKit 27.2 changed by at most 1 px and HarfBuzz by at most one font unit.
 
 Chromium on macOS still uses the default vertical top bearing and advance.
-At 100 px, 東 starts about 1.2 px too low at wght 400 and 2.4 px too low
+At 100 px and 400/14, upright i and j sit 2.75 px below HarfBuzz,
+Ä sits 3 px below and é agrees. At the Thin default the four vertical
+centers agree within 0.25 px. At 100 px, 東 starts about 1.2 px too low at wght 400 and 2.4 px too low
 at 800. At opsz 32 and YAKU 100, （ advances 93.3125 px instead of 92.484375 px
 (+0.83 px per character). At 32, both `vhal` and `ss09` give 47.078 px. HarfBuzz gives 46.240 px for both. The browser
 uses the default 1911-unit cell for the original and 964 for its copy.
@@ -244,5 +272,5 @@ are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 | 800, 900 | 0 | 0 |
 
 These measurements leave small intermediate differences. They do not test
-browser rasterization. Check the site in macOS Chrome before release,
+browser rasterization. Check a page using the variable CSS in macOS Chrome before release,
 especially punctuation, mixed-script text and cross-slice pairs.
