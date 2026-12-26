@@ -6,11 +6,11 @@ import unicodedata
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.unicodedata import script
-from fontTools.varLib.builder import buildVarData, buildVarRegion
+from fontTools.varLib.builder import buildVarData
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable import encode
-from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, alternates, optical_only, vary_halt
+from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, alternates, optical_only, region_indices, vary_halt
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
@@ -95,12 +95,9 @@ def add_micro(font):
     hvar = font["HVAR"].table
     store = hvar.VarStore
     regions = store.VarRegionList
-    start = len(regions.Region)
     supports = [{"opsz": LOW}, {"opsz": LOW, "YAKU": LOW},
                 {"opsz": LOW, "YAKU": HIGH}]
-    for support in supports:
-        regions.Region.append(buildVarRegion(support, tags))
-    regions.RegionCount = len(regions.Region)
+    support_indices = region_indices(font, store, supports)
     cmap = font.getBestCmap()
     punctuation = {cmap[ord(c)] for c in PUNCTUATION}
     indices = {}
@@ -122,7 +119,7 @@ def add_micro(font):
         else:
             raise ValueError(f"Unexpected optical spacing for {name}: {row}")
         if old not in indices:
-            refs = data.VarRegionIndex + list(range(start, start + len(changes)))
+            refs = data.VarRegionIndex + support_indices[:len(changes)]
             indices[old] = len(store.VarData) << 16
             store.VarData.append(buildVarData(refs, [row + changes]))
         hvar.AdvWidthMap.mapping[name] = indices[old]
