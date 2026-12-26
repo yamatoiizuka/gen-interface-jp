@@ -115,8 +115,8 @@ For each family in FAMILIES at that weight:
                      manufacturer / manufacturerURL stamped
   → load the merged TTF once and patch it in memory (saved once at the
     end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
-    (fontTools reorderGlyphs), then rescale Japanese vmtx against the
-    in-memory proportional Noto
+    (fontTools reorderGlyphs), then write Noto outlines and vertical origins
+    directly from the Noto variable source
   → install yakumono-only ss09 against final glyph names: horizontal
     alternates use palt residuals, while vertical-form alternates use full
     baseline vhal deltas; without optional spacing, vertical writing stays
@@ -209,7 +209,8 @@ Four sub-passes, all in-place on the inst:
    to a heavier FeatureVariation set; Gen Interface JP intentionally keeps
    the baseline palt coverage and values across every output weight so heavy
    weights do not abruptly tighten kana / fullwidth Latin.
-   XPlacement/XAdvance pairs are added to LSB / advance, outlines shifted.
+   XPlacement and XAdvance are added to LSB and advance. The outline shift
+   is applied after the merge.
    Most Noto palt entries are
    baked at full strength, but yakumono listed in `PALT_FEATURE_CHARS`
    is split: 34% of the palt adjustment is baked into `hmtx` so the glyph is
@@ -239,8 +240,8 @@ Four sub-passes, all in-place on the inst:
    are copied to the new `uni30FB` glyph so the split preserves horizontal and
    vertical optional spacing.
 2. **Tracking** (`_apply_tracking`, `_apply_vertical_tracking`) — advance grows by `tracking`;
-   `tracking // 2` is added to LSB so the outline sits centred in the
-   wider slot. Kana / punctuation get a separate `trackingKana` value
+   the intermediate LSB gains `tracking // 2`. The outline uses half the
+   original design value. Kana / punctuation get a separate `trackingKana` value
    when set on the family. Classification is reverse-cmap first because this
    is a user-facing codepoint policy: if one glyph is shared by a kana /
    punctuation codepoint and a non-kana codepoint, it receives the kana
@@ -270,7 +271,7 @@ Four sub-passes, all in-place on the inst:
    character to a `(lsb_delta, rsb_delta)` pair, authored at 1000 UPM and
    scaled before application: `lsb_delta` increases
    hmtx LSB and advance by the same amount, while `rsb_delta` only grows
-   advance on the right. Outline coordinates are never touched. Populate
+   advance on the right. The outline pass uses the original left delta. Populate
    sparingly — each entry hand-tuned for one glyph against a specific
    neighbour rhythm. It resolves targets through cmap because the setting is
    also a user-facing codepoint policy. Refer to `FAMILIES` in `font/build.py` for the
@@ -313,17 +314,41 @@ lines up in width with Inter's cap-height — a
 typographic convention for Latin/CJK pairing where CJK is slightly down-scaled
 to feel proportionate.
 
-After the merge, Japanese vertical body metrics are recomputed as well:
-Noto-source `vmtx` advance heights are scaled by `SCALE`, and top sidebearings
-are derived from the pre-merge vertical origin after applying the same
-baseline-based transform (`originY * SCALE + BASELINE_OFFSET`). This keeps the
-vertical writing body from staying at the original 2048-square while the
-outline has been optically scaled down. Any pre-merge vertical tracking already
-present in the source `vmtx` advance is carried through this same scale. ASCII Latin keeps its original vertical
-metrics; kana, CJK, fullwidth forms, Japanese punctuation, and vertical-form
-alternates follow the Noto scale. If font-baker renamed a Noto/base glyph
-during merge, the metric pass resolves the source glyph through the shared
-Unicode codepoint and writes the scaled metric back to the final renamed glyph.
+#### Single rounding of Noto outlines
+
+Inter glyphs stay unchanged. All glyphs sourced from Noto use the same
+formula below. This includes the five Latin ligatures U+FB00–U+FB04
+(ﬀ ﬁ ﬂ ﬃ ﬄ), which are absent from Inter’s cmap. Their outlines can
+move by 2–3 units relative to 0.8.1.
+
+The baked instances supply layout, advances and the decisions about which
+glyphs to empty. Once per weight, fontTools `instantiateVariableFont`
+evaluates the tuned Noto `wght` at 1000 UPM and sets `OVERLAP_SIMPLE`.
+Both families read this instance in memory so fractional coordinates
+survive until `_write_noto_geometry` rounds them after the merge.
+The shift `s` sums baseline palt XPlacement (34% for reduced punctuation),
+half the applicable tracking and left `glyphSpacing` in 1000-UPM source units.
+All three retain fractional precision. Advances keep the existing integer
+metric calculations at 2048 UPM.
+
+```text
+x' = round(0.925 × (2.048 × (x + s)))
+y' = round(0.925 × 2.048 × y + 51)
+```
+
+The final LSB equals xMin (zero for empty slots). The merge preserves base
+glyph IDs, including slots that lose their cmap names. The U+30FB split and
+`.orig` copies use the original Noto points. The existing `ss09` pass copies
+these finished glyphs and applies integer adjustments in final units.
+
+Noto's vertical origin `O` is constant across weights. Japanese body glyphs
+use `round(0.925 × 2.048 × O + 51)`. Vertical tracking only changes the
+advance, which retains its existing scaling. Elsewhere the unscaled top
+bearing is preserved by adding `2.048 × (O − yMax)` to the transformed ink
+top before rounding, using the interpolated source yMax and a zero ink top
+for empty slots. Subtract the final yMax to obtain the stored TSB. Inter
+outlines and metrics retain their merge policy, including the Noto body
+metrics on U+2025.
 
 `output.version` is read from `pyproject.toml` via the shared
 `project_metadata.project_version()` helper, so final TTF nameID 5 and
@@ -372,8 +397,7 @@ records.
 Encoded records are captured by codepoint and unmapped vertical alternates by
 glyph name. Noto `vpal` / `vkrn` behavior is not carried into the final runtime
 surface. This avoids double-applying palt to baked kana / Latin while exposing
-optional yakumono spacing through horizontal and vertical `ss09`. Only TrueType outlines are supported
-— palt baking writes back to `glyf`, not CFF.
+optional yakumono spacing through horizontal and vertical `ss09`. The final outline pass requires TrueType `glyf`.
 Because the Inter merge can rename colliding base glyphs, the build captures
 horizontal residuals and encoded vhal records by codepoint before the merge,
 then retargets them against the final cmap / glyph order afterward. This codepoint retargeting
@@ -383,6 +407,9 @@ merge rename. Those final records are scaled by the final Noto optical scale
 (`SCALE = 0.925`) at install time only; the pre-merge
 `palt_data` remains on the active UPM grid so baked base metrics
 are scaled exactly once by the merge.
+
+Vertical `vhal` and `ss09` remove 947 units, half the 1894-unit body, preserving tracking.
+Advances of 1911, 1894 and 2048 leave 964, 947 and 1101 respectively.
 
 `_remove_prop_features` walks GPOS in two coordinated passes:
 FeatureRecord deletions and the corresponding LangSys index remap.
@@ -612,6 +639,9 @@ Tests live under `tests/`, split by surface:
   baseline-vhal and ss09/vhal retarget checks, final TTF integrity validation, and
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
+- **`scripts/verify_static_rounding.py`** compares the full static matrix with
+  a saved main build at dd28a38 (#44), including point errors with fractional shifts, vertical origins, table
+  changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
   instances keep the vendor static cmap / GSUB / GPOS surface, contain no
@@ -635,8 +665,8 @@ Tests live under `tests/`, split by surface:
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 113 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
-| `test_proportional.py` | 36 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
+| `test_font_build.py` | 116 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
 | `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |

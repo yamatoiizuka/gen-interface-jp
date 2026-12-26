@@ -14,12 +14,14 @@ from pathlib import Path
 
 import pytest
 from fontTools.ttLib import TTFont, newTable
+from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
 from font.build import (
     DEFAULT_IGNORABLE_CODEPOINTS,
     _add_default_ignorable_glyphs,
     _apply_glyph_spacing,
+    _apply_horizontal_spacing,
     _apply_tracking,
     _apply_vertical_tracking,
     _feature_adjustments_for_codepoints,
@@ -48,8 +50,7 @@ from font.build import (
     _scale_design_adjustments,
     _scale_feature_adjustments,
     _scale_design_unit,
-    _scale_glyph_spacing,
-    _scale_vertical_body_metrics,
+    _write_noto_geometry,
     _select_build_matrix,
     _split_cmap_codepoint_glyph,
     _strip_extreme_glyphs,
@@ -207,8 +208,6 @@ def test_design_units_scale_from_1000_to_target_upm():
     assert _scale_design_adjustments({"uni3001": (-250, -500)}) == {
         "uni3001": (-512, -1024),
     }
-    assert _scale_glyph_spacing({"ょ": (30, 35)}) == {"ょ": (61, 72)}
-    assert _scale_glyph_spacing(None) is None
 
 
 # ---------------------------------------------------------------------------
@@ -1032,6 +1031,17 @@ class TestPaltSymbolPolicy:
         ) == {"A": (-12, -34)}
         assert "vhal" not in _layout_feature_tags(refreshed, "GPOS")
 
+    @pytest.mark.parametrize("height,remaining", [(1911, 964), (1894, 947), (2048, 1101)])
+    def test_vhal_and_vertical_ss09_share_adjustment(self, height, remaining):
+        font = TTFont(_default_inter_static_path(FAMILIES["normal"], "Regular"))
+        font["vmtx"] = newTable("vmtx")
+        font["vmtx"].metrics = {name: (height, 500) for name in font.getGlyphOrder()}
+        _install_final_ss09_features(font, {}, {}, {"A": (474, -947)})
+        assert _read_single_pos_feature(font, "vhal", "YPlacement", "YAdvance") == {
+            "A": (474, -947)
+        }
+        assert font["vmtx"]["A.ss09"] == (remaining, 26)
+
     def test_final_ss09_install_installs_retargeted_vhal(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
         if not Path(inter_path).is_file():
@@ -1098,25 +1108,6 @@ class TestPaltSymbolPolicy:
         }
         font["vmtx"] = vmtx
 
-    def _add_glyph_copy(self, font: TTFont, source_glyph: str, new_glyph: str) -> None:
-        font.setGlyphOrder([*font.getGlyphOrder(), new_glyph])
-        font["glyf"][new_glyph] = copy.deepcopy(font["glyf"][source_glyph])
-        font["hmtx"].metrics[new_glyph] = font["hmtx"][source_glyph]
-
-    def _transform_y(self, font: TTFont, scale: float, offset: int) -> None:
-        glyf = font["glyf"]
-        for glyph_name in font.getGlyphOrder():
-            glyph = glyf[glyph_name]
-            if glyph.isComposite():
-                for component in glyph.components:
-                    component.y = round(component.y * scale + offset)
-                continue
-            if glyph.numberOfContours <= 0:
-                continue
-            for i, (x, y) in enumerate(glyph.coordinates):
-                glyph.coordinates[i] = (x, round(y * scale + offset))
-            glyph.recalcBounds(glyf)
-
     def test_vertical_body_glyphs_include_japanese_not_latin(self, synthetic_ttf):
         glyphs = _vertical_body_glyphs(synthetic_ttf)
 
@@ -1142,62 +1133,54 @@ class TestPaltSymbolPolicy:
         assert synthetic_ttf["vmtx"]["uni3001"] == (1010, 130)
         assert synthetic_ttf["vmtx"]["A"] == (1000, 90)
 
-    def test_vertical_body_metrics_scale_advance_and_origin(self, synthetic_ttf):
-        source = synthetic_ttf
-        final = copy.deepcopy(synthetic_ttf)
-        metrics = {
-            "A": (1000, 100),
-            "uni3042": (1000, 100),
-            "uni4E00": (1000, 120),
-            "uni3001": (1000, 100),
-        }
-        self._add_vmtx(source, metrics)
-        self._add_vmtx(final, metrics)
-        self._transform_y(final, scale=0.8, offset=20)
-
-        adjusted = _scale_vertical_body_metrics(
-            final,
-            source,
-            scale=0.8,
-            baseline_offset=20,
-        )
-
-        assert adjusted >= 3
-        assert final["vmtx"]["uni3042"] == (800, 80)
-        assert final["vmtx"]["uni4E00"] == (800, 96)
-        assert final["vmtx"]["uni3001"] == (800, 80)
-        assert final["vmtx"]["A"] == (1000, 100)
-
-    def test_vertical_body_metrics_retargets_renamed_final_glyph_by_codepoint(self, synthetic_ttf):
-        source = copy.deepcopy(synthetic_ttf)
-        final = copy.deepcopy(synthetic_ttf)
-        self._add_glyph_copy(source, "A", "uni2035")
-        self._add_glyph_copy(final, "A", "uni2035.orig")
-        for table in source["cmap"].tables:
-            table.cmap[0xFF40] = "uni2035"
+    def test_noto_geometry_rounds_at_final_size(self, noto_subset):
+        noto = noto_subset
+        instance = instantiateVariableFont(noto, {"wght": 465})
+        prop = copy.deepcopy(noto)
+        shifts, _, split_source = _apply_horizontal_spacing(prop, FAMILIES["normal"])
+        assert split_source == "uni2027"
+        assert prop.getBestCmap()[0x30FB] == "uni30FB"
+        assert prop.getBestCmap()[0x2027] == "uni2027"
+        _strip_extreme_glyphs(prop)
+        final = copy.deepcopy(prop)
+        # Model a preserved base glyph that acquired a suffix at merge.
+        base = noto.getBestCmap()[ord("、")]
+        renamed = base + ".orig"
+        _add_glyph_copy(final, base, renamed)
+        final["vmtx"][renamed] = final["vmtx"][base]
         for table in final["cmap"].tables:
-            table.cmap[0xFF40] = "uni2035.orig"
-        self._add_vmtx(source, {"A": (1000, 100), "uni2035": (1000, 100)})
-        self._add_vmtx(final, {"A": (1000, 100), "uni2035.orig": (1000, 100)})
-        self._transform_y(final, scale=0.8, offset=20)
+            table.cmap[ord("、")] = renamed
 
-        adjusted = _scale_vertical_body_metrics(
-            final,
-            source,
-            scale=0.8,
-            baseline_offset=20,
-        )
+        _write_noto_geometry(final, prop, instance, set(), shifts)
+        assert not final["glyf"][noto.getBestCmap()[0x3031]].numberOfContours
+        t = round(noto.normalizeLocation({"wght": 465})["wght"] * 16384) / 16384
+        reference = noto.getGlyphSet(location={"wght": t}, normalized=True)
 
-        assert adjusted >= 1
-        assert "uni2035.orig" not in source.getGlyphOrder()
-        source_origin_y = source["glyf"]["uni2035"].yMax + source["vmtx"]["uni2035"][1]
-        final_origin_y = round(source_origin_y * 0.8 + 20)
-        expected_metric = (
-            round(source["vmtx"]["uni2035"][0] * 0.8),
-            final_origin_y - final["glyf"]["uni2035.orig"].yMax,
-        )
-        assert final["vmtx"]["uni2035.orig"] == expected_metric
-        assert final["vmtx"]["A"] == (1000, 100)
+        # Normal, 1000 UPM: baseline placement + half tracking + left spacing.
+        expected = {
+            "「": -141.04,  # -481 * 0.34 + 22.5
+            "・": -62.5,    # -250 * 0.34 + 22.5
+            "く": -85.5,    # -138 + 22.5 + 30
+            "あ": 8.5,
+            "漢": 15,
+            "、": 19.44,
+        }
+        for char, shift in expected.items():
+            assert shifts[prop.getBestCmap()[ord(char)]] == pytest.approx(shift)
+            name = final.getBestCmap()[ord(char)]
+            source = noto.getBestCmap()[ord(char)]
+            points = reference[source]._getGlyphInstance().coordinates
+            glyph = final["glyf"][name]
+            assert list(glyph.coordinates) == [
+                (round(1.8944 * (x + shift)), round(1.8944 * y + 51))
+                for x, y in points
+            ]
+            assert final["hmtx"][name][1] == min(x for x, _ in glyph.coordinates)
+            origin = noto["glyf"][source].yMax + noto["vmtx"][source][1]
+            assert final["vmtx"][name] == (
+                round(prop["vmtx"][source][0] * 0.925),
+                round(origin * 1.8944 + 51) - glyph.yMax,
+            )
 
     def test_scales_final_runtime_feature_adjustments_by_optical_scale(self):
         adjustments = {
@@ -1298,6 +1281,14 @@ class TestPaltSymbolPolicy:
 
 class TestApplyGlyphSpacing:
     """Per-glyph LSB / RSB tweaks layered on top of tracking."""
+
+    def test_fractional_shift_and_integer_metrics(self, synthetic_ttf):
+        aw, lsb = synthetic_ttf["hmtx"]["A"]
+        shifts = dict.fromkeys(synthetic_ttf.getGlyphOrder(), 0.0)
+        _apply_tracking(synthetic_ttf, 45, target_upm=2048, shifts=shifts)
+        _apply_glyph_spacing(synthetic_ttf, {"A": (30, 35)}, target_upm=2048, shifts=shifts)
+        assert shifts["A"] == 52.5
+        assert synthetic_ttf["hmtx"]["A"] == (aw + 92 + 61 + 72, lsb + 46 + 61)
 
     def test_lsb_delta_grows_advance_and_lsb(self, synthetic_ttf):
         before_aw, before_lsb = synthetic_ttf["hmtx"]["A"]

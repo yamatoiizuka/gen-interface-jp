@@ -69,7 +69,7 @@ def make_proportional(
 
     - **Full palt**: glyphs in the palt data that aren't called out in
       ``reduced_palt``. The XPlacement / XAdvance from palt is applied at
-      full strength — outline shifts by XPlacement, advance grows by
+      full strength — LSB shifts by XPlacement, advance grows by
       XAdvance (negative = narrower).
     - **Reduced palt** (``reduced_palt``): the adjustment is scaled by
       ``reduced_palt_scale`` before baking. The build uses this for ss09
@@ -80,8 +80,8 @@ def make_proportional(
     been corrupted by variable instantiation. Variable→static baking can
     leave palt ValueRecords with zeroed XPlacement/XAdvance pairs.
 
-    Only TrueType-outlined fonts are supported — palt baking writes back
-    to ``glyf``, not to CFF.
+    The build computes outline shifts separately from unrounded source
+    placements, tracking and left spacing. It does not derive them from hmtx.
     """
     if "glyf" not in font:
         raise ValueError("Only TrueType-outline fonts are supported")
@@ -90,7 +90,6 @@ def make_proportional(
 
     palt_adjustments = palt_override if palt_override is not None else _read_palt(font)
     reduced_palt = reduced_palt or set()
-    glyf = font["glyf"]
     hmtx = font["hmtx"]
 
     for glyph_name, adjustment in palt_adjustments.items():
@@ -99,12 +98,6 @@ def make_proportional(
         if glyph_name in reduced_palt:
             adjustment = _scale_position_adjustment(adjustment, reduced_palt_scale)
         x_placement, x_advance = adjustment
-
-        # Shift outlines by x_placement (negative = shift left).
-        if x_placement != 0 and glyph_name in glyf:
-            glyph = glyf[glyph_name]
-            if glyph.numberOfContours != 0 and hasattr(glyph, "xMin") and glyph.xMin is not None:
-                _shift_glyph_x(glyph, x_placement)
 
         aw, lsb = hmtx[glyph_name]
         hmtx[glyph_name] = (aw + x_advance, lsb + x_placement)
