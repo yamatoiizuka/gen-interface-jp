@@ -406,8 +406,9 @@ def build_woff2_subset(src_ttf: Path, out_path: Path, codepoints: Iterable[int])
     subsetter = subset.Subsetter(options=options)
     font = subset.load_font(str(src_ttf), options)
     points = set(codepoints)
-    # Keep a GDEF class-3 glyph internally. Without it fontTools drops
-    # GlyphClassDef and HarfBuzz infers different classes for kana marks.
+    # The full font leaves kana marks unclassified. Keep one classified
+    # mark outside the CSS range so fontTools retains GDEF.GlyphClassDef.
+    # Otherwise HarfBuzz infers mark status and zeros their vertical advance.
     if points & KANA_MARKS:
         points.add(0x0301)
     subsetter.populate(unicodes=sorted(points))

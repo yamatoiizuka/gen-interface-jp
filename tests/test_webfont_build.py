@@ -4,19 +4,22 @@ The base partition determines file names and CSS unicode-range guards.
 Check kana coverage in both the CSS plan and real WOFF2s.
 """
 
-import unicodedata
+import io
 from argparse import Namespace
 
 import pytest
+import uharfbuzz as hb
+from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 
 from conftest import NOTO_VARIABLE_PATH
+from font.build import NORMAL_VERTICAL_TRACKING, _apply_vertical_tracking
 from webfont.build import (
+    KANA_MARKS,
     DEFAULT_GOOGLE_JAPANESE_SLICE,
     build_google_japanese_subset_plan,
     build_subset_plan,
     build_woff2_subset,
-    ccmp_kana_pairs,
     format_unicode_range,
     is_han_codepoint,
     jis_row_codepoints,
@@ -450,39 +453,57 @@ class TestGoogleJapaneseSubsetPlan:
             no_remaining=False,
             remaining_slices=8,
         )
+        source = tmp_path / "tracked.ttf"
         with TTFont(NOTO_VARIABLE_PATH) as font:
             original = build_google_japanese_subset_plan(font.getBestCmap())
             plan = select_subset_plan(args, font)
-            ligatures = set(ccmp_kana_pairs(font))
             pairs = kana_pairs(font)
+            # Untracked Noto gives isolated marks zero vertical advance even
+            # when shaped correctly. Apply the same tracking as the build.
+            _apply_vertical_tracking(font, NORMAL_VERTICAL_TRACKING)
+            font.save(source)
 
-        assert len(ligatures) == 24
         assert len(pairs) == 82
-        owner = {cp: i for i, item in enumerate(original) for cp in item.codepoints}
-        for (base, mark), composed in pairs.items():
-            item = plan[owner[base]]
-            assert {base, mark} <= set(item.codepoints)
-            if composed is None:
-                assert (base, mark) in ligatures
-            else:
-                assert unicodedata.normalize("NFD", chr(composed)) == chr(base) + chr(mark)
-                assert composed in item.codepoints
+        assert sum(cp is not None for cp in pairs.values()) == 58
+        changed = [i for i, item in enumerate(plan) if item != original[i]]
+        assert changed == [53, 61, 119]
 
-        changed = [(i, new) for i, new in enumerate(plan) if new != original[i]]
-        additions = {
-            53: {0x309A},
-            61: {0x3099, 0x30F9},
-            119: {0x3094, 0x30F7, 0x30F8, 0x30FA},
-        }
-        assert {i for i, _ in changed} == additions.keys()
-        for i, item in changed:
-            expected = set(original[i].codepoints) | additions[i]
-            assert item.codepoints == tuple(sorted(expected))
+        def shape(font, text, direction):
+            buf = hb.Buffer()
+            buf.add_str(text)
+            buf.guess_segment_properties()
+            buf.direction = direction
+            hb.shape(font, buf)
+            result = []
+            for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+                assert info.codepoint != 0
+                # Subsetting renumbers glyphs and strips names.
+                pen = RecordingPen()
+                font.draw_glyph_with_pen(info.codepoint, pen)
+                result.append((pen.value, pos.x_advance, pos.y_advance, pos.x_offset, pos.y_offset))
+            return result
+
+        full = hb.Font(hb.Face(source.read_bytes()))
+        for i in changed:
+            points = set(plan[i].codepoints)
             path = tmp_path / f"{i}.woff2"
-            build_woff2_subset(NOTO_VARIABLE_PATH, path, item.codepoints)
+            build_woff2_subset(source, path, points)
             with TTFont(path) as subset:
-                assert set(item.codepoints) <= subset.getBestCmap().keys()
-                assert set(ccmp_kana_pairs(subset)) == {
-                    pair for pair in ligatures if owner[pair[0]] == i
-                }
-                assert 3 in subset["GDEF"].table.GlyphClassDef.classDefs.values()
+                # Model Chromium's unicode-range filter before shaping.
+                for table in subset["cmap"].tables:
+                    table.cmap = {cp: g for cp, g in table.cmap.items() if cp in points}
+                subset.flavor = None
+                data = io.BytesIO()
+                subset.save(data)
+            face = hb.Font(hb.Face(data.getvalue()))
+            texts = []
+            for (base, mark), composed in pairs.items():
+                if base in original[i].codepoints:
+                    texts.append(chr(base) + chr(mark))
+                    if composed is not None:
+                        texts.append(chr(composed))
+            texts.extend(chr(m) for m in KANA_MARKS & points)
+            for text in texts:
+                for direction in ("ltr", "ttb"):
+                    expected = shape(full, text, direction)
+                    assert shape(face, text, direction) == expected, (i, text, direction)

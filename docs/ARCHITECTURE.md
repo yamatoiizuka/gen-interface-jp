@@ -477,6 +477,7 @@ U+309A. It combines GSUB `ccmp` ligature inputs (24 pairs) with two-character
 NFD decompositions of cmap entries (58 pairs). The planner adds the mark and any
 precomposed character to both the base slice's CSS `unicode-range` and its
 WOFF2. Both characters also remain in their original slices.
+Pairs without a combined glyph, such as む゙, モ゙ or ㇰ–ㇿ with dakuten, are outside this rule.
 
 HarfBuzz can compose the pair before GSUB. In Chromium, storing the
 composition in the WOFF2 alone left five pairs uncomposed. Including
@@ -484,8 +485,13 @@ U+3094 and U+30F7–U+30FA in the base CSS ranges fixed all five. For
 direct input, both copies yield the same glyph, advances and offsets
 in horizontal and vertical text.
 
-Slices containing either mark also retain U+0301 internally so fontTools
-keeps the GDEF mark class. U+0301 does not widen the CSS range.
+The full font inherits Inter’s GDEF classes but leaves both kana marks
+unclassified. Without a classified glyph in slices 053, 061 and 119,
+fontTools drops GDEF `GlyphClassDef`. HarfBuzz then infers mark status
+and zeros the vertical advance of an isolated kana mark, losing tracking.
+Keeping U+0301 (class 3) in the WOFF2 preserves the table without
+extending the CSS range.
+
 `fontTools.subset` performs layout closure inside each WOFF2.
 That layout closure preserves the final font's GSUB `ss09` and GPOS
 `halt`/`vhal` records in the relevant subsets, enabling Chromium
