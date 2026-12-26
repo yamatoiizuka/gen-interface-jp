@@ -1,10 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_VERSION, HAS_VARIABLE, HAS_YAKU } from "../config";
-import { usePreviewFont } from "../usePreviewFont";
+import { APP_VERSION } from "../config";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
-import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
-import { VariableControls } from "./VariableControls";
 
 type WeightCell = { sample: string; label: string; weight: number };
 
@@ -64,12 +61,12 @@ const TOOLS: ToolBlock[] = [
   },
 ];
 
-type FontMode = "normal" | "display" | "variable";
+type FontMode = "normal" | "display" | "all";
 
 const MODES: { key: FontMode; label: string }[] = [
   { key: "normal", label: "Normal" },
   { key: "display", label: "Display" },
-  { key: "variable", label: "Variable" },
+  { key: "all", label: "All" },
 ];
 
 function CodeLine({
@@ -123,7 +120,8 @@ function PreconnectLine() {
   );
 }
 
-function LinkLine({ url }: { url: string }) {
+function LinkLine({ fileName }: { fileName: string }) {
+  const url = `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${fileName}`;
   return (
     <CodeLine className="webfont__code-line--indent-2">
       <Tok type="tag-punct">{"<"}</Tok>
@@ -141,19 +139,17 @@ function CssRule({
   selector,
   family,
   weight,
+  weightRange,
   weightName,
-  opsz,
-  yaku,
 }: {
   selector: ReactNode;
   family: string;
   weight: number;
+  weightRange?: string;
   // When provided, an inline weight-name comment (e.g. "Regular") is rendered
   // after the font-weight value. Hidden at rest via .webfont__code--hover-only,
   // revealed while the slider is hovered or being dragged.
   weightName?: string;
-  opsz?: number;
-  yaku?: number;
 }) {
   return (
     <>
@@ -172,6 +168,12 @@ function CssRule({
         <Tok type="punct">{":"}</Tok>{" "}
         <Tok type="value" hl="weight">{`${weight}`}</Tok>
         <Tok type="punct">{";"}</Tok>
+        {weightRange ? (
+          <>
+            {" "}
+            <Tok type="comment">{`/* ${weightRange} */`}</Tok>
+          </>
+        ) : null}
         {weightName ? (
           <span className="webfont__code--hover-only">
             {" "}
@@ -179,26 +181,6 @@ function CssRule({
           </span>
         ) : null}
       </CodeLine>
-      {opsz !== undefined && (
-        <>
-          <CodeLine className="webfont__code-line--indent-2">
-            <Tok type="prop">font-optical-sizing</Tok>
-            <Tok type="punct">: </Tok><Tok type="value">none</Tok><Tok type="punct">;</Tok>
-          </CodeLine>
-          <CodeLine className="webfont__code-line--indent-2">
-            <Tok type="prop">font-variation-settings</Tok>
-            <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
-            <Tok type="value" hl="weight">{String(opsz)}</Tok>
-            {yaku !== undefined && (
-              <>
-                <Tok type="punct">, </Tok><Tok type="string">{'"YAKU"'}</Tok>{" "}
-                <Tok type="value" hl="weight">{String(yaku)}</Tok>
-              </>
-            )}
-            <Tok type="punct">;</Tok>
-          </CodeLine>
-        </>
-      )}
       <CodeLine>
         <Tok type="punct">{"}"}</Tok>
       </CodeLine>
@@ -209,18 +191,16 @@ function CssRule({
 export function Variations() {
   const [mode, setMode] = useState<FontMode>("normal");
   const [weight, setWeight] = useState(400);
-  const [axes, setAxes] = useState(DEFAULT_AXES);
-  const families = {
-    normal: "Gen Interface JP",
-    display: "Gen Interface JP Display",
-    variable: VF_FAMILY,
-  };
-  const family = families[mode];
-  const { ref, shown, warm } = usePreviewFont(family, weight);
-  const previewStyle = shown.family === VF_FAMILY
-    ? variableStyle(axes)
-    : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
-  const linkFile = mode === "display" ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
+  const showNormal = mode !== "display";
+  const showDisplay = mode !== "normal";
+  const showSlider = mode !== "all";
+
+  const linkFile =
+    mode === "all"
+      ? "cdn/all.css"
+      : mode === "normal"
+        ? `cdn/${weight}.css`
+        : `cdn/display-${weight}.css`;
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
   // while it (or any part of it) is part of a non-collapsed selection so the
@@ -304,8 +284,7 @@ export function Variations() {
 
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
-          {HAS_VARIABLE && <link rel="stylesheet" href="./variable/vf.css" />}
-          <div className="webfont__copy" ref={ref} style={previewStyle}>
+          <div className="webfont__copy">
             <p>
               Web プロジェクトにおいて、head 内のスタイルシートの読み込みのみで
               Web フォントを使用できます。
@@ -338,14 +317,11 @@ export function Variations() {
         <div className="variations__row">
           <div className="webfont__controls">
             <div className="radio-group">
-              {MODES.filter(({ key }) => key !== "variable" || HAS_VARIABLE).map(({ key, label }) => (
+              {MODES.map(({ key, label }) => (
                 <button
                   key={key}
                   type="button"
                   className={`radio${mode === key ? " radio--active" : ""}`}
-                  aria-pressed={mode === key}
-                  onPointerEnter={() => warm(families[key])}
-                  onFocus={() => warm(families[key])}
                   onClick={() => setMode(key)}
                 >
                   <span className="radio__circle" />
@@ -353,13 +329,9 @@ export function Variations() {
                 </button>
               ))}
             </div>
-            {mode === "variable" ? (
-              <VariableControls value={axes} onChange={setAxes} />
-            ) : (
+            {showSlider && (
               <Slider
                 kind="weight"
-                opsz={mode === "display" ? 32 : 14}
-                variable={false}
                 value={weight}
                 min={100}
                 max={800}
@@ -372,18 +344,15 @@ export function Variations() {
           </div>
           <pre className="webfont__code">
             <CodeLine>
-              <Tok type="comment">{mode === "variable" ? "<!-- Local preview · index.html -->" : "<!-- index.html -->"}</Tok>
+              <Tok type="comment">{"<!-- index.html -->"}</Tok>
             </CodeLine>
             <CodeLine>
               <Tok type="tag-punct">{"<"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
               <Tok type="tag-punct">{">"}</Tok>
             </CodeLine>
-            {mode !== "variable" && <PreconnectLine />}
-            <LinkLine url={mode === "variable"
-              ? "./variable/vf.css"
-              : `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${linkFile}`}
-            />
+            <PreconnectLine />
+            <LinkLine fileName={linkFile} />
             <CodeLine>
               <Tok type="tag-punct">{"</"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
@@ -393,24 +362,19 @@ export function Variations() {
             <CodeLine>
               <Tok type="comment">{"/* style.css */"}</Tok>
             </CodeLine>
-            {mode === "variable" && (
+            {showNormal && (
               <CssRule
-                selector={<Tok type="selector">body</Tok>}
-                family={family}
-                weight={axes.wght}
-                opsz={axes.opsz}
-                yaku={HAS_YAKU ? axes.yaku : undefined}
+                selector={<Tok type="selector">{"body"}</Tok>}
+                family="Gen Interface JP"
+                weight={mode === "all" ? 400 : weight}
+                weightRange={mode === "all" ? "100–800" : undefined}
+                weightName={mode === "all" ? undefined : WEIGHT_NAMES[weight]}
               />
             )}
-            {mode === "normal" && (
-              <CssRule
-                selector={<Tok type="selector">body</Tok>}
-                family={family}
-                weight={weight}
-                weightName={WEIGHT_NAMES[weight]}
-              />
+            {showNormal && showDisplay && (
+              <CodeLine className="webfont__code-line--blank" />
             )}
-            {mode === "display" && (
+            {showDisplay && (
               <CssRule
                 selector={
                   <>
@@ -419,9 +383,10 @@ export function Variations() {
                     <Tok type="selector">{"h2"}</Tok>
                   </>
                 }
-                family={family}
-                weight={weight}
-                weightName={WEIGHT_NAMES[weight]}
+                family="Gen Interface JP Display"
+                weight={mode === "all" ? 700 : weight}
+                weightRange={mode === "all" ? "100–800" : undefined}
+                weightName={mode === "all" ? undefined : WEIGHT_NAMES[weight]}
               />
             )}
           </pre>

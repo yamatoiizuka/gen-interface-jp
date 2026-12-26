@@ -15,21 +15,6 @@ builds. The tiny TTF files in `site/public/_font-subsets/` are static
 assets used as build-time inputs for the Composition section's generated
 SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 
-## Variable preview
-
-Run `npm ci --prefix site` and `make site` at the repository root to build
-the [Micro preview](../docs/VARIABLE_DELIVERY.md). Vite serves the generated
-`dist/variable/micro/webfont/` files under `./variable/` and copies the CSS
-and its referenced WOFF2 files to `site/dist/variable/`. Running Vite directly
-without these assets leaves the static CDN examples available.
-
-Open `/#variable` to enable Variable in Reading. The font axes are weight
-100–800, optical size 8–32 and punctuation width 50–100. The font defaults
-are 100, 14 and 83. Reading explicitly requests weight 400, opsz 14 and
-YAKU 83 through CSS. Below opsz 14 only Japanese tracking expands. Web Fonts
-has separate controls for its sample and CSS example. Type Tester uses
-Normal and Display rows. Reload Vite after regenerating the fonts.
-
 ## Development
 
 Run from the repository root:
@@ -38,7 +23,8 @@ Run from the repository root:
 make serve
 ```
 
-This generates Micro subsets before starting Vite.
+This only starts the Vite development server. Font display depends on the
+published npm CSS.
 
 To run directly inside `site/`:
 
@@ -58,7 +44,8 @@ make site
 small checked-in TTF subsets before Vite bundles the site.
 
 `make site` writes the Vite static build to `site/dist/`, which is also the
-GitHub Pages artifact uploaded by `.github/workflows/pages.yml`. It includes the local Micro preview.
+GitHub Pages artifact uploaded by `.github/workflows/pages.yml`. It does not
+bundle font files for site display.
 
 ## Download URL
 

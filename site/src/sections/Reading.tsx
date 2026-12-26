@@ -1,8 +1,4 @@
 import { useEffect, useState } from "react";
-import { HAS_VARIABLE, MIN_OPSZ } from "../config";
-import { usePreviewFont } from "../usePreviewFont";
-import { YakuSlider } from "./VariableControls";
-import { DEFAULT_AXES, VF_FAMILY, variableStyle } from "../variable";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 
@@ -11,9 +7,6 @@ const JP =
 
 const EN =
   "Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending Inter with Noto Sans JP, it ensures consistent readability across multiple languages.";
-
-const NORMAL = 14;
-const DISPLAY = 32;
 
 const WEIGHT_NAMES: Record<number, string> = {
   100: "Thin",
@@ -40,83 +33,49 @@ function PxLabel({ desktop, mobile }: { desktop: string; mobile: string }) {
 }
 
 export function Reading() {
-  const [variable, setVariable] = useState(
-    () => HAS_VARIABLE && location.hash === "#variable",
-  );
   const [weight, setWeight] = useState(400);
-  const [yaku, setYaku] = useState(DEFAULT_AXES.yaku);
-  const [opsz, setOpsz] = useState(NORMAL);
-  // Keep the precise values when toggling back from a static comparison.
-  const display = opsz >= (NORMAL + DISPLAY) / 2;
-  const shownOpsz = variable ? opsz : display ? DISPLAY : NORMAL;
-  const family = display ? "Gen Interface JP Display" : "Gen Interface JP";
-  const shownWeight = variable ? weight : Math.round(weight / 100) * 100;
 
-  const { ref, shown, warm } = usePreviewFont(variable ? VF_FAMILY : family, shownWeight);
-  const sampleStyle = shown.family === VF_FAMILY
-    ? variableStyle({ wght: weight, opsz, yaku })
-    : { fontFamily: `"${shown.family}", sans-serif`, fontWeight: shown.weight };
-
-  function warmAlternative() {
-    warm(variable ? family : VF_FAMILY, Math.round(weight / 100) * 100);
-  }
-
+  // Preload every weight × the rendered JP/EN text on mount so dragging
+  // the slider doesn't trigger first-time WOFF2 fetches that briefly
+  // swap fallback fonts in. The webfont is sliced via unicode-range, so
+  // each weight's WOFF2 chunks for these specific characters need to be
+  // primed individually — passing the actual text to `document.fonts.load`
+  // resolves the unicode-range matching and pulls only the chunks that
+  // cover it. We fire and forget; subsequent slider moves consult the
+  // now-warm font cache.
   useEffect(() => {
-    if (HAS_VARIABLE && location.hash === "#variable") {
-      document.getElementById("variable")?.scrollIntoView();
+    if (typeof document === "undefined" || !("fonts" in document)) return;
+    const text = JP + EN;
+    for (const w of Object.keys(WEIGHT_NAMES)) {
+      document.fonts.load(`${w} 16px 'Gen Interface JP'`, text);
     }
   }, []);
 
   return (
-    <section className="reading" id={HAS_VARIABLE ? "variable" : undefined}>
+    <section className="reading">
       <SectionHead name="Reading" />
 
       <div className="reading__body">
         <div className="controls">
           <hr className="controls__rule" />
-          {HAS_VARIABLE && (
-            <label className="reading__toggle" onPointerEnter={warmAlternative} onFocus={warmAlternative}>
-              <input
-                type="checkbox"
-                checked={variable}
-                onChange={(event) => setVariable(event.target.checked)}
-              />
-              Variable
-            </label>
-          )}
           <Slider
             kind="weight"
-            opsz={shownOpsz}
-            variable={variable}
-            value={shownWeight}
+            value={weight}
             min={100}
             max={800}
-            step={variable ? 1 : 100}
+            step={100}
             onChange={setWeight}
-            label={variable ? String(shownWeight) : WEIGHT_NAMES[shownWeight]}
+            label={WEIGHT_NAMES[weight]}
             pillLabels={Object.values(WEIGHT_NAMES)}
           />
-          <Slider
-            kind="opsz"
-            weight={shownWeight}
-            variable={variable}
-            value={shownOpsz}
-            min={variable ? MIN_OPSZ : NORMAL}
-            max={DISPLAY}
-            step={variable ? 1 : DISPLAY - NORMAL}
-            onChange={setOpsz}
-            label={variable ? String(shownOpsz) : display ? "Display" : "Normal"}
-            pillLabels={["Normal", "Display"]}
-          />
-          {variable && <YakuSlider value={yaku} onChange={setYaku} />}
         </div>
 
-        <div className="reading__rows" ref={ref}>
+        <div className="reading__rows" style={{ fontWeight: weight }}>
           <div className="reading__row">
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="32px" mobile="24px" />
-              <p style={sampleStyle} className="reading__row-text--32">{JP}</p>
+              <p className="reading__row-text--32">{JP}</p>
             </div>
           </div>
 
@@ -124,7 +83,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="32px" mobile="24px" />
-              <p style={sampleStyle} className="reading__row-text--32">{EN}</p>
+              <p className="reading__row-text--32">{EN}</p>
             </div>
           </div>
 
@@ -133,11 +92,11 @@ export function Reading() {
             <div className="reading__row-cols">
               <div className="reading__col-21">
                 <PxLabel desktop="21px" mobile="15px" />
-                <p style={sampleStyle} className="reading__row-text--21">{JP}</p>
+                <p className="reading__row-text--21">{JP}</p>
               </div>
               <div className="reading__col-12">
                 <PxLabel desktop="12px" mobile="10px" />
-                <p style={sampleStyle} className="reading__row-text--12">{JP}</p>
+                <p className="reading__row-text--12">{JP}</p>
               </div>
             </div>
           </div>
@@ -147,11 +106,11 @@ export function Reading() {
             <div className="reading__row-cols">
               <div className="reading__col-21">
                 <PxLabel desktop="21px" mobile="15px" />
-                <p style={sampleStyle} className="reading__row-text--21">{EN}</p>
+                <p className="reading__row-text--21">{EN}</p>
               </div>
               <div className="reading__col-12">
                 <PxLabel desktop="12px" mobile="10px" />
-                <p style={sampleStyle} className="reading__row-text--12">{EN}</p>
+                <p className="reading__row-text--12">{EN}</p>
               </div>
             </div>
           </div>
@@ -163,7 +122,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="12px" mobile="10px" />
-              <p style={sampleStyle} className="reading__row-text--12">{JP}</p>
+              <p className="reading__row-text--12">{JP}</p>
             </div>
           </div>
 
@@ -171,7 +130,7 @@ export function Reading() {
             <hr className="reading__row-rule" />
             <div className="reading__row-inner">
               <PxLabel desktop="12px" mobile="10px" />
-              <p style={sampleStyle} className="reading__row-text--12">{EN}</p>
+              <p className="reading__row-text--12">{EN}</p>
             </div>
           </div>
 

@@ -1,8 +1,10 @@
 # Gen Interface JP variable fonts
 
+[日本語](VARIABLE_DELIVERY.ja.md)
+
 ## Build and use
 
-The site uses the Micro font at 2048 UPM. Static and variable builds share Japanese
+Variable subsets use Micro at 2048 UPM. Static and variable builds share Japanese
 spacing and geometry functions. The Latin outlines, advances and kerning
 come from all eight named InterVariable weights at opsz 14 and 32.
 
@@ -12,16 +14,17 @@ From the repository root, with the bundled vendor fonts and project runtimes:
 uv sync --frozen --extra dev
 npm ci --prefix site
 make preview
+make variable-webfont
 .venv/bin/python -m pytest -q
 ```
 
-`make preview` builds the static TTFs and the variable site. For only the
-variable CSS and slices, run `make variable-webfont`. With Micro already built,
+`make preview` builds the static TTFs and the site. Pages runs `make site` and loads published static fonts.
+For all three variable fonts run `make variable`. To include Micro CSS and slices run `make variable-webfont`. With Micro already built,
 `PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`
 regenerates just the slices. These commands do not publish anything.
 
 Keep `dist/variable/micro/webfont/vf.css` and its numbered siblings together.
-Vite copies this set to `site/dist/variable/`. Use the stylesheet once and
+Serve this directory at `./variable/` for the example below. Use the stylesheet once and
 let the browser fetch slices as needed.
 
 ```css
@@ -42,7 +45,7 @@ body {
 | YAKU | 50–100 | 83 | 42 horizontal characters and 44 vertical glyphs |
 
 Leave ss09 off to adjust punctuation with YAKU. The six symbols 〒＃＄＆＊￥
-keep Gen spacing. The static CDN package and the local variable site assets
+keep Gen spacing. The static CDN package and the variable subsets
 have independent distribution paths.
 
 The default PostScript name is `GenInterfaceJPVariable-Thin`. STAT still
@@ -243,5 +246,5 @@ are documented in the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 | 800, 900 | 0 | 0 |
 
 These measurements leave small intermediate differences. They do not test
-browser rasterization. Check the site in macOS Chrome before release,
+browser rasterization. Check a page using the variable CSS in macOS Chrome before release,
 especially punctuation, mixed-script text and cross-slice pairs.

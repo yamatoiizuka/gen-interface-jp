@@ -17,8 +17,8 @@
    Inter の UFO 再ビルドは行わない。
 
 7. **点の省略は IUP 許容差0。** 和文に量子化や誤差予算を設けない。可変版の Display は Normal の整数平行移動とする。
-8. **配信入力は Micro に統一。** サイトは `dist/variable/micro/webfont/` の CSS と WOFF2 を読み込む。
-   Pages CI は `make preview` を先に実行し、生成物に対してテストする。
+8. **可変版の分割には Micro を使う。** `make variable-webfont` で CSS と WOFF2 を生成する。
+   Pages は公開済みの静的版を使い、可変版の検証はローカルで行う。
 
 9. **既定は Thin（100）。** 2048 UPM で Thin の座標を保存し、丸め済みの Black との差を
    1本だけ記録する。Regular を独立に保存する場合の最大誤差0.5は約0.97になるが、
@@ -248,7 +248,7 @@ CSS は103,351バイト、gzip レベル9で30,688バイト。
 縦専用の複製を含む YAKU と Micro では16,718タプル、1,356,546点。
 横送りだけのタプルもある。和文の opsz × wght は仮想点のみ148タプルで輪郭明示点は0。
 
-Vite は CSS と全132本を `site/dist/variable/` にコピーする。
+配信時は CSS と全132本を同じディレクトリに置く。
 
 全体版で1字になるかな＋濁点・半濁点を GSUB ccmp（24組）と cmap の NFD（58組）から求める。
 基底の最優先面のファイルと unicode-range の両方に結合文字と、あれば合成済みの字を入れる。
@@ -415,6 +415,7 @@ uv sync --frozen --extra dev
 npm ci --prefix site
 npm run lint --prefix site
 make preview
+make variable-webfont
 export PYTHONPATH=src
 .venv/bin/python scripts/verify_vertical.py
 .venv/bin/python scripts/verify_inter_masters.py

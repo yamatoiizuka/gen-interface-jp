@@ -2,7 +2,7 @@
 
 ## 静的版と可変版の生成
 
-`make preview` は静的版16本と可変版を含むデモサイトをローカルで生成する。
+`make preview` は静的版16本とデモサイトをローカルで生成する。
 静的版と可変版は `font.build` の和文計算を共有し、それぞれ単独で生成できる。
 
 ```text
@@ -14,7 +14,7 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/ → site/dist/variable/
+                           └─ webfont.variable → micro/webfont/
 ```
 
 ### 1. マスター生成と合成
@@ -546,9 +546,8 @@ version record を刻印するため、フォント本体とリリース成果�
 残りを8分割する。全体版が1字に合成するかな82組（ccmp 24、正規合成58）は、
 基底の面の WOFF2 と unicode-range の両方に濁点・半濁点と符号化済みの合成字を入れる。
 053・061・119に計7件を追加する。結合文字のある分割先では GDEF のマーク分類を保つ。
-Vite は `dist/variable/micro/webfont/vf.css` と参照先132本を
-`site/dist/variable/` に収録する。静的サンプルは公開済みの jsDelivr CSS を使う。
-Pages の CI は npm ci、lint、make preview、pytest の順で生成物を検証する。
+`make variable-webfont` で `dist/variable/micro/webfont/` に CSS と132本を生成する。
+サイトは公開済みの静的版を jsDelivr から読み込む。Pages は pytest、npm ci、make site の順に実行し、可変版を生成・配信しない。
 
 `site/index.html` には `https://gen.typesetting.jp/` の Google Search Console
 所有権確認用メタタグを含む。URL 検査と再インデックス申請を引き続き利用できる
@@ -622,7 +621,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `make masters` | direct と調整済み和文を生成 |
 | `make variable` | 共通マスターから Micro まで生成 |
 | `make variable-webfont` | 可変サブセットと CSS を生成 |
-| `make preview` | 静的版と可変版を含むサイトを生成 |
+| `make preview` | 静的版16本とサイトを生成 |
 | `make font` | `FONT_JOBS ?= 4` (ウェイトごとに 1 job) で全ファミリー × 全ウェイトの TTF を生成 |
 | `make verify-edge-instances` | Thin / ExtraBold をビルドし、InterVariable edge instance と final TTF metadata を検証 |
 | `make webfont` | unicode-range サブセットを生成 (`font` 依存) |

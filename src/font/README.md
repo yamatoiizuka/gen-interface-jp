@@ -10,7 +10,7 @@ Install site dependencies with `npm ci --prefix site` before building the site.
 | `make font` | Sixteen static TTFs in `dist/ttf/` |
 | `make variable` | Two-axis, YAKU and Micro TTFs and WOFF2s in `dist/variable/` |
 | `make variable-webfont` | Micro CSS and 132 slices in `dist/variable/micro/webfont/` |
-| `make preview` | Static TTFs, variable fonts, subsets and `site/dist/` |
+| `make preview` | Static TTFs and `site/dist/` |
 | `make webfont` | Static webfont package input in `dist/webfont/gen-interface-jp/` |
 
 Run `PYTHONPATH=src .venv/bin/python -m font.build normal Regular` to build
@@ -21,7 +21,7 @@ InterVariable at eight weights and two optical sizes. Both use
 rounded Japanese endpoints at 2048 UPM. Normal agrees with static at both
 endpoints. Display uses an integer translation and can differ by one unit
 there. Against unrounded Noto, static outlines differ by at most 0.5
-units and interpolated shapes by 0.9846. At intermediate weights the
+units and interpolated shapes by 0.9826. At intermediate weights the
 two builds differ by at most one unit per coordinate. Thin is the default and STAT marks Regular as standard.
 
 See [architecture](../../docs/ARCHITECTURE.md) and

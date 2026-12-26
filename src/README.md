@@ -17,7 +17,9 @@ and release packaging are built from those font outputs.
 Common entry points:
 
 ```bash
-make preview
+make preview  # static fonts and site
+make variable
+make variable-webfont
 make font
 make webfont
 make webfont-benchmark

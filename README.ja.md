@@ -106,7 +106,7 @@ docs/
 このリポジトリの主成果物は `src/font/` で生成するフォントファミリーです。`src/webfont/` と `src/release/` は、その生成物から派生する配信・公開用の工程です。生成物は `dist/` 配下に置かれ、リポジトリにはコミットしません。
 
 静的版は和文を各ウェイトで直接計算し、丸めは1回です（最大誤差0.5単位）。
-可変版は丸めた両端を補間します（字形の最大誤差0.9846単位）。
+可変版は丸めた両端を補間します（字形の最大誤差0.9826単位）。
 Normal の両端で輪郭が一致し、中間ウェイトと整数移動を使う Display では最大1単位違います。
 
 ビルドパイプラインや内部仕様の詳細は [`docs/ARCHITECTURE.ja.md`](docs/ARCHITECTURE.ja.md) を参照してください。
@@ -114,10 +114,17 @@ Normal の両端で輪郭が一致し、中間ウェイトと整数移動を使�
 ## Quick Start
 
 ```bash
+uv sync --frozen --extra dev
+npm ci --prefix site
+make preview  # 静的版16本とサイトを生成
+make variable # 2軸版・YAKU・Micro の TTF と WOFF2 を生成
+make variable-webfont  # 可変版に加えて Micro の CSS と132分割版を生成
 make font     # dist/ttf/ にフォントを生成
 make site     # サイトをビルド (site/dist/)
 make serve    # サイトのローカル開発サーバー
 ```
+
+サイトと Pages は公開済みの静的版を使います。[可変版の配信手順](docs/VARIABLE_DELIVERY.ja.md)も参照してください。
 
 webfont サブセット化、リリース梱包、テスト、npm 公開などの全コマンドは [`docs/ARCHITECTURE.ja.md`](docs/ARCHITECTURE.ja.md) の「コマンド」を参照してください。
 

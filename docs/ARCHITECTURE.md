@@ -2,7 +2,7 @@
 
 ## Static and variable builds
 
-`make preview` builds 16 static fonts and the local demo site with variable fonts.
+`make preview` builds 16 static fonts and the local demo site.
 Both paths use the same Japanese geometry functions in `font.build`. Each can run independently.
 
 ```text
@@ -14,7 +14,7 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/ → site/dist/variable/
+                           └─ webfont.variable → micro/webfont/
 ```
 
 ### 1. Build masters and combine scripts
@@ -579,9 +579,9 @@ For 82 single-glyph kana sequences (24 ccmp, 58 canonical), the base face
 includes the mark and any encoded composition in both WOFF2 and unicode-range.
 This adds seven entries across 053, 061 and 119. Chromium filters cmap
 lookups during shaping. Slices with combining marks retain a GDEF mark class.
-Vite copies `dist/variable/micro/webfont/vf.css` and its 132 WOFF2 files into
-`site/dist/variable/`. Static samples use published jsDelivr CSS. Pages CI runs
-npm ci, lint, make preview and pytest in that order to test generated artifacts.
+`make variable-webfont` writes CSS and 132 WOFF2 files to `dist/variable/micro/webfont/`.
+The demo uses published static fonts via jsDelivr. Pages runs pytest, npm ci and make site
+without building or deploying variable fonts.
 
 `site/index.html` includes the Google Search Console ownership verification
 meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
@@ -656,7 +656,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `make masters` | Build direct and adjusted Japanese masters |
 | `make variable` | Build through Micro from the direct masters |
 | `make variable-webfont` | Generate Micro subsets and CSS |
-| `make preview` | Build static fonts and the variable demo site |
+| `make preview` | Build static fonts and the static demo site |
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |

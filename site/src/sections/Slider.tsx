@@ -1,13 +1,7 @@
 import { useRef, useState } from 'react'
-import { variableStyle } from '../variable'
 
-type AxisProps =
-  | { kind: 'size' }
-  | { kind: 'yaku' }
-  | { kind: 'weight'; opsz: number; variable: boolean }
-  | { kind: 'opsz'; weight: number; variable: boolean }
-
-type Props = AxisProps & {
+type Props = {
+  kind: 'size' | 'weight'
   value: number
   min: number
   max: number
@@ -21,34 +15,16 @@ type Props = AxisProps & {
   pillLabels?: string[]
 }
 
-// Fade each axis glyph from the accent color to #d4d4d4 as the slider moves away.
-function axisGlyphColor(distance: number) {
-  return `color-mix(in srgb, var(--color-accent), #d4d4d4 ${distance * 100}%)`
-}
-
-// Each pair shows its own endpoints at the other axis's current value.
-function iconStyle(props: Props, endpoint: number, distance: number) {
-  if (props.kind === 'size') return
-  if (props.kind === 'yaku') return { color: axisGlyphColor(distance) }
-  const wght = props.kind === 'weight' ? endpoint : props.weight
-  const opsz = props.kind === 'opsz' ? endpoint : props.opsz
-  const font = props.variable
-    ? variableStyle({ wght, opsz })
-    : {
-        fontWeight: wght,
-        fontFamily: opsz === 32 ? '"Gen Interface JP Display", sans-serif' : '"Gen Interface JP", sans-serif',
-      }
-  return { ...font, color: axisGlyphColor(distance) }
-}
-
-export function Slider(props: Props) {
-  const { kind, value, min, max, step = 1, onChange, label, pillLabels } = props
-  const axisLabel = {
-    size: 'Font size',
-    yaku: 'Punctuation width (YAKU)',
-    weight: 'Font weight',
-    opsz: 'Optical size',
-  }[kind]
+export function Slider({
+  kind,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+  label,
+  pillLabels,
+}: Props) {
   const trackRef = useRef<HTMLSpanElement>(null)
   /* Tracked so CSS can keep "control-hover" styling active for the whole
      drag, even when the pointer leaves the slider. preventDefault() on
@@ -62,7 +38,7 @@ export function Slider(props: Props) {
     const rect = el.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
     const raw = min + ratio * (max - min)
-    const snapped = min + Math.round((raw - min) / step) * step
+    const snapped = Math.round(raw / step) * step
     onChange(Math.max(min, Math.min(max, snapped)))
   }
 
@@ -82,32 +58,14 @@ export function Slider(props: Props) {
     window.addEventListener('pointercancel', up)
   }
 
-  const opticalHint = min < 14
-    ? 'Optical size (opsz) · Micro → Normal → Display'
-    : 'Optical size (opsz) · Normal → Display'
-  const glyph = { size: 'A', weight: 'a', opsz: 'c', yaku: '「' }[kind]
   const ratio = (value - min) / (max - min)
 
   return (
     <div className={`slider${isDragging ? ' slider--dragging' : ''}`}>
       <div className="slider__main">
-        <span
-          className={`slider__icon slider__icon--${kind}`}
-          title={kind === 'opsz' ? opticalHint : axisLabel}
-          aria-hidden="true"
-        >
-          <span
-            className={kind === 'size' ? 'slider__icon-a slider__icon-a-large' : undefined}
-            style={iconStyle(props, min, ratio)}
-          >
-            {glyph}
-          </span>
-          <span
-            className={kind === 'size' ? 'slider__icon-a slider__icon-a-small' : undefined}
-            style={iconStyle(props, max, 1 - ratio)}
-          >
-            {kind === 'yaku' ? '」' : glyph}
-          </span>
+        <span className={`slider__icon slider__icon--${kind}`} aria-hidden="true">
+          <span className="slider__icon-a slider__icon-a-large">A</span>
+          <span className="slider__icon-a slider__icon-a-small">A</span>
         </span>
         <span
           className="slider__track"
@@ -117,19 +75,7 @@ export function Slider(props: Props) {
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
-          aria-valuetext={label}
-          aria-label={axisLabel}
-          onKeyDown={(event) => {
-            const target: Record<string, number> = {
-              Home: min, End: max,
-              ArrowLeft: value - step, ArrowDown: value - step,
-              ArrowRight: value + step, ArrowUp: value + step,
-            }
-            const next = target[event.key]
-            if (typeof next !== 'number') return
-            event.preventDefault()
-            onChange(Math.max(min, Math.min(max, next)))
-          }}
+          aria-label={kind === 'size' ? 'Font size' : 'Font weight'}
           tabIndex={0}
         >
           <hr className="slider__line" />

@@ -102,11 +102,11 @@ npm-publish: release
 # site/dist/ is also the GitHub Pages artifact (.github/workflows/pages.yml
 # uploads it directly), so this single target serves both local builds and
 # Pages deployments.
-site: variable-webfont
+site:
 	cd site && npm run build
 
 # Local Vite dev server.
-serve: variable-webfont
+serve:
 	cd site && npm run dev
 
 

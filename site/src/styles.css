@@ -575,26 +575,6 @@ h2 {
 /* Web Fonts */
 
 /* Copy row: JP/EN sit side-by-side at the right column's 770 width. */
-#variable {
-  scroll-margin-top: 3.75rem;
-}
-
-.variable-controls {
-  display: grid;
-  width: 100%;
-  gap: 1.875rem;
-}
-
-.variable-controls .slider__pill {
-  min-width: 3rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.slider__track:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 4px;
-}
-
 .webfont__copy {
   width: 49rem; /* 770 — preferred, but shrinks with viewport */
   max-width: 100%;
@@ -624,7 +604,7 @@ h2 {
 }
 
 /* Controls column: takes the caption-column position (liquid width) and
-   stacks the Normal/Display/Variable radio group above the weight slider.
+   stacks the Normal/Display/All radio group above the weight slider.
    The border-top is the section divider — only spans this column so the
    code pill on the right stays visually attached to the copy above it
    instead of looking like a separate section. The padding-top opens the
@@ -894,8 +874,7 @@ h2 {
   gap: 1.5625rem; /* 25 */
 }
 
-.radio,
-.reading__toggle {
+.radio {
   display: inline-flex;
   align-items: center;
   gap: 0.8125rem; /* 13 */
@@ -966,27 +945,14 @@ h2 {
   font-weight: 400;
 }
 
-/* Keep the three axis tracks aligned. */
-.slider__icon--yaku {
-  font-feature-settings: "ss09";
-  font-weight: 600;
-}
-
-.slider__icon--yaku,
-.slider__icon--weight,
-.slider__icon--opsz {
+/* Weight icon: A 21 weight 300 + A 21 weight 600. */
+.slider__icon--weight .slider__icon-a-large {
   font-size: 1.3125rem;
-  width: 1.5em;
-  justify-content: center;
-  gap: 0;
-  line-height: 1;
+  font-weight: 300;
 }
-
-.slider__icon--weight span,
-.slider__icon--opsz span {
-  font-size: 1.28em;
-  line-height: 0.8;
-  transform: translateY(-0.08em);
+.slider__icon--weight .slider__icon-a-small {
+  font-size: 1.3125rem;
+  font-weight: 600;
 }
 
 .slider__track {
@@ -1087,6 +1053,11 @@ h2 {
   line-height: 1;
 }
 
+.tester__phrase-stack {
+  display: grid;
+  width: 100%;
+}
+
 .tester__row-phrase {
   display: block;
   width: 100%;
@@ -1108,41 +1079,17 @@ h2 {
   white-space: pre-wrap;
   word-break: break-word;
   field-sizing: content; /* auto-grow height to fit content */
+  grid-area: 1 / 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tester__row-phrase.is-active {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* === Reading body =============================================== */
-
-.reading__toggle {
-  align-self: flex-start;
-}
-
-@media (width > 68.75rem) {
-  .reading .controls {
-    min-width: 15rem;
-  }
-  .reading .reading__rows {
-    flex-shrink: 1;
-    min-width: 0;
-  }
-}
-
-.reading .slider__track,
-.variable-controls .slider__track {
-  min-width: 0;
-}
-
-.reading .slider__pill {
-  min-width: 7.25em;
-  font-variant-numeric: tabular-nums;
-}
-
-.reading__toggle input {
-  width: 1.1em;
-  height: 1.1em;
-  margin: 0;
-  accent-color: var(--color-accent);
-  cursor: pointer;
-}
 
 .reading__rows {
   width: 49rem; /* 770 */
@@ -1521,14 +1468,10 @@ h2 {
     align-items: center;
     gap: 2.5rem; /* 40 */
   }
-  .reading .slider {
-    flex: 1 1 15rem;
-  }
   .controls__rule {
     display: none; /* the section-head rule already separates the header */
   }
   .radio-group {
-    flex-wrap: wrap;
     flex-direction: row;
     gap: 1.5625rem; /* 25 */
   }
@@ -1720,9 +1663,6 @@ h2 {
     align-items: stretch;
     gap: 2.5rem; /* 40 */
   }
-  .reading .slider {
-    flex: none;
-  }
   .tester__row-phrase {
     /* Long Latin words (e.g. "Thermography") would otherwise overflow at the
        slider's default 48px on a 360-wide viewport. Allow break-anywhere so
@@ -1767,9 +1707,8 @@ h2 {
     --slider-thumb-half: 0.56875rem; /* half of 1.1375rem thumb */
   }
   .slider__icon--size .slider__icon-a-large,
-  .slider__icon--yaku,
-  .slider__icon--weight,
-  .slider__icon--opsz {
+  .slider__icon--weight .slider__icon-a-large,
+  .slider__icon--weight .slider__icon-a-small {
     font-size: 1.70625rem; /* 1.3× of 21 */
   }
   .slider__icon--size .slider__icon-a-small {
@@ -1789,8 +1728,7 @@ h2 {
   }
 
   /* Normal/Display radio buttons — 1.3× so they're easier to tap. */
-  .radio,
-  .reading__toggle {
+  .radio {
     gap: 1.05625rem; /* 1.3× of 13 */
     font-size: 1.4625rem; /* 1.3× of 18 */
   }
