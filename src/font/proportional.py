@@ -392,6 +392,73 @@ def _clear_conflicting_metrics(font: TTFont, name: str) -> None:
             component.flags &= ~USE_MY_METRICS
 
 
+def _alias_gpos_feature(font: TTFont, source_tag: str, alias_tag: str) -> None:
+    """Register ``alias_tag`` as a second feature over ``source_tag``'s lookups.
+
+    The alias shares the source lookups instead of copying them, so both tags
+    always yield identical metrics — including in the variable build, where
+    variation deltas are attached to the shared ``halt`` lookup.
+    """
+    gpos = font.get("GPOS")
+    if gpos is None or gpos.table is None or gpos.table.FeatureList is None:
+        return
+    table = gpos.table
+    records = table.FeatureList.FeatureRecord
+    if any(record.FeatureTag == alias_tag for record in records):
+        return
+    source_indices = [
+        index for index, record in enumerate(records)
+        if record.FeatureTag == source_tag
+    ]
+    if not source_indices:
+        return
+
+    alias_by_source = {}
+    for source_index in source_indices:
+        feature = otTables.Feature()
+        feature.LookupListIndex = list(records[source_index].Feature.LookupListIndex)
+        feature.LookupCount = len(feature.LookupListIndex)
+        record = otTables.FeatureRecord()
+        record.FeatureTag = alias_tag
+        record.Feature = feature
+        alias_by_source[source_index] = len(records)
+        records.append(record)
+    table.FeatureList.FeatureCount = len(records)
+
+    if not table.ScriptList:
+        return
+    for script_record in table.ScriptList.ScriptRecord:
+        script = script_record.Script
+        langsys_list = [script.DefaultLangSys] if script.DefaultLangSys else []
+        langsys_list.extend(lsr.LangSys for lsr in script.LangSysRecord or [])
+        for langsys in langsys_list:
+            for source_index, alias_index in alias_by_source.items():
+                if source_index in (langsys.FeatureIndex or []):
+                    _append_feature_index(langsys, alias_index)
+
+
+def _install_palt_feature(font: TTFont) -> None:
+    """Expose the residual yakumono palt as GPOS ``palt``.
+
+    The shipped fonts bake only a reduced share of Noto's yakumono palt into
+    hmtx. The remainder is exactly what the synthesized ``halt`` carries, so
+    ``palt`` is registered over the same lookup: enabling it applies the rest
+    of the proportional adjustment. Adobe's metrics kerning applies ``palt``,
+    which lets Illustrator's built-in mojikumi sets space the punctuation the
+    way they do for full-width fonts.
+    """
+    _alias_gpos_feature(font, "halt", "palt")
+
+
+def _install_vpal_feature(font: TTFont) -> None:
+    """Expose the vertical yakumono adjustment as GPOS ``vpal``.
+
+    Vertical metrics have no baked base fraction, so the residual is the full
+    baseline ``vhal`` adjustment and ``vpal`` shares the ``vhal`` lookup.
+    """
+    _alias_gpos_feature(font, "vhal", "vpal")
+
+
 def _install_ss09_punctuation_feature(
     font: TTFont,
     adjustments: dict[str, tuple[int, int]],

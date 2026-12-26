@@ -89,6 +89,8 @@ WEIGHTS の各ウェイトに対して:
   → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
     CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
     意図的に生成しない
+  → halt / vhal の lookup に palt / vpal を重ねて登録し、焼き込んでいない
+    残りのプロポーショナル調整を公開する (ss09 は非推奨として残す)
   → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
     default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
     Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
@@ -119,6 +121,9 @@ YAKU の変形を加えない。`vhal` は静的版との差だけを詰める�
 縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
 縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
 `vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+
+`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ YAKU の変分を持ち、
+どの位置でもそれらの tag と同じ結果になる。
 
 YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
 両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
@@ -218,7 +223,18 @@ inst に対して 4 つのサブパスを in-place で実行:
    全角ベタ組を維持する。`make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
-   有効にする。`chws` と `vchw` は意図的に生成しない。palt なしグリフは自動的に
+   有効にする。`chws` と `vchw` は意図的に生成しない。続けて `palt` / `vpal` を
+   `halt` / `vhal` の lookup に対する 2 つ目の feature tag として登録する
+   (`_install_palt_feature` / `_install_vpal_feature`)。base に焼き込むのは
+   Noto の約物 palt の一部だけで、かつ Noto の約物 palt の advance は halt と
+   同じ値なので、`palt` が適用すべき残りは合成済みの `halt` と一致する。
+   lookup を共有することで 2 つの tag はどのビルドでも同じ結果になり、
+   HarfBuzz は両方が有効でも共有 lookup を 1 回だけ適用する。Adobe の
+   メトリクス詰めは `palt` を適用する。`palt` が無いと Illustrator の既定の
+   文字組みセットは 0.81em の約物を半角ボディ済みとみなし、その上にアキを
+   足す (約 1.31em)。`palt` があればボディが 0.5em になり、全角フォントと
+   同じように効く。`ss09` は同じメトリクスになるため `palt` / `vpal` を優先し、
+   **非推奨**とする (互換性のためフォントには残す)。palt なしグリフは自動的に
    sidebearing を詰めない; 後続の明示的な spacing ルールが触らない限り
    元の `hmtx` を維持する。
    `U+30FB` (・) は Noto では `U+2027` (‧) と同じ `uni2027` を共有して
@@ -348,7 +364,8 @@ merge 後に行うため、保持していた残差 record も `SCALE` で換算
 alternate が光学スケール済みの Noto base と揃うようにする。retarget 済みの
 横・縦の値は GPOS SinglePos `halt` / `vhal` としても生成し、Chromium の CSS
 `text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
-`vchw` は生成しない。
+`vchw` は生成しない。`palt` / `vpal` はこの 2 つの lookup に重ねて登録する
+ため、別途 retarget する必要はない。
 
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
@@ -636,7 +653,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 118 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
