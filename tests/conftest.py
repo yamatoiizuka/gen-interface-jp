@@ -46,11 +46,12 @@ NOTO_VARIABLE_PATH = REPO / "vendor" / "fonts" / "Noto_Sans_JP" / "NotoSansJP-Va
 #   - CJK-symbol numerals (U+3038 〸) — _is_cjk_codepoint boundary case
 _TEST_CODEPOINTS = [
     0x0020, 0x0041, 0x0061,   # space, A, a
-    0x3001, 0x3002, 0x3000,   # 、 。 ideographic space (CJK punct)
+    0x2027,                   # Shares its Noto glyph with U+30FB
+    0x3001, 0x3002, 0x300C, 0x3000,  # 、 。 「 ideographic space (CJK punct)
     0x3031, 0x3032,           # 〱 〲 iteration marks (extreme bbox)
     0x3033, 0x3034, 0x3035,   # 〳 〴 〵 iteration remnants (non-extreme)
     0x3038,                   # 〸 CJK numerals (range 3038..303B)
-    0x3042, 0x304B,           # あ か (hiragana letters)
+    0x3042, 0x304B, 0x304F,   # あ か く (hiragana letters)
     0x30A2, 0x30AB,           # ア カ (katakana letters)
     0x30FB,                   # ・ middle dot (katakana-block punctuation)
     0x4E00, 0x6F22,           # 一 漢 (CJK ideographs)

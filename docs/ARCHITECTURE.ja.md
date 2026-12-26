@@ -115,8 +115,8 @@ WEIGHTS の各ウェイトに対して:
                      manufacturer / manufacturerURL を刻印
   → merge 後の TTF を一度だけ読み込み、メモリ上で patch して最後に 1 回
     保存する: まず GSUB/GPOS coverage を merge 後の glyph ID 順に正規化
-    (fontTools reorderGlyphs) し、メモリ上の proportional Noto を基準に
-    和文 vmtx を再スケール
+    (fontTools reorderGlyphs) し、Noto Variable の元の点列から
+    Noto 由来のグリフの輪郭と縦原点を計算する
   → final glyph 名に対して yakumono-only ss09 を生成: 横方向 alternate は
     palt 残差、縦組み form alternate は baseline vhal の全量を使う;
     optional spacing 無効時の縦組みは基本の全角ベタ組を維持
@@ -209,7 +209,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    FeatureVariation に切り替わる。Gen Interface JP では全 output weight で
    baseline palt の coverage と値を維持し、太ウェイトだけ kana / fullwidth
    Latin が急に詰まらないようにする。
-   XPlacement / XAdvance を LSB / advance に加算しアウトラインをシフト。
+   XPlacement / XAdvance を LSB / advance に加算する。輪郭の横移動は合成後に行う。
    Noto の palt エントリは
    原則として全量で焼き込むが、`PALT_FEATURE_CHARS` の約物は分割する。
    palt 調整量の 34% を `hmtx` に焼き込んでデフォルトでもある程度
@@ -235,8 +235,8 @@ inst に対して 4 つのサブパスを in-place で実行:
    baseline vhal record はどちらも新しい `uni30FB` glyph へコピーし、split 後も
    横・縦の optional spacing を維持する。
 2. **トラッキング** (`_apply_tracking`, `_apply_vertical_tracking`) — advance を `tracking` 分広げ、
-   `tracking // 2` を LSB に加算してアウトラインを広がった枠の中央に
-   配置。kana / 句読点はファミリー設定の `trackingKana` で別値。
+   中間 LSB に `tracking // 2` を加算する。輪郭には元の設計値の半分を使う。
+   kana / 句読点はファミリー設定の `trackingKana` で別値。
    分類は reverse cmap 起点にする。これはユーザーが入力するコードポイント
    単位の方針なので、1 つの glyph が kana / 句読点コードポイントと非 kana
    コードポイントを共有する場合は kana 側の tracking 値を採用する。
@@ -264,7 +264,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    1000-UPM 設計値の `(lsb_delta, rsb_delta)` ペアにマップし、適用前に
    active UPM へ換算する: `lsb_delta` は hmtx LSB と
    advance を同量増やし、`rsb_delta` は advance を右側だけ広げる。
-   アウトライン座標は触らない。各エントリは特定グリフを特定の隣接リズムに
+   輪郭には後で換算前の左側の値を使う。各エントリは特定グリフを特定の隣接リズムに
    対して個別チューニングする想定なので、慎重に追加すること。これも
    ユーザー向けコードポイント方針なので、対象 glyph は cmap から解決する。現在の調整値は
    `font/build.py` の `FAMILIES` を参照。小書きひらがな / カタカナは、
@@ -303,18 +303,38 @@ UPM 変換ではなく光学的な CJK デザインスケールとして残し�
 Inter の cap-height と揃うように Noto を縮める — 欧文/CJK 混植で CJK を少し
 小さくして釣り合いを取る、という慣例的な配分。
 
-merge 後は和文の縦書き body metrics も再計算する。Noto 由来の `vmtx`
-advanceHeight は `SCALE` で縮小し、top sidebearing は merge 前の縦 origin に
-同じベースライン基準の transform (`originY * SCALE + BASELINE_OFFSET`) を
-掛けた位置から逆算する。これにより、アウトラインだけが縮小されているのに
-縦組みの仮想ボディが元の 2048 正方のまま残る状態を避ける。merge 前の
-source `vmtx` advance に入っている縦方向 tracking も同じ scale で引き継がれる。
-ASCII Latin は
-元の vertical metrics を維持し、かな / CJK / 全角 / 和文約物 / vertical-form
-alternate だけが Noto scale に追従する。font-baker が merge 時に Noto/base
-glyph を rename した場合は、final glyph と source glyph を共有 Unicode
-codepoint 経由で対応付け、source 側の値から計算した metric を final の
-renamed glyph に書き戻す。
+#### Noto 由来の輪郭を最後に 1 回だけ丸める
+
+Inter 由来のグリフは変えない。Noto 由来のグリフはすべて下記の式で再計算する。
+欧文の合字 5 字（U+FB00〜U+FB04、ﬀ ﬁ ﬂ ﬃ ﬄ）も Inter の cmap にないため
+Noto 由来で、0.8.1 と比べて輪郭が 2〜3 単位動くことがある。
+
+中間ファイルはレイアウト、送り幅、グリフを空にする判断に使う。
+各ウェイトで 1 回、fontTools の `instantiateVariableFont` が対応する Noto の
+`wght` で 1000 UPM の輪郭を補間し、`OVERLAP_SIMPLE` を設定する。
+両ファミリーでこのインスタンスをメモリ上で共有し、合成後に
+`_write_noto_geometry` で丸めるまで小数座標を保つ。横移動量 `s` は
+基準 palt の XPlacement（対象の約物は 34%）、適用するトラッキングの半分、
+`glyphSpacing` の左側の値を 1000 UPM のまま小数で合計する。
+送り幅は従来どおり 2048 UPM の整数で計算する。
+
+```text
+x' = round(0.925 × (2.048 × (x + s)))
+y' = round(0.925 × 2.048 × y + 51)
+```
+
+最終 LSB は xMin に揃え、空のグリフでは 0 とする。合成時に cmap から
+外れて名前が変わるスロットも元のグリフ ID で対応付ける。U+30FB の分割と
+`.orig` への改名には元の Noto の点列を使う。`ss09` は完成した輪郭を複製し、
+従来どおり最終単位の整数で調整する。
+
+Noto の縦原点 `O` は全ウェイトで一定。和文の縦書き本文では
+`round(0.925 × 2.048 × O + 51)` とする。縦トラッキングは送り幅にだけ加え、
+従来の倍率を適用する。本文以外では、補間した元の yMax から求めた
+`2.048 × (O − yMax)` を変換後の輪郭上端（空なら 0）に足してから丸める。
+これで元の上サイドベアリングを光学縮小せずに保てる。縦原点から最終 yMax を
+引いた値を TSB に記録する。Inter の輪郭とメトリクスは、Noto の縦書き本文の
+メトリクスを使う U+2025 も含め、従来の合成方針を維持する。
 
 `output.version` は共有 helper `project_metadata.project_version()` 経由で
 `pyproject.toml` から読み、final TTF の nameID 5 と nameID 3 に
@@ -361,8 +381,7 @@ production build では横方向の `ss09` target に `PALT_FEATURE_CHARS`
 Noto の `vpal` / `vkrn` 挙動は final runtime surface へ持ち込まない。
 これにより、焼き込み済みの kana / Latin に palt が二重適用されることを
 避けながら、optional 約物 spacing は横・縦の `ss09` に集約する。
-TrueType アウトラインのみ対応 (palt のベイクは `glyf` に書き戻すので
-CFF は対象外)。
+最終的な輪郭の書き出しには TrueType の `glyf` が必要になる。
 Inter との merge では base 側 glyph が rename されることがあるため、
 ビルドは merge 前に横方向の残差と encode 済み vhal record を codepoint 単位で保持し、merge 後の
 final cmap / glyph order に対して retarget する。この codepoint retarget は
@@ -373,6 +392,9 @@ named fallback が担当する。final record には Noto optical scale
 pre-merge の `palt_data` は active UPM grid のままにし、焼き込み
 base metrics は merge 時に一度だけ scale
 される。
+
+縦の `vhal` と `ss09` はともに字の本体1894の半分947を引き、字間は残す。
+送り1911、1894、2048に対して残りはそれぞれ964、947、1101。
 
 `_remove_prop_features` は GPOS を 2 段で歩く: FeatureRecord の削除と、
 それに対応する LangSys インデックスの再マップ。レコード削除は後ろの全
@@ -575,6 +597,9 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   baseline vhal と縦方向 ss09/vhal retarget、final TTF integrity validation、
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
+- **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、main の dd28a38 (#44) でビルドした TTF と比較する。
+  実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
   GSUB / GPOS 表面を保ち、variation table を残さず、指定 `wght` / `opsz`
@@ -598,8 +623,8 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 113 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
-| `test_proportional.py` | 36 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
+| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
 | `test_webfont_build.py` | 42 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、サブセット計画の配置 / 非重複 / 完全カバレッジ、ストラテジーパーサーのエッジケース |
