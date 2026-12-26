@@ -27,7 +27,8 @@ import re
 import shutil
 import sys
 import tempfile
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
 
@@ -295,17 +296,70 @@ def build_google_japanese_subset_plan(
     return subsets
 
 
-def select_subset_plan(args: argparse.Namespace, font_codepoints: Iterable[int]) -> list[WebFontSubset]:
+KANA_MARKS = {0x3099, 0x309A}
+
+
+def ccmp_kana_pairs(font: TTFont) -> Iterable[tuple[int, int]]:
+    """Yield directly encoded base and voicing mark pairs from GSUB ccmp."""
+    reverse = {name: cp for cp, name in font.getBestCmap().items()}
+    if "GSUB" not in font:
+        return
+    gsub = font["GSUB"].table
+    indices = {
+        index
+        for record in gsub.FeatureList.FeatureRecord if record.FeatureTag == "ccmp"
+        for index in record.Feature.LookupListIndex
+    }
+    for index in sorted(indices):
+        for sub in gsub.LookupList.Lookup[index].SubTable:
+            table = getattr(sub, "ExtSubTable", sub)
+            for base, ligatures in getattr(table, "ligatures", {}).items():
+                for lig in ligatures:
+                    if len(lig.Component) == 1 and base in reverse:
+                        mark = reverse.get(lig.Component[0])
+                        if mark in KANA_MARKS:
+                            yield reverse[base], mark
+
+
+def kana_pairs(font: TTFont) -> dict[tuple[int, int], int | None]:
+    """Map each kana cluster to its encoded composition, if available."""
+    pairs: dict[tuple[int, int], int | None] = dict.fromkeys(ccmp_kana_pairs(font))
+    for cp in font.getBestCmap():
+        nfd = unicodedata.normalize("NFD", chr(cp))
+        if len(nfd) == 2 and ord(nfd[1]) in KANA_MARKS:
+            pairs[ord(nfd[0]), ord(nfd[1])] = cp
+    return pairs
+
+
+def select_subset_plan(args: argparse.Namespace, font: TTFont) -> list[WebFontSubset]:
+    cmap = font.getBestCmap()
     if args.strategy == "jis-row":
-        return build_subset_plan(font_codepoints, extra_han_slices=args.extra_han_slices)
-    if args.strategy == "google-japanese":
-        return build_google_japanese_subset_plan(
-            font_codepoints,
+        plan = build_subset_plan(cmap, extra_han_slices=args.extra_han_slices)
+    elif args.strategy == "google-japanese":
+        plan = build_google_japanese_subset_plan(
+            cmap,
             slice_path=args.google_japanese_slice.resolve(),
             include_remaining=not args.no_remaining,
             remaining_slices=args.remaining_slices,
         )
-    raise ValueError(f"Unknown strategy: {args.strategy}")
+    else:
+        raise ValueError(f"Unknown strategy: {args.strategy}")
+
+    # Chromium needs the composition in the base face's unicode-range
+    # even when the input contains only the base and combining mark.
+    owner = {cp: i for i, item in enumerate(plan) for cp in item.codepoints}
+    additions: dict[int, set[int]] = {}
+    for (base, mark), composed in kana_pairs(font).items():
+        if base not in owner or mark not in owner:
+            continue
+        points = additions.setdefault(owner[base], set())
+        points.add(mark)
+        if composed is not None:
+            points.add(composed)
+
+    for i, points in additions.items():
+        plan[i] = replace(plan[i], codepoints=tuple(sorted(points.union(plan[i].codepoints))))
+    return plan
 
 
 def merge_codepoints_to_ranges(codepoints: Iterable[int]) -> list[tuple[int, int]]:
@@ -351,7 +405,13 @@ def build_woff2_subset(src_ttf: Path, out_path: Path, codepoints: Iterable[int])
     options = _subset_options()
     subsetter = subset.Subsetter(options=options)
     font = subset.load_font(str(src_ttf), options)
-    subsetter.populate(unicodes=sorted(set(codepoints)))
+    points = set(codepoints)
+    # The full font leaves kana marks unclassified. Keep one classified
+    # mark outside the CSS range so fontTools retains GDEF.GlyphClassDef.
+    # Otherwise HarfBuzz infers mark status and zeros their vertical advance.
+    if points & KANA_MARKS:
+        points.add(0x0301)
+    subsetter.populate(unicodes=sorted(points))
     subsetter.subset(font)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     subset.save_font(font, str(out_path), options)
@@ -451,9 +511,10 @@ def _source_font_path(family: WebFontFamily, weight_name: str) -> Path:
     return base_dir / family.dist_folder / f"{family.file_prefix}-{weight_name}.ttf"
 
 
-def _verify_matching_cmaps(source_paths: list[Path]) -> set[int]:
+def _verify_matching_cmaps(source_paths: list[Path]) -> TTFont:
     base_path = source_paths[0]
-    base_cmap = set(TTFont(base_path).getBestCmap().keys())
+    base_font = TTFont(base_path)
+    base_cmap = set(base_font.getBestCmap())
     mismatches = []
     for path in source_paths[1:]:
         cmap = set(TTFont(path).getBestCmap().keys())
@@ -462,7 +523,7 @@ def _verify_matching_cmaps(source_paths: list[Path]) -> set[int]:
     if mismatches:
         lines = "\n".join(f"  - {_relative_to_root(path)}: {count} cps, expected {expected}" for path, count, expected in mismatches)
         raise ValueError(f"All webfont sources must have the same cmap for shared CSS entrypoints:\n{lines}")
-    return base_cmap
+    return base_font
 
 
 def weight_css_filename(family_key: str, weight: int) -> str:
@@ -525,8 +586,8 @@ def build_all(args: argparse.Namespace) -> dict:
                 raise FileNotFoundError(f"Missing source font: {path}\nRun: make font")
             source_paths[(family.key, weight)] = path
 
-    base_codepoints = sorted(_verify_matching_cmaps(list(source_paths.values())))
-    plan = select_subset_plan(args, base_codepoints)
+    base_font = _verify_matching_cmaps(list(source_paths.values()))
+    plan = select_subset_plan(args, base_font)
     if not plan:
         raise ValueError("Subset plan is empty")
 
@@ -608,7 +669,7 @@ def build_all(args: argparse.Namespace) -> dict:
             for family in WEBFONT_FAMILIES
         ],
         "totals": {
-            "fontCodepoints": len(base_codepoints),
+            "fontCodepoints": len(base_font.getBestCmap()),
             "subsetCount": len(plan),
             "fontFaceCount": len(face_entries),
             "subsetFileCount": len(file_entries),
@@ -656,8 +717,7 @@ def build(args: argparse.Namespace) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     font = TTFont(src_ttf)
-    font_codepoints = sorted(font.getBestCmap().keys())
-    plan = select_subset_plan(args, font_codepoints)
+    plan = select_subset_plan(args, font)
 
     full_out = out_dir / "full" / "GenInterfaceJP-Regular.woff2"
     build_full_woff2(src_ttf, full_out)
@@ -711,7 +771,7 @@ def build(args: argparse.Namespace) -> dict:
             "subsets": subset_entries,
         },
         "totals": {
-            "fontCodepoints": len(font_codepoints),
+            "fontCodepoints": len(font.getBestCmap()),
             "subsetCount": len(subset_entries),
             "subsetBytes": sum(entry["bytes"] for entry in subset_entries),
             "fullBytes": full_entry["bytes"],

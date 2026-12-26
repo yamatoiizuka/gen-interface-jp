@@ -479,9 +479,26 @@ Inter の Latin 専用挙動 (各行のグリフに応じた行高動的調整) 
 あたり約 5 MB)。`webfont.build` は各ウェイトを Unicode の範囲で
 スライスし、各スライスに対して `unicode-range:` 付き `@font-face` を 1 つ
 出す。ブラウザはページのテキストが参照したチャンクだけをダウンロードする。
-ここも `unicode-range` というユーザー向けコードポイント方針なので cmap
-起点で計画し、各 WOFF2 内で必要な alternate / positioning data は
-`fontTools.subset` の layout closure に任せる。
+
+cmap の分割後、基底のかなと濁点・半濁点 (U+3099 / U+309A) の組を、GSUB の
+`ccmp` 合字規則 (24 組) と cmap の符号位置を NFD で 2 字に分解した結果
+(58 組) から集める。結合文字と、存在する場合は合成済みの字を、基底の
+スライスの CSS `unicode-range` と WOFF2 の両方に加える。元のスライスにも残す。
+合成字形のない組（む゙・モ゙、ㇰ〜ㇿ＋濁点など）は対象外とする。
+
+HarfBuzz は GSUB の前に正規合成することがある。Chromium では、合成済みの字を
+基底の WOFF2 だけに加えた段階では 5 組が合成されなかった。基底の CSS 範囲にも
+U+3094 と U+30F7〜U+30FA を加えると、5 組とも合成された。これらの字を直接
+入力した場合は、どちらのスライスでも横組み・縦組みともにグリフ・送り・位置が
+一致する。
+
+全体のフォントは Inter の GDEF の分類を引き継ぐが、濁点・半濁点は未分類のまま。
+053・061・119 に分類済みのグリフがないと、fontTools は GDEF の
+`GlyphClassDef` を削除する。すると HarfBuzz が濁点・半濁点をマークと推定し、
+単独で縦組みしたときの送りをゼロにして字間調整分が失われる。
+このため WOFF2 内に U+0301（分類 3）を残し、CSS の範囲には加えない。
+
+各 WOFF2 内の layout closure は `fontTools.subset` に任せる。
 この layout closure により final font の GSUB `ss09` と GPOS `halt` / `vhal` は
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が
 両 writing mode で有効になる。`chws` と `vchw` は引き続き存在しない。
@@ -495,9 +512,8 @@ Inter の Latin 専用挙動 (各行のグリフに応じた行高動的調整) 
 ### ストラテジー
 
 - **`google-japanese`** *(デフォルト)* — Google Fonts の日本語スライス
-  方式 (`vendor/nam-files/slices/japanese_default.txt`) を再現。Google
-  ホスティングの Noto と同じチャンク境界を使うので、カバレッジとキャッシュ
-  挙動が既存の日本語サイトと整合する。
+  方式 (`vendor/nam-files/slices/japanese_default.txt`) に従い、最初の分割には
+  Google が配信する Noto と同じチャンク境界を使う。
 - **`gen`** — 手動設計のプラン: Latin / kana / 句読点 / JIS 16-92 区 /
   残余漢字を `extra_han_slices` で均等分割。
 
@@ -618,7 +634,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   メタデータ、CSS エントリポイントの root 配置)。
 - **`tests/test_webfont_build.py`** — コードポイント範囲のマージ、
   unicode-range のフォーマット (5 桁含む)、JIS 区 → コードポイント、
-  サブセット計画の配置 / 非重複 / 完全カバレッジ、Google-Japanese
+  初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、Google-Japanese
   ストラテジーパーサーのエッジケース (コメント内 `}` を含む)。
 
 | ファイル | テスト数 | 検証内容 |
@@ -627,7 +643,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
-| `test_webfont_build.py` | 42 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、サブセット計画の配置 / 非重複 / 完全カバレッジ、ストラテジーパーサーのエッジケース |
+| `test_webfont_build.py` | 43 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、ストラテジーパーサーのエッジケース |
 
 ## コマンド
 
