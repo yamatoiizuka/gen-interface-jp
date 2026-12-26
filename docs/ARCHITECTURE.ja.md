@@ -1,74 +1,40 @@
 # Gen Interface JP — アーキテクチャ
 
-## 概要
+## 静的版と可変版の生成
 
-Gen Interface JP はフォントビルドパイプライン (アプリ/UI なし)。`make`
-ターゲット経由で vendor のソースから配布用 TTF / WOFF2 / npm 成果物を
-生成する。各ウェイトは Python の 3 ステージを通り、最後に静的デモサイトが
-公開済みの webfont パッケージを参照する。
+`make preview` は静的版16本とデモサイトをローカルで生成する。
+静的版と可変版は `font.build` の和文計算を共有し、それぞれ単独で生成できる。
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│  Source                                                            │
-│    vendor/fonts/Inter-4.1/extras/ttf/Inter-{Weight}.ttf            │
-│    vendor/fonts/Inter-4.1/extras/ttf/InterDisplay-{Weight}.ttf     │
-│    vendor/fonts/Inter-4.1/InterVariable.ttf                        │
-│    vendor/fonts/Noto_Sans_JP/NotoSansJP-VariableFont_wght.ttf      │
-└─────────────────────────────┬──────────────────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  font/build.py  (ウェイトごとに 1 job)            │
-        │                                                 │
-        │   [1/3] Bake — font-baker, base-only            │
-        │         Noto wght → static TTF                  │
-        │         metadataMode=inheritBase                │
-        │         output.upm=2048                         │
-        │         (両ファミリーで共有)                     │
-        │             ↓  以降ファミリーごと:               │
-        │   [2/3] Proportionalise — proportional.py       │
-        │      palt → hmtx + 約物 ss09                    │
-        │         tracking (hmtx + normal family vmtx)   │
-        │         + 極端な bbox の除去                    │
-        │             ↓                                   │
-        │   [3/3] Merge — font-baker                      │
-        │         Inter (sub) + proportional Noto (base)  │
-        │         subFont.excludeCodepoints で日本語慣習    │
-        │         記号は Noto を維持                        │
-        │         output.upm=2048, metricsSource=sub      │
-        │         project version + manufacturer 刻印      │
-        │         メモリ上で patch し 1 回だけ保存:        │
-        │           coverage order, vmtx, ss09/halt/vhal, │
-        │           default-ignorable cmap filler         │
-        │         final cmap / glyph reference 検証        │
-        │             ↓                                   │
-        │   dist/ttf/  (ファミリー × ウェイトごとに TTF)    │
-        │                                                  │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  webfont/build.py — unicode-range サブセット化    │
-        │     google-japanese ストラテジー (デフォルト) →    │
-        │     all.css + ウェイト別 CSS + WOFF2 チャンク      │
-        │     dist/webfont/gen-interface-jp/              │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  release/build.py — パッケージング               │
-        │     dist/release/github/   → GitHub Releases    │
-        │     dist/release/npm/      → npm publish        │
-        │     dist/release/webfonts/ → GitHub Pages       │
-        └─────────────────────┬───────────────────────────┘
-                              │
-        ┌─────────────────────▼──────────────────────────┐
-        │  site/  — Vite 静的デモサイト                     │
-        │     jsDelivr (npm CDN) 経由で webfont を読込      │
-        │     GitHub Pages へデプロイ                      │
-        └─────────────────────────────────────────────────┘
+```text
+Noto Sans JP Variable
+  ├─ font.build + Inter / Inter Display → dist/ttf/
+  │    └─ webfont.build → dist/webfont/gen-interface-jp/ → release.build
+  └─ font.variable_direct + InterVariable → dist/variable/direct/{work,masters} + GenInterfaceJP-VF.ttf
+       └─ font.noto_master → dist/variable/master/NotoJP-adjusted.ttf
+            └─ font.variable_inter → dist/variable/two-axis/
+                 └─ font.variable_yaku → dist/variable/yaku/
+                      └─ font.variable_micro → dist/variable/micro/
+                           └─ webfont.variable → micro/webfont/
 ```
 
-## データフロー
+### 1. マスター生成と合成
 
-### 1. フォントウェイトのビルド (`font.build`)
+1. `font.variable_direct` は Noto の8ウェイトで下記の加工を行う。InterVariable は
+   125 / 200 / 300 / 400 / 500 / 600 / 700 / 775、opsz 14 / 32 で展開する。
+   `work/` の加工前後のフォント、16個の合成マスター、互換性を検査した2軸VFを保存する。
+2. `font.noto_master` は direct の Thin と ExtraBold から和文の輪郭と縦原点を補間する。
+   Display は丸めた Normal を整数移動する。IUP 許容差0、送り幅は8点。
+3. `font.build` は各ウェイトで Noto の浮動小数点座標を直接変換し、ファミリーごとに一度丸める。
+   静的版の誤差は最大0.5。可変版の両端は Normal で一致し、Display は整数移動で最大1違う。
+   可変版は丸めた両端を補間するため、Noto からの字形の最大誤差は0.9826単位。
+   中間ウェイトで静的版との輪郭差は最大1。縦原点は本文用グリフで一致し、
+   対象外の U+FB01 と U+FB03 では最大2違う。
+4. 可変版は direct の欧文8点と調整済み和文を合わせる。和文基準の avar に沿って
+   gvar、HVAR、VVAR、GPOS が参照する GDEF、BASE の支持区間を direct 生成時からそろえる。wght は100–800、
+   既定は Thin（100）。和文の輪郭差分は Thin→Black の1本。YAKU は50–100（既定83）、Micro は opsz を8–32（既定14）に広げる。
+   各段で TTF と WOFF2 を出力する。
+   YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
+   左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
 ```
 WEIGHTS の各ウェイトに対して:
@@ -132,23 +98,49 @@ WEIGHTS の各ウェイトに対して:
     maxp count、cmap target、composite component、GSUB/GPOS compile
 ```
 
-`font.build --jobs N` はウェイトごとに 1 job を並列実行する。各 job は Noto を
-1 回だけ bake し、その結果から選択された全ファミリーをビルドする。Makefile は
-`FONT_JOBS ?= 8` を使うため、`make font` は 2 ファミリー × 8 ウェイトの TTF
-matrix をウェイトごとに 1 worker で並列ビルドする。job は
-`ProcessPoolExecutor` ではなく素の子インタプリタ (`src/parallel.py`) で実行する
-(spawn 経路が macOS/pyenv でハングしたため、issue #33)。runner の実行中は
-SIGINT / SIGTERM を遅延させる (`deferred_signals`): 受けたシグナルは記録して
-安全な位置で確認し、起動済みの子を全て terminate・回収してから再送出する
-(10 秒で終わらなければ kill)。記録したシグナルは子の失敗より優先し、失敗は
-`__cause__` として残す。ハンドラの切り替えは必ず最後まで完了させる: 途中で
-ハンドラが例外を送出しても (例えば別スレッドが受けた SIGINT も Python は
-メインスレッドで処理する)、切り替えをやり直し、全てのハンドラを設定し終えて
-から割り込みを再送出する。利用できる環境では呼び出しスレッドで
-`pthread_sigmask` により両シグナルを保留して隙間をさらに狭めるが、
-保証はそれに依存しない。子の失敗時も同じ後始末を行う。`webfont.build` は一時タスク
-ディレクトリの存続期間全体でこの遅延を保持する。共有 Noto bake は
-weight ごと、proportional intermediate は family と weight ごとに分ける。
+### 縦組みの YAKU
+
+静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
+`vert` 置換先の計44字で字の本体 B だけを伸縮する。送りは
+`B × YAKU / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
+50 / 83 / 100 の送りは Normal と Micro で964 / 1589 / 1911、
+Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
+上限に詰め、1101 / 1726 / 2048 になる。
+
+静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − YAKU) / 50` を掛ける。
+開きは上、閉じ・句読点は下、中央は両側を詰める。既定83では横と同じ
+係数0.34と丸め関数を使い、送りを322減らし、上移動を順に322、0、161とする。
+既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
+縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
+YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
+`text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
+置換先を使い、併用時も二重に詰めない。
+
+縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
+縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
+`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+
+YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
+両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
+66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
+たとえば 400/14 の「（」の送りは964に対して965になる。
+
+Playwright WebKit 27.2 では DOM の範囲が変わっても描画は既定83%に留まり、
+静的 Regular と可変 Micro の両方で `vhal` を指定しても描画位置が変わらなかった。
+Safari では可変版の縦組みは83%固定、`vhal` と行頭の詰めも効かない前提で使う。
+横組みでの `vhal` 強制は保証外。Chromium の行中の詰めは文字列と幅に依存する。
+[WebKit と Chromium の測定条件](VARIABLE_DELIVERY.ja.md#縦組みとブラウザ)を参照。
+
+Chromium の縦組みでは、既定以外のウェイトで字がずれる。Blink は縦原点を
+「そのウェイトの輪郭の上端＋既定の `vmtx` の上余白」で決め、gvar の仮想点を
+読まない。字は Thin からの yMax の変化分だけ下がる。かなは 400 で全角の約3%、
+800 で約6%、漢字と約物はそれより小さい。正立の欧文は、既定の `hmtx` の幅で
+中央を決めるため横にもずれる。OTS は `CFF ` 表のないフォントから VORG を
+落とすので、一定の原点を渡す手段はない。Noto Sans JP Variable も同じ挙動。
+HarfBuzz と WebKit は縦原点の変化を反映する。縦組みの位置を厳密にそろえる場合は静的版を使う。
+
+詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
+
 
 ### 2. Web 用サブセット化 (`webfont.build`)
 
@@ -179,7 +171,7 @@ dist/ttf/ + dist/webfont/gen-interface-jp/ を要求
   → manifest.json に version, tag, アセット URL を記録
 ```
 
-## ビルドパイプライン (`font/build.py`)
+## direct マスターの準備 (`font/build.py`)
 
 ### Stage 1 — variable から static へベイク
 
@@ -401,7 +393,7 @@ base metrics は merge 時に一度だけ scale
 レコードのインデックスを動かすので、各 LangSys の `FeatureIndex` 配列を
 生き残ったレコードに対して再キーする必要がある。feature 削除後は、どの
 生存 feature からも参照されない lookup だけを pruning する; 共有 lookup は
-残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、default の
+残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、静的版の既定の
 縦組みは基本ボディグリッド上で組まれる。optional 約物は GSUB 側で扱う:
 `_install_ss09_punctuation_feature` が従来の palt 残差から横方向 `.ss09` metric
 alternate を作り、baseline `vhal` から縦組み form の `vmtx` delta を持つ
@@ -503,7 +495,7 @@ U+3094 と U+30F7〜U+30FA を加えると、5 組とも合成された。これ
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が
 両 writing mode で有効になる。`chws` と `vchw` は引き続き存在しない。
 サブセット WOFF2 の生成は `--jobs` に従う (デフォルトは CPU 数。Makefile も
-`WEBFONT_JOBS` として CPU 数を渡す)。fontTools の subset は pure Python のため
+`WEBFONT_JOBS` の既定値は6)。fontTools の subset は pure Python のため
 スレッドでは GIL で直列化される。`jobs > 1` ではタスクを round-robin で分割し、
 素の子インタプリタ (`python -m webfont.build --subset-worker <tasks.json>`、
 `src/parallel.py` 経由) で実行する。macOS/pyenv で webfont 全体の大量タスク投入時に
@@ -576,14 +568,14 @@ version record を刻印するため、フォント本体とリリース成果�
 は分岐しない。github / npm / webfonts ディレクトリの隣にある `manifest.json` には
 リリース URL が記録され、下流ツールが参照できる。
 
-## サイト (`site/`)
+## 可変サブセットとサイト
 
-`site/` 配下の Vite 静的サイト。実行時に jsDelivr の npm CDN 経由で公開
-済み webfont パッケージをロードする — つまりライブサイトはサードパーティ
-コンシューマーが使うのと同じ npm 成果物を使い、エンドツーエンドでパッケージ
-の動作確認になる。サイトは jsDelivr へ直接リンクするため `cdn/*.css` を使う。
-GitHub Pages のデプロイは `.github/workflows/pages.yml`
-で実行。
+`webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
+残りを8分割する。全体版が1字に合成するかな82組（ccmp 24、正規合成58）は、
+基底の面の WOFF2 と unicode-range の両方に濁点・半濁点と符号化済みの合成字を入れる。
+053・061・119に計7件を追加する。結合文字のある分割先では GDEF のマーク分類を保つ。
+`make variable-webfont` で `dist/variable/micro/webfont/` に CSS と132本を生成する。
+サイトは公開済みの静的版を jsDelivr から読み込む。Pages は pytest、npm ci、make site の順に実行し、可変版を生成・配信しない。
 
 `site/index.html` には `https://gen.typesetting.jp/` の Google Search Console
 所有権確認用メタタグを含む。URL 検査と再インデックス申請を引き続き利用できる
@@ -591,8 +583,10 @@ GitHub Pages のデプロイは `.github/workflows/pages.yml`
 
 ## テスト
 
+`tests/test_variable.py` では F2DOT14 丸め後の各インスタンスとマスター間の双線形補間を検証する。
+
 ```bash
-PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
+PYTHONPATH=src python3 -m pytest        # 全テスト
 ```
 
 テストは表面ごとに `tests/` 直下に分割:
@@ -602,7 +596,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   全グリフ走査が必要な mutation テスト用には `FontBuilder` で組み立てた
   最小 TrueType (Noto 17000 グリフを毎回触るのは無駄)。
 - **`tests/test_font_build.py`** — CLI build selection / 共有 bake と
-  family 別 intermediate path、和文 vertical body scaling、UPM 設計値換算、project-version metadata
+  和文 vertical body scaling、UPM 設計値換算、project-version metadata
   forwarding
   (`SOURCE_UPM = 1000`, `TARGET_UPM = 2048`)、`_glyph_codepoint`, `_reverse_cmap`,
   `_is_kana_or_punct`, `_is_kana_or_punct_codepoint`,
@@ -614,7 +608,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
 - **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
-  縦原点、テーブル差分、HarfBuzz の位置を検査し、main の dd28a38 (#44) でビルドした TTF と比較する。
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、main の dd28a38 (#44, baker 0.4.12) でビルドした TTF と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
@@ -637,6 +631,9 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
   初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、Google-Japanese
   ストラテジーパーサーのエッジケース (コメント内 `}` を含む)。
 
+可変版のテストは全8ウェイトの direct との一致、軸端、halt、縦組み、サブセットの範囲・カーニングを検査する。
+旧静的版との比較だけは `dist-baseline/ttf-0.8.1/` を必要とする。
+
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
 | `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
@@ -647,9 +644,13 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
 
 ## コマンド
 
-| コマンド | 用途 |
+| コマンド | 目的 |
 |---|---|
-| `make font` | `FONT_JOBS ?= 8` (ウェイトごとに 1 job) で全ファミリー × 全ウェイトの TTF を生成 |
+| `make masters` | direct と調整済み和文を生成 |
+| `make variable` | 共通マスターから Micro まで生成 |
+| `make variable-webfont` | 可変サブセットと CSS を生成 |
+| `make preview` | 静的版16本とサイトを生成 |
+| `make font` | `FONT_JOBS ?= 4` (ウェイトごとに 1 job) で全ファミリー × 全ウェイトの TTF を生成 |
 | `make verify-edge-instances` | Thin / ExtraBold をビルドし、InterVariable edge instance と final TTF metadata を検証 |
 | `make webfont` | unicode-range サブセットを生成 (`font` 依存) |
 | `make release` | GitHub zip + npm + Pages パッケージ生成 (`webfont` 依存) |
@@ -659,7 +660,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト (~10 秒)
 | `make site` | デモサイトのビルド (`site/dist/` がそのまま GitHub Pages artifact) |
 | `make serve` | サイトのローカル Vite 開発サーバー |
 | `make clean` | `dist/` と `site/dist/` を削除 |
-| `python3 -m font.build --jobs 8 [family] [weight ...]` | 全 matrix または部分ビルドを並列実行 (例: `normal Regular`) |
+| `python3 -m font.build --jobs 4 [family] [weight ...]` | 全 matrix または部分ビルドを並列実行 (例: `normal Regular`) |
 | `python3 -m font.verify_edge_instances` | ビルド済み Thin / ExtraBold edge output を検証 |
 | `python3 -m pytest` | テスト実行 |
 

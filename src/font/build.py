@@ -354,8 +354,10 @@ def _build_inter_variable_instance(
     weight_name: str,
     out_dir: str = INTERMEDIATE,
 ) -> str:
-    """Instantiate InterVariable for the tuned Thin/ExtraBold Latin masters."""
-    config = INTER_VARIABLE_EDGE_WEIGHTS[weight_name]
+    """Instantiate InterVariable at the public weight or tuned edge weight."""
+    config = INTER_VARIABLE_EDGE_WEIGHTS.get(
+        weight_name, {"wght": weight_num, "outputWeight": weight_num}
+    )
     expected_weight = config["outputWeight"]
     if weight_num != expected_weight:
         raise ValueError(
@@ -911,7 +913,7 @@ def _glyph_y_max(font: TTFont, glyph_name: str) -> int:
 
 def _write_noto_geometry(
     final: TTFont, prop: TTFont, noto: TTFont, latin: set[str],
-    shifts: dict[str, float],
+    shifts: dict[str, float], normal_shifts: dict[str, float] | None = None,
 ) -> None:
     """Use the merge for layout and advances, and vendor Noto for geometry."""
     upm = TARGET_UPM / noto["head"].unitsPerEm
@@ -950,9 +952,11 @@ def _write_noto_geometry(
         visible = prop["glyf"][prop_name].numberOfContours != 0
         if visible:
             glyph = copy.copy(original)
-            shift = shifts[prop_name]
+            # Direct Display translates the rounded Normal outline as a unit.
+            shift = (normal_shifts if normal_shifts is not None else shifts)[prop_name]
+            move = round(SCALE * upm * (shifts[prop_name] - shift))
             glyph.coordinates = GlyphCoordinates([
-                (round(SCALE * (upm * (x + shift))), round(SCALE * upm * y + baseline))
+                (round(SCALE * (upm * (x + shift))) + move, round(SCALE * upm * y + baseline))
                 for x, y in points
             ])
             glyph.recalcBounds(final["glyf"])
@@ -1419,7 +1423,7 @@ def _final_ttf_path(family: dict, weight_name: str) -> str:
     return os.path.join(DIST_TTF, family_name, f"{file_name}.ttf")
 
 
-def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int) -> str:
+def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int, *, inst_path=None) -> str:
     """Bake Noto Sans JP variable → static TTF (font-baker, base-only).
 
     The bake depends only on the weight, so both families share it.
@@ -1430,8 +1434,8 @@ def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int) -> st
     moves every Noto glyph, including unmapped vertical alternates, onto
     Inter's 2048 UPM grid before the in-house spacing passes run.
     """
-    os.makedirs(INTERMEDIATE, exist_ok=True)
-    inst_path = _noto_instance_path(weight_name)
+    inst_path = inst_path or _noto_instance_path(weight_name)
+    os.makedirs(os.path.dirname(inst_path), exist_ok=True)
     print(f"    [1/3] Baking Noto Sans JP {weight_name} (wght={noto_wght})...")
     merge_fonts({
         "baseFont": {
@@ -1507,6 +1511,7 @@ def _apply_horizontal_spacing(
 
 def build_family(
     family: dict, weight_num: int, weight_name: str, noto: TTFont, inst_path: str,
+    *, inter_path=None, prop_path=None, final_path=None, normal_shifts=None,
 ) -> str:
     """Build one family at one weight from a baked Noto instance.
 
@@ -1534,10 +1539,10 @@ def build_family(
     5. **Validate** the saved TTF's glyph order, cmap targets, composite
        components, and layout table compilation.
     """
-    inter_path = _inter_source_path(family, weight_num, weight_name)
+    inter_path = inter_path or _inter_source_path(family, weight_num, weight_name)
     if not os.path.isfile(inter_path):
         raise FileNotFoundError(f"Inter font not found: {inter_path}")
-    prop_path = _proportional_path(family, weight_name)
+    prop_path = prop_path or _proportional_path(family, weight_name)
 
     # ── Step 2: Convert to proportional + apply tracking ──
     font = TTFont(inst_path)
@@ -1578,7 +1583,7 @@ def build_family(
     font.save(prop_path)
 
     # ── Step 3: Merge Inter + proportional Noto ──
-    final_path = _final_ttf_path(family, weight_name)
+    final_path = final_path or _final_ttf_path(family, weight_name)
     print(f"    [3/3] Merging {family['interPrefix']} + proportional Noto...")
     baseline_offset = _scale_design_unit(BASELINE_OFFSET, TARGET_UPM)
     merge_config = {
@@ -1620,7 +1625,9 @@ def build_family(
                 cmap = final_font.getBestCmap()
                 inter_codes = inter.getBestCmap().keys() - parse_codepoint_list(SUB_EXCLUDE_CODEPOINTS)
                 latin = {cmap[cp] for cp in inter_codes}
-                _write_noto_geometry(final_font, font, noto, latin, shifts)
+                if normal_shifts is not None and family["interOpsz"] == 14:
+                    normal_shifts.update(shifts)
+                _write_noto_geometry(final_font, font, noto, latin, shifts, normal_shifts)
             # ss09 copies the finished outlines with integer final-unit offsets.
             _install_final_ss09_features(
                 final_font,
@@ -1644,6 +1651,11 @@ def build_family(
     return final_path
 
 
+def _noto_geometry_instance(noto_wght: int):
+    # Keep fractional coordinates in memory. Static instancing also sets OVERLAP_SIMPLE.
+    return instancer.instantiateVariableFont(TTFont(NOTO_VARIABLE), {"wght": noto_wght}, inplace=True)
+
+
 def build_weight(
     family_keys: tuple[str, ...],
     weight_num: int,
@@ -1652,10 +1664,7 @@ def build_weight(
 ) -> list[str]:
     """Bake Noto once for a weight, then build each requested family from it."""
     inst_path = _bake_noto_instance(weight_num, weight_name, noto_wght)
-    # Keep the full instance in memory: saving it would round fractional
-    # coordinates. The instancer also sets OVERLAP_SIMPLE for static output.
-    with TTFont(NOTO_VARIABLE) as variable:
-        noto = instancer.instantiateVariableFont(variable, {"wght": noto_wght}, inplace=True)
+    with _noto_geometry_instance(noto_wght) as noto:
         return [
             build_family(FAMILIES[key], weight_num, weight_name, noto, inst_path)
             for key in family_keys
