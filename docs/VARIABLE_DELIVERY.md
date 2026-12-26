@@ -87,13 +87,13 @@ Local build on 2026-12-26. The first three rows each use
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,401,436 | 5,646,480 |
-| yaku | 13,571,644 | 5,650,228 |
-| micro | 13,755,836 | 5,680,764 |
-| micro/webfont (132 files) | | 8,860,824 |
+| two-axis | 13,401,436 | 5,646,628 |
+| yaku | 13,571,592 | 5,652,596 |
+| micro | 13,755,780 | 5,679,440 |
+| micro/webfont (132 files) | | 8,861,168 |
 
-The slices save 2,067,152 bytes (18.9%) over the Regular-default build.
-They cost 601,064 bytes more than the old 8,259,760-byte delivery (+7.3%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
+The slices save 2,066,808 bytes (18.9%) over the Regular-default build.
+They cost 601,408 bytes more than the old 8,259,760-byte delivery (+7.3%). CSS adds 103,351 bytes (30,688 gzip level 9). The total covers
 all slices, not the transfer cost of a particular page. Timestamp and
 encoder differences may change compressed sizes between builds.
 
@@ -154,15 +154,38 @@ phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
-27.2 the painted text stayed at the default even when DOM ranges changed.
-Forcing `vhal` in horizontal text is unsupported.
+Vertical coverage follows static `vhal`. Only horizontal YAKU affects
+！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+and the covered vertical forms in U+FE10–FE48. With `vert` off, the
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+Without it, the residual alone misses half height away from 83.
+The two lookups round separately. At 66.5 HarfBuzz can differ from
+static `vhal` by one unit in both advance and vertical position
+(965 instead of 964 for （ at 400/14). The two lookups share the same
+negative and positive YAKU regions in GDEF.
+
+In Playwright WebKit 27.2 on macOS, `font-feature-settings: "vhal"`
+did not change the painted positions in **either** static Regular or Micro.
+At 100 CSS px, wght 400, opsz 14 and device scale 2, the first and fourth
+（ started at 63 and 343 px in static, 48 and 280.5 px in Micro at YAKU
+50, 83 and 100. The following あ in （あ also stayed put. WebKit did not
+support `text-spacing-trim: trim-start`. Plan for fixed 83% vertical
+spacing in Safari with Micro, without explicit or line-start trimming.
+This test used Playwright, not a Safari device. Horizontal `vhal` is unsupported.
+
+Chromium 156 selected different marks with `trim-start` in （東）、東。「東」・東.
+At 100 px, wght 400 and opsz 8, 14 or 32, the initial （ and closing 」
+trimmed from 50.1 through 75.0. At 75.1 through 100, ） and 「 also
+trimmed (0.1 steps). At 50 the marks are already half height.
+This boundary depends on the text and browser.
 
 At 100 px, wght 400 and opsz 14, Chromium 156 advances （ by 47.078,
 77.594 and 93.313 px at 50, 83 and 100. WebKit paints the same four
 repeated glyphs at all three settings (77.590 px per cell), even with
 `vhal`. WebKit also handles `ss09` inconsistently. Chromium chooses which
-punctuation to trim based on context and width. Specify `vhal` explicitly
+punctuation to trim based on context and width. In Chromium, specify `vhal` explicitly
 to request every covered glyph. After baking the default cut, recheck
 component metrics with the same helper used for ss09. U+2027 now uses
 its own adjusted origin, so vhal and ss09 both yield y_offset −1295.

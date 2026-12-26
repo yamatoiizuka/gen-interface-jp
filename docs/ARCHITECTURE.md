@@ -123,9 +123,23 @@ phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
-27.2 the painted text stayed at the default even when DOM ranges changed.
-Forcing `vhal` in horizontal text is unsupported.
+Vertical coverage follows static `vhal`. Only horizontal YAKU affects
+！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+and the covered vertical forms in U+FE10–FE48. With `vert` off, the
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+Without it, the residual alone misses half height away from 83.
+The two lookups round separately. At 66.5 HarfBuzz can differ from
+static `vhal` by one unit in both advance and vertical position
+(965 instead of 964 for （ at 400/14). The two lookups share the same
+negative and positive YAKU regions in GDEF.
+
+Playwright WebKit 27.2 painted the default 83% even when DOM ranges changed.
+Explicit `vhal` did not move the ink in static Regular or Micro. In Safari,
+plan for fixed vertical spacing in Micro without `vhal` or line-start trimming.
+Horizontal `vhal` is unsupported. Chromium selects internal punctuation
+according to context and width. See [browser measurements](VARIABLE_DELIVERY.md#vertical-yaku).
 
 Chromium shifts vertical glyphs at non-default weights. Blink computes the
 vertical origin as the top of the instance outline plus the default
@@ -134,8 +148,7 @@ drops by its yMax change from Thin: about 3% of the em for kana at 400 and
 6% at 800, less for kanji and punctuation. Upright Latin also shifts
 sideways because the default `hmtx` width centres it. OTS drops VORG from
 fonts without a `CFF ` table, so a constant origin cannot be supplied.
-Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit are
-correct. Use the static fonts where vertical text must be exact.
+Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit track the vertical origin. Use the static fonts where vertical text must be exact.
 
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
