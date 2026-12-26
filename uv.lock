@@ -179,7 +179,7 @@ dev = [
 requires-dist = [
     { name = "brotli", specifier = ">=1.2.1" },
     { name = "fonttools", specifier = ">=4.67.0" },
-    { name = "ofl-font-baker", specifier = ">=0.4.11" },
+    { name = "ofl-font-baker", specifier = ">=0.4.12" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.1.1" },
     { name = "uharfbuzz", marker = "extra == 'dev'", specifier = ">=0.57.0" },
 ]
@@ -196,15 +196,15 @@ wheels = [
 
 [[package]]
 name = "ofl-font-baker"
-version = "0.4.11"
+version = "0.4.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "brotli" },
     { name = "fonttools" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/ed/099dbacfcd9bd8bc7e9c87d47067ae6a619c69fa6a64cf930d16abcf2d1b/ofl_font_baker-0.4.11.tar.gz", hash = "sha256:ff0da99420f01e81334ce95e97bd4465eb51b2aea06602ddfd7bc765b5bf25ef", size = 67479, upload-time = "2026-10-25T12:42:42.147Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/a0/9990a7a6bab0012b5bfe2162af6b7f87296637e2f1dc584d052505301c1e/ofl_font_baker-0.4.12.tar.gz", hash = "sha256:35fe11e0184aa34eca68555f9a276de81f763b346b2134908c52e9ac48d65c12", size = 66731, upload-time = "2026-12-26T01:33:49.289Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dc/08/0b401c8baeaae3d093a97d432d85fefa86d68d8c757560c044da309c3cb8/ofl_font_baker-0.4.11-py3-none-any.whl", hash = "sha256:50e9d1935843fd9f04ba292fd7e4653e08ae932d70e043ffbc4232b2e04be4bc", size = 73079, upload-time = "2026-10-25T12:42:40.883Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/46/27fdfc49402c86d7a7cb3262a67ac0bfbbf67a6aca50985027b26e010e62/ofl_font_baker-0.4.12-py3-none-any.whl", hash = "sha256:bb43902ab30f660512432f1bd9a4259935bc0e89953d97b652313b2b58c5b42b", size = 72318, upload-time = "2026-12-26T01:33:48.073Z" },
 ]
 
 [[package]]

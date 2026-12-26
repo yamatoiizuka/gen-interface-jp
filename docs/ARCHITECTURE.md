@@ -644,7 +644,7 @@ flow.
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — Composite font merge engine. Inherits
+- `ofl-font-baker` (>= 0.4.12) — Composite font merge engine. Inherits
   base/sub identity records via `metadataMode`. Drives Stage 1 (bake)
   and Stage 3 (merge) of the build pipeline. 0.4.0 added
   `subFont.excludeCodepoints` and glyph-name collision rename, used by
@@ -664,6 +664,12 @@ flow.
 - `brotli` (>= 1.2.1) — Explicit WOFF2 compression dependency.
 - `pytest` (>= 9.1.1) — Test runner.
 - `uharfbuzz` (>= 0.57.0) — Development dependency so shaping tests run rather than skip.
+
+Version 0.4.12 combines features with the same tag per language system,
+so both Noto and Inter `ccmp` lookups run. It preserves Inter's GDEF
+classes and mark sets for mark positioning and ligature processing,
+and gives copied Inter glyphs a common vertical origin. Gen still adjusts
+Japanese vertical metrics for outline scaling and the baseline shift.
 
 Version 0.4.11 is a performance release: it saves the merged font once
 (probing only GPOS for the hb.repack kern fallback), skips a redundant deep

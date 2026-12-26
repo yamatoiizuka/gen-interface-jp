@@ -628,7 +628,7 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — コンポジットフォントマージエンジン。
+- `ofl-font-baker` (>= 0.4.12) — コンポジットフォントマージエンジン。
   `metadataMode` で base / sub の identity を継承する。Stage 1 (bake) と
   Stage 3 (merge) を駆動。0.4.0 で `subFont.excludeCodepoints` と
   glyph-name collision rename が追加され、merge 段で日本語慣習記号を
@@ -646,6 +646,12 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 - `brotli` (>= 1.2.1) — WOFF2 圧縮の明示的な依存。
 - `pytest` (>= 9.1.1) — テストランナー。
 - `uharfbuzz` (>= 0.57.0) — shaping テストを skip せず実行するための開発依存。
+
+0.4.12 は言語系ごとに同じタグの機能を統合するため、Noto と Inter の
+両方の `ccmp` が働く。Inter の GDEF 分類とマーク集合も引き継ぎ、
+結合記号の送りや合字処理に使う。コピーした Inter の字には共通の
+縦原点を与える。和文の字面縮小とベースライン移動に合わせた
+縦メトリクスの調整は引き続き Gen 側で行う。
 
 0.4.11 は性能改善リリース: merge 後のフォントを 1 回だけ保存し
 (hb.repack の kern フォールバック判定は GPOS のみをコンパイルして確認)、
