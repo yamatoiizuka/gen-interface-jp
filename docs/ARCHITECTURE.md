@@ -64,6 +64,16 @@ Safari users should expect fixed 83% vertical spacing. In Playwright WebKit
 27.2 the painted text stayed at the default even when DOM ranges changed.
 Forcing `vhal` in horizontal text is unsupported.
 
+Chromium shifts vertical glyphs at non-default weights. Blink computes the
+vertical origin as the top of the instance outline plus the default
+`vmtx` top side bearing and ignores the gvar phantom points, so a glyph
+drops by its yMax change from Thin: about 3% of the em for kana at 400 and
+6% at 800, less for kanji and punctuation. Upright Latin also shifts
+sideways because the default `hmtx` width centres it. OTS drops VORG from
+fonts without a `CFF ` table, so a constant origin cannot be supplied.
+Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit are
+correct. Use the static fonts where vertical text must be exact.
+
 See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
 
 

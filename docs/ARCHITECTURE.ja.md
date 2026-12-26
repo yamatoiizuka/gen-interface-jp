@@ -57,6 +57,14 @@ YAKU の変形を加えない。`vhal` は静的版との差だけを詰める�
 Safari では縦組みの83%固定を前提にする。Playwright WebKit 27.2 では DOM の
 範囲が変わっても描画は既定値に留まった。横組みでの `vhal` 強制は保証外。
 
+Chromium の縦組みでは、既定以外のウェイトで字がずれる。Blink は縦原点を
+「そのウェイトの輪郭の上端＋既定の `vmtx` の上余白」で決め、gvar の仮想点を
+読まない。字は Thin からの yMax の変化分だけ下がる。かなは 400 で全角の約3%、
+800 で約6%、漢字と約物はそれより小さい。正立の欧文は、既定の `hmtx` の幅で
+中央を決めるため横にもずれる。OTS は `CFF ` 表のないフォントから VORG を
+落とすので、一定の原点を渡す手段はない。Noto Sans JP Variable も同じ挙動。
+HarfBuzz と WebKit は正しい。縦組みの位置を厳密にそろえる場合は静的版を使う。
+
 詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
 
 
