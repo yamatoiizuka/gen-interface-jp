@@ -9,12 +9,15 @@ import io
 
 import pytest
 
+from fontTools.fontBuilder import FontBuilder
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables
+from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
 
 from font.proportional import (
     PROP_FEATURES,
     _install_ss09_punctuation_feature,
+    _install_vhal_feature,
     _read_palt,
     _remove_prop_features,
     _shift_glyph_x,
@@ -410,6 +413,62 @@ class TestInstallSS09Punctuation:
             synthetic_ttf.getGlyphOrder()
         )
 
+    def test_ss09_preserves_matching_horizontal_origins_without_vmtx(self, synthetic_ttf):
+        font = synthetic_ttf
+        glyph = font["glyf"]["compositeA"]
+        component = glyph.components[0]
+        component.flags |= USE_MY_METRICS
+        # The component is translated 100 units to the right.
+        font["hmtx"]["compositeA"] = (500, 150)
+
+        _install_ss09_punctuation_feature(font, {"compositeA": (0, -100)})
+
+        assert component.flags & USE_MY_METRICS
+        alternate = font["glyf"]["compositeA.ss09"]
+        assert not alternate.components[0].flags & USE_MY_METRICS
+
+    def test_harfbuzz_vertical_ss09_matches_vhal_on_composite(self, synthetic_ttf):
+        hb = pytest.importorskip("uharfbuzz")
+        font = synthetic_ttf
+        font["glyf"]["compositeA"].components[0].flags |= USE_MY_METRICS
+        font["hmtx"]["compositeA"] = (500, 150)
+        builder = FontBuilder(font=font)
+        builder.setupCharacterMap({0x3001: "compositeA"})
+        builder.setupVerticalMetrics({name: (1000, 100) for name in font.getGlyphOrder()})
+        builder.setupVerticalHeader(ascent=800, descent=-200)
+        _install_synthetic_pairpos_kern(font, "A", "A", -80)  # Seed GPOS for vhal.
+        adjustments = {"compositeA": (50, -100)}
+        _install_ss09_punctuation_feature(font, {}, adjustments)
+        _install_vhal_feature(font, adjustments)
+
+        buffer = io.BytesIO()
+        font.save(buffer)
+        hb_font = hb.Font(hb.Face(buffer.getvalue()))
+
+        def shape(feature, expected):
+            buf = hb.Buffer()
+            buf.add_str("、")
+            buf.direction = "ttb"
+            buf.script = "kana"
+            buf.language = "ja"
+            hb.shape(hb_font, buf, {feature: 1})
+            assert [font.getGlyphName(i.codepoint) for i in buf.glyph_infos] == [expected]
+            (pos,) = buf.glyph_positions
+            return pos.x_advance, pos.y_advance, pos.x_offset, pos.y_offset
+
+        assert shape("ss09", "compositeA.ss09") == shape("vhal", "compositeA")
+
+    def test_ss09_leaves_unrelated_composite_alone(self, synthetic_ttf):
+        font = synthetic_ttf
+        component = font["glyf"]["compositeA"].components[0]
+        component.flags |= USE_MY_METRICS
+        font["vmtx"] = newTable("vmtx")
+        font["vmtx"].metrics = {"A": (1000, 100), "compositeA": (900, 50)}
+
+        _install_ss09_punctuation_feature(font, {}, {"A": (50, -100)})
+
+        assert component.flags & USE_MY_METRICS
+
     def test_installs_vertical_ss09_alternates_with_vmtx_delta(self, synthetic_ttf):
         glyph_order = [*synthetic_ttf.getGlyphOrder(), "uniFE11"]
         synthetic_ttf.setGlyphOrder(glyph_order)
@@ -424,12 +483,20 @@ class TestInstallSS09Punctuation:
         }
         synthetic_ttf["vmtx"] = vmtx
 
+        component = synthetic_ttf["glyf"]["compositeA"].components[0]
+        component.flags |= USE_MY_METRICS
+        synthetic_ttf["hmtx"]["compositeA"] = (500, 150)
+        vmtx["A"] = (1000, 200)
         _install_ss09_punctuation_feature(
             synthetic_ttf,
             {},
-            {"uniFE11": (250, -500)},
+            {"uniFE11": (250, -500), "compositeA": (50, -100)},
         )
 
+        assert not component.flags & USE_MY_METRICS
+        alternate = synthetic_ttf["glyf"]["compositeA.ss09"]
+        assert not alternate.components[0].flags & USE_MY_METRICS
+        assert vmtx["compositeA.ss09"] == (900, 50)
         assert synthetic_ttf["hmtx"].metrics["uniFE11.ss09"] == (
             synthetic_ttf["hmtx"].metrics["uniFE11"]
         )

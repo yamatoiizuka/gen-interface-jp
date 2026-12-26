@@ -5,7 +5,6 @@ from itertools import product
 
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
 
 from font.build import _vertical_body_glyphs
 from font.noto_master import MASTER
@@ -75,14 +74,10 @@ def verify_grid(source):
             for term in font["gvar"].variations[name]:
                 if "YAKU" in term.axes:
                     assert not any(term.coordinates[-2:]), name
-        dot = font.getBestCmap()[0x2027]
-        components = getattr(font["glyf"][dot], "components", ())
-        inherited = any(c.flags & USE_MY_METRICS for c in components)
     vf = hb.Font(hb.Face(data.getvalue()))
     reference = hb.Font(hb.Face(VF.read_bytes()))
     maxima = Counter()
     advance_errors = Counter()
-    known = Counter()
     for w, o, y in product((100, 400, 800), (8, 14, 32), (50, 60, 70, 83, 90, 100)):
         reference.set_variations(dict(wght=w, opsz=o))
         vf.set_variations(dict(wght=w, opsz=o, YAKU=y))
@@ -99,11 +94,6 @@ def verify_grid(source):
                 advance_errors[mode, y] = max(advance_errors[mode, y], round(abs(advance), 6))
                 upper = -dy - ext.y_bearing - (top - ref.y_bearing - shift * fraction)
                 left = dx + ext.x_bearing - (ref.x_bearing - x)
-                # #44 removes the inherited component origin from both glyphs.
-                if n == dot and inherited:
-                    missing = shift if "ss09" in mode else round(shift * .34)
-                    known[mode, missing] += 1
-                    upper -= missing
                 for key, delta in (("advance", advance), ("top", upper), ("left", left)):
                     maxima[mode, key] = max(maxima[mode, key], round(abs(delta), 6))
                 assert max(abs(advance), abs(upper), abs(left)) <= 1, (
@@ -113,7 +103,7 @@ def verify_grid(source):
                 if fraction == 0:
                     assert -ay == height
     print(source, "max advance error by mode and YAKU", dict(advance_errors))
-    print(source, len(names), "x 54", dict(maxima), "#44", dict(known))
+    print(source, len(names), "x 54", dict(maxima))
 
 
 def verify(source):

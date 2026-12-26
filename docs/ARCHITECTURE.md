@@ -340,7 +340,13 @@ alternates from the former palt residual and vertical-form alternates whose
 `vmtx` deltas come from baseline `vhal`, then installs an `ss09` stylistic set
 with the UI name "約物半角". Existing horizontal PairPos kerning is extended
 to those alternates so `kern` continues to apply after substitution.
-Horizontal alternates copy their source glyphs' `vmtx` records, while
+After both sets of adjustments, the build checks `USE_MY_METRICS` only on
+each `ss09` source and its alternate, independently. It clears the flag
+when the component and composite differ in advance width, horizontal
+origin (xMin − left side bearing), advance height or vertical origin
+(yMax + top side bearing). This lets the source and its copy
+use their own metrics without moving outlines or rewriting the source tables.
+Horizontal alternates copy the source `vmtx` record, while
 vertical-form alternates apply the full vhal advance/placement delta. After `ss09` is
 appended, the GSUB `FeatureList` is sorted back into `FeatureTag` order and
 all LangSys feature indices are remapped; lookup order is left untouched.
@@ -536,7 +542,7 @@ Tests live under `tests/`, split by surface:
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
 - **`scripts/verify_static_rounding.py`** compares the full static matrix with
-  a saved 0.8.1 tree, including point errors with fractional shifts, vertical origins, table
+  a saved PR #44 tree (baker 0.4.12), including point errors with fractional shifts, vertical origins, table
   changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
@@ -594,7 +600,7 @@ flow.
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — Composite font merge engine. Inherits
+- `ofl-font-baker` (>= 0.4.12) — Composite font merge engine. Inherits
   base/sub identity records via `metadataMode`. Drives Stage 1 (bake)
   and Stage 3 (merge) of the build pipeline. 0.4.0 added
   `subFont.excludeCodepoints` and glyph-name collision rename, used by
@@ -614,6 +620,12 @@ flow.
 - `brotli` (>= 1.2.1) — Explicit WOFF2 compression dependency.
 - `pytest` (>= 9.1.1) — Test runner.
 - `uharfbuzz` (>= 0.57.0) — Development dependency so shaping tests run rather than skip.
+
+Version 0.4.12 combines features with the same tag per language system,
+so both Noto and Inter `ccmp` lookups run. It preserves Inter's GDEF
+classes and mark sets for mark positioning and ligature processing,
+and gives copied Inter glyphs a common vertical origin. Gen still adjusts
+Japanese vertical metrics for outline scaling and the baseline shift.
 
 Version 0.4.11 is a performance release: it saves the merged font once
 (probing only GPOS for the hb.repack kern fallback), skips a redundant deep

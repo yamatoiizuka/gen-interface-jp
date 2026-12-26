@@ -245,9 +245,41 @@ def test_static_equivalence(row):
         pytest.skip("Build static fonts and save the previous release first")
     with TTFont(old) as a, TTFont(path) as b, TTFont(MASTER) as master:
         assert a.getGlyphOrder() == b.getGlyphOrder()
-        for tag in ("GSUB", "GPOS", "GDEF", "BASE", "name", "cmap"):
+        for tag in ("BASE", "name", "cmap"):
             assert a.reader[tag] == b.reader[tag]
-        for tag in ("hmtx", "vmtx"):
-            assert all(a[tag][n][0] == b[tag][n][0] for n in a.getGlyphOrder())
-        for n in set(a.getGlyphOrder()) - set(master.getGlyphOrder()):
+        # Baker combines feature references but preserves the original lookups.
+        for tag in ("GSUB", "GPOS"):
+            assert a[tag].table.LookupList == b[tag].table.LookupList
+        assert all(a["hmtx"][n][0] == b["hmtx"][n][0] for n in a.getGlyphOrder())
+        for n in master.getGlyphOrder():
+            assert a["vmtx"][n][0] == b["vmtx"][n][0]
+        # Only Normal previously added vertical tracking to eight Inter glyphs.
+        inter = set(a.getGlyphOrder()) - set(master.getGlyphOrder())
+        changes = [(a["vmtx"][n][0], b["vmtx"][n][0]) for n in inter
+                   if a["vmtx"][n][0] != b["vmtx"][n][0]]
+        assert changes == ([(2066, 2048)] * 8 if row[0]["interOpsz"] == 14 else [])
+        for n in inter:
             assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])
+
+
+@pytest.mark.parametrize("path", [OUTPUT, MICRO])
+def test_merged_layout(path):
+    reference = GRID[0][-1]
+    if not (path.exists() and reference.exists()):
+        pytest.skip("Build static and variable fonts first")
+    with TTFont(reference) as static, TTFont(path) as font:
+        gdef = font["GDEF"].table
+        assert gdef.VarStore.VarRegionList.RegionAxisCount == len(font["fvar"].axes)
+        assert list(gdef.GlyphClassDef.classDefs.values()).count(3) == 149
+        assert gdef.MarkGlyphSetsDef.MarkSetCount == 2
+        for field in ("GlyphClassDef", "MarkAttachClassDef", "MarkGlyphSetsDef"):
+            assert getattr(gdef, field) == getattr(static["GDEF"].table, field)
+        for tag in ("GSUB", "GPOS"):
+            table = font[tag].table
+            features = table.FeatureList.FeatureRecord
+            for record in table.ScriptList.ScriptRecord:
+                script = record.Script
+                for lang in [script.DefaultLangSys, *(r.LangSys for r in script.LangSysRecord)]:
+                    if lang:
+                        tags = [features[i].FeatureTag for i in lang.FeatureIndex]
+                        assert len(tags) == len(set(tags)), (tag, record.ScriptTag, tags)

@@ -12,7 +12,7 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
-from .proportional import _scale_position_adjustment
+from .proportional import _clear_conflicting_metrics, _scale_position_adjustment
 from .variable import encode
 from .noto_master import STORES
 from .variable_inter import OUTPUT as SOURCE
@@ -284,6 +284,8 @@ def add_vertical_spacing(font, supports):
             raise ValueError(f"Inconsistent vertical ss09 for {name}")
         default = _scale_position_adjustment(half, RUNTIME_PALT_BASE_SCALE)
         metrics[name] = height + default[1], top - default[0]
+        # The default YAKU cut can invalidate component metrics after the merge.
+        _clear_conflicting_metrics(font, name)
         normal[name] = adjustment(half, default, residual=False)
         remaining[name] = adjustment(half, default, residual=True)
 

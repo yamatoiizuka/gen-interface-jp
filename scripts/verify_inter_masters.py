@@ -62,7 +62,16 @@ def check(args):
         return pen.bounds
 
     for n in names:
-        actual = gen.get_glyph_h_advance(font.getGlyphID(n))
+        gid = font.getGlyphID(n)
+        # _setCoordinates reconstructs vmtx from both gvar phantoms.
+        # Compare the origin, since different outlines can have different yMax.
+        height, top = static["vmtx"][n]
+        origin = getattr(static["glyf"][n], "yMax", 0) + top
+        advance, bearing = font["vmtx"][n]
+        assert (advance, getattr(font["glyf"][n], "yMax", 0) + bearing) == (height, origin), (n, w)
+        assert -gen.get_glyph_v_advance(gid) == height, (n, w)
+        assert gen.get_glyph_v_origin(gid)[1] == origin, (n, w)
+        actual = gen.get_glyph_h_advance(gid)
         errors["advance"].append((abs(actual - direct["hmtx"][n][0]), n))
         c = font["glyf"][n].getCoordinates(font["glyf"])[0]
         assert signature(font["glyf"][n]) == signature(direct["glyf"][n]), (n, w)
