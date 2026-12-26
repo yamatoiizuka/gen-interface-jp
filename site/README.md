@@ -19,7 +19,7 @@ SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 ## Variable preview
 
 Run `npm ci --prefix site` and `make site` at the repository root to build
-the [Micro preview](../docs/VARIABLE_DELIVERY.md). Vite serves the generated
+the [Micro preview](../docs/ARCHITECTURE.md#micro-subsets). Vite serves the generated
 `dist/variable/micro/webfont/` files under `./variable/` and copies the CSS
 and its referenced WOFF2 files to `site/dist/variable/`. Running Vite directly
 without these assets leaves the static CDN examples available.

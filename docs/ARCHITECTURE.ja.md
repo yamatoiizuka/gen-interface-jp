@@ -19,7 +19,8 @@ Noto Sans JP Variable
 
 ### 1. マスター生成と合成
 
-1. `font.variable_direct` は Noto の8ウェイトで下記の加工を行う。InterVariable は
+1. `font.variable_direct` は Noto の 100 / 270 / 355 / 465 / 575 / 690 / 800 / 900 で
+   下記の加工を行う。InterVariable は
    125 / 200 / 300 / 400 / 500 / 600 / 700 / 775、opsz 14 / 32 で展開する。
    `work/` の加工前後のフォント、16個の合成マスター、互換性を検査した2軸VFを保存する。
 2. `font.noto_master` は direct の Thin と ExtraBold から和文の輪郭と縦原点を補間する。
@@ -29,12 +30,9 @@ Noto Sans JP Variable
    可変版は丸めた両端を補間するため、Noto からの字形の最大誤差は0.9826単位。
    中間ウェイトで静的版との輪郭差は最大1。縦原点は本文用グリフで一致し、
    対象外の U+FB01 と U+FB03 では最大2違う。
-4. 可変版は direct の欧文8点と調整済み和文を合わせる。和文基準の avar に沿って
-   gvar、HVAR、VVAR、GPOS が参照する GDEF、BASE の支持区間を direct 生成時からそろえる。wght は100–800、
-   既定は Thin（100）。和文の輪郭差分は Thin→Black の1本。YAKU は50–100（既定83）、Micro は opsz を8–32（既定14）に広げる。
-   各段で TTF と WOFF2 を出力する。
-   YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
-   左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
+4. `font.variable_inter` は direct の欧文を残し、和文の輪郭・メトリクス・gvar を
+   調整済みマスターのものに差し替える。[軸と補間](#軸と補間)、
+   [縦組みの YAKU](#縦組みの-yaku)、[検証](#検証)を参照。
 
 ```
 WEIGHTS の各ウェイトに対して:
@@ -59,7 +57,7 @@ WEIGHTS の各ウェイトに対して:
     (palt なしグリフはメトリクス維持)
   → make_proportional で palt → hmtx に焼き込み (ss09 約物は reduced_palt)
     palt/vpal/halt/vhal/vkrn を削除; 横方向の palt 残差と baseline vhal
-    record を final ss09 用に保持し、縦方向の vpal/vkrn 挙動は公開しない
+    record を final ss09 用に保持し、Noto 元来の vpal/vkrn 挙動は公開しない
   → _apply_tracking で advance を広げ LSB を半分シフト
     kana / 句読点は reverse cmap で分類
     ただし family["trackingIgnore"] の連続・隙間なし記号は除外
@@ -99,53 +97,6 @@ WEIGHTS の各ウェイトに対して:
   → 保存後に再読込して final TTF の整合性を検証: .notdef が GID 0、
     maxp count、cmap target、composite component、GSUB/GPOS compile
 ```
-
-### 縦組みの YAKU
-
-静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
-`vert` 置換先の計44字で字の本体 B だけを伸縮する。送りは
-`B × YAKU / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
-50 / 83 / 100 の送りは Normal と Micro で964 / 1589 / 1911、
-Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
-上限に詰め、1101 / 1726 / 2048 になる。
-
-静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − YAKU) / 50` を掛ける。
-開きは上、閉じ・句読点は下、中央は両側を詰める。既定83では横と同じ
-係数0.34と丸め関数を使い、送りを322減らし、上移動を順に322、0、161とする。
-既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
-縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
-YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
-`text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
-置換先を使い、併用時も二重に詰めない。
-
-縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
-縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
-`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
-
-`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ YAKU の変分を持ち、
-どの位置でもそれらの tag と同じ結果になる。
-
-YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
-両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
-66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
-たとえば 400/14 の「（」の送りは964に対して965になる。
-
-Playwright WebKit 27.2 では DOM の範囲が変わっても描画は既定83%に留まり、
-静的 Regular と可変 Micro の両方で `vhal` を指定しても描画位置が変わらなかった。
-Safari では可変版の縦組みは83%固定、`vhal` と行頭の詰めも効かない前提で使う。
-横組みでの `vhal` 強制は保証外。Chromium の行中の詰めは文字列と幅に依存する。
-[WebKit と Chromium の測定条件](VARIABLE_DELIVERY.ja.md#縦組みとブラウザ)を参照。
-
-Chromium の縦組みでは、既定以外のウェイトで字がずれる。Blink は縦原点を
-「そのウェイトの輪郭の上端＋既定の `vmtx` の上余白」で決め、gvar の仮想点を
-読まない。字は Thin からの yMax の変化分だけ下がる。かなは 400 で全角の約3%、
-800 で約6%、漢字と約物はそれより小さい。正立の欧文は、既定の `hmtx` の幅で
-中央を決めるため横にもずれる。OTS は `CFF ` 表のないフォントから VORG を
-落とすので、一定の原点を渡す手段はない。Noto Sans JP Variable も同じ挙動。
-HarfBuzz と WebKit は縦原点の変化を反映する。縦組みの位置を厳密にそろえる場合は静的版を使う。
-
-詳細は[配信と検証](VARIABLE_DELIVERY.md)と[マスター設計](VARIABLE_MASTER_DESIGN.ja.md)を参照。
-
 
 ### 2. Web 用サブセット化 (`webfont.build`)
 
@@ -215,21 +166,20 @@ inst に対して 4 つのサブパスを in-place で実行:
    name レコードのみ (en 0x409 / ja 0x411、`mac=False`) で書く —
    ofl-font-baker 0.4.8+ の「Mac name レコードを出荷しない」方針に合わせる。Noto の典型的な 1000-UPM source
    scale の `XAdvance=-500` 約物は 2048-UPM では `-1024` 相当になり、
-   palt-off で `-348` が base advance に焼かれ、`ss09` 有効時に残り
-   `-676` が適用される。runtime `vpal` は再生成せず、縦方向の `vkrn` も
-   削除する。代わりに production build は Noto の baseline `vhal` を読み、
-   縦メトリクスには base への焼き込みがないため、その全調整量を縦組み form
-   の `.ss09` alternate に適用する。`ss09` / `text-spacing-trim` 無効時は基本の
-   全角ベタ組を維持する。`make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
+   palt-off で `-348` が base advance に焼かれ、`palt` 有効時に残り
+   `-676` が適用される。静的版の縦送りは既定で全角。縦組みの `.ss09` には
+   Noto の baseline `vhal` の全調整量を適用する。
+   `make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
    有効にする。`chws` と `vchw` は意図的に生成しない。続けて `palt` / `vpal` を
    `halt` / `vhal` の lookup に対する 2 つ目の feature tag として登録する
-   (`_install_palt_feature` / `_install_vpal_feature`)。base に焼き込むのは
-   Noto の約物 palt の一部だけで、かつ Noto の約物 palt の advance は halt と
-   同じ値なので、`palt` が適用すべき残りは合成済みの `halt` と一致する。
-   lookup を共有することで 2 つの tag はどのビルドでも同じ結果になり、
-   HarfBuzz は両方が有効でも共有 lookup を 1 回だけ適用する。Adobe の
+   (`_install_palt_feature` / `_install_vpal_feature`)。Noto の Regular では「！」の送りは
+   `palt` と `halt` ともに0.5em だが、「？」はそれぞれ約0.72em と1em になる。
+   Gen は「！？」を含む横方向の `palt` の残差から `halt` を合成するため、両者は一致する。
+   `vpal` は `vhal` の lookup を共有するため、対象は `vhal` の約物だけで、
+   Noto の `vpal` が動かす縦のかなと「！？」は含まない。
+   HarfBuzz は両方のタグが有効でも共有 lookup を1回だけ適用する。Adobe の
    メトリクス詰めは `palt` を適用する。`palt` が無いと Illustrator の既定の
    文字組みセットは 0.81em の約物を半角ボディ済みとみなし、その上にアキを
    足す (約 1.31em)。`palt` があればボディが 0.5em になり、全角フォントと
@@ -281,7 +231,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    小書き「ィ」「ャ」や、ひらがなの小書き「ょ」などは見え方に合わせて
    個別値を持つ。`U+30FB` (・) を含む約物はここでは扱わない: tracking は
    通常どおり通し、palt の 34% は既定で base に焼き込み済みで、残りの詰めを
-   明示的な `ss09` feature が担う。
+   `palt` が担う。
    normal family ではさらに `verticalTracking = 9` 設計 units を、merge 前の
    Noto 中間 font 上の和文 vertical-body glyph に適用する。これは
    `vmtx.advanceHeight` だけを増やし、top sidebearing / 縦 origin は動かさない。
@@ -377,19 +327,9 @@ em-square を占有し、`palt` GPOS が runtime に kana / Latin を光学的�
 約物にも reduced palt 分を base に焼くことで、palt 無効時も完全な等幅
 フォールバックにならないようにする。
 
-`make_proportional` は `palt` 値を static の `hmtx` に焼き込む。
-`reduced_palt` に渡したグリフは record の `reduced_palt_scale` 分だけを base
-metrics に焼き込み、build は残差を codepoint 単位で保持して Inter merge 後の
-yakumono-only `ss09` として生成する (live `palt` としては公開しない)。本プロジェクトでは
-`RUNTIME_PALT_BASE_SCALE = 0.34` を使うため、palt-off の約物はすでに部分的に
-詰まり (2048-UPM build grid 上の典型的な `-1024` palt advance なら `-348`)、
-`ss09` を有効にすると従来の Noto full palt 目標まで到達する。
-production build では横方向の `ss09` target に `PALT_FEATURE_CHARS`
-(48 文字) を使う。縦方向 coverage は Noto baseline `vhal` record から直接得る。encode
-された record は codepoint、unmapped vertical alternate は glyph 名で保持する。
-Noto の `vpal` / `vkrn` 挙動は final runtime surface へ持ち込まない。
-これにより、焼き込み済みの kana / Latin に palt が二重適用されることを
-避けながら、optional 約物 spacing は横・縦の `ss09` に集約する。
+`make_proportional` は `PALT_FEATURE_CHARS` の48字に
+`RUNTIME_PALT_BASE_SCALE = 0.34` を使う。合成後の `palt` は残差だけを適用し、
+焼き込み済みのかなや欧文には二重に適用しない。
 最終的な輪郭の書き出しには TrueType の `glyf` が必要になる。
 Inter との merge では base 側 glyph が rename されることがあるため、
 ビルドは merge 前に横方向の残差と encode 済み vhal record を codepoint 単位で保持し、merge 後の
@@ -411,7 +351,7 @@ base metrics は merge 時に一度だけ scale
 生き残ったレコードに対して再キーする必要がある。feature 削除後は、どの
 生存 feature からも参照されない lookup だけを pruning する; 共有 lookup は
 残す。横方向の `kern` は GPOS に残し、`vkrn` は削除するため、静的版の既定の
-縦組みは基本ボディグリッド上で組まれる。optional 約物は GSUB 側で扱う:
+縦組みは基本ボディグリッド上で組まれる。互換用の GSUB では、
 `_install_ss09_punctuation_feature` が従来の palt 残差から横方向 `.ss09` metric
 alternate を作り、baseline `vhal` から縦組み form の `vmtx` delta を持つ
 alternate を作って、UI 名「約物半角」の `ss09` stylistic set を生成する。
@@ -585,12 +525,133 @@ version record を刻印するため、フォント本体とリリース成果�
 は分岐しない。github / npm / webfonts ディレクトリの隣にある `manifest.json` には
 リリース URL が記録され、下流ツールが参照できる。
 
-## 可変サブセットとサイト
+## 可変フォント
+
+### 生成と配信
+
+リポジトリ直下で `uv sync --frozen --extra dev` を実行する。`make variable` は
+`dist/variable/` 以下の3版にそれぞれ `GenInterfaceJP-VF.ttf` と `.woff2` を生成する。
+`make variable-webfont` はさらに `micro/webfont/vf.css` と Micro の分割版132本を生成する。
+既存の Micro から分割版と CSS だけを再生成するには
+`PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6` を実行する。
+
+2026-12-26 のローカル実測値（バイト）。最終行は分割版132本の合計で、
+CSS（103,351バイト、gzip レベル9で30,688バイト）は別。圧縮後のサイズはビルドごとに変わり得る。
+
+| ディレクトリ | TTF | WOFF2 |
+| --- | ---: | ---: |
+| two-axis | 13,401,436 | 5,646,628 |
+| yaku | 13,571,592 | 5,652,596 |
+| micro | 13,755,780 | 5,679,440 |
+| micro/webfont | — | 8,861,168 |
+
+次の例では、読み込み元の CSS から見て `./variable/` に `vf.css` と全分割ファイルを置く。
+ブラウザが必要な分だけ取得する。
+
+```css
+@import "./variable/vf.css";
+
+body {
+  font-family: "Gen Interface JP VF", sans-serif;
+  font-weight: 400;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 14, "YAKU" 83;
+}
+```
+
+### 軸と補間
+
+| 軸 | 範囲 | 既定値 |
+| --- | --- | ---: |
+| `wght` | 100–800 | 100（Thin） |
+| `opsz` | 2軸版・YAKU 版は14–32、Micro は8–32 | 14 |
+| `YAKU` | YAKU 版・Micro は50–100 | 83 |
+
+2048 UPM で、ファイルの既定は Thin。STAT では Regular（400）を標準とする。
+名前付き8ウェイトの `avar` は、HarfBuzz が `fvar` だけで正規化した値を入力、
+Noto の正規化後の値を出力とする。direct の欧文も gvar、HVAR、VVAR、GDEF（GPOS）、
+BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧とも両端に固定する。
+和文の輪郭と上下の仮想点は Noto の Thin から Black へのウェイト差分1本で表す。
+上の仮想点は `yMax + tsb`、下はそこから縦送りを引いた位置に置く。
+
+横の YAKU は HVAR と gvar の左右の仮想点で42字を調整する。83では光学サイズごとの
+字間を保ち、50と100では光学サイズによらずそれぞれ0.5em、1em に固定する。
+「〒＃＄＆＊￥」は Gen の字間を維持する。Micro は14未満で和文の横の字間だけを広げ、
+8で字間の分類に応じて27または40単位を加える。欧文は14のまま。
+
+軸で調整する場合は追加の詰めを無効にする。残りを詰める場合は `palt` / `vpal` を優先し、
+非推奨の `ss09` は使わない。節点の間では座標の量子化や送りと GPOS の別々の丸めで
+1単位の差が生じることがある。
+
+### 縦組みの YAKU
+
+静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
+`vert` 置換先の計44字で字の本体 B だけを伸縮する。送りは
+`B × YAKU / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
+50 / 83 / 100 の送りは Normal と Micro で964 / 1589 / 1911、
+Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
+上限に詰め、1101 / 1726 / 2048 になる。
+
+静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − YAKU) / 50` を掛ける。
+開きは上、閉じ・句読点は下、中央は両側を詰める。既定83では横と同じ
+係数0.34と丸め関数を使い、送りを322減らし、上移動を順に322、0、161とする。
+既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
+縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
+YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
+`text-spacing-trim` が選んだ字も同じ。非推奨の `ss09` は静的版と同じ調整済みの
+置換先を使う。
+
+縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
+縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
+`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+
+`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ YAKU の変分を持ち、
+どの位置でもそれらの tag と同じ結果になる。
+
+YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
+両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
+66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
+たとえば 400/14 の「（」の送りは964に対して965になる。
+
+横の YAKU 対象で縦字形のない8字は `vert` と `vrt2` で固定幅の複製に置換する。
+左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
+
+### ブラウザの制約
+
+macOS の Playwright WebKit 27.2 では Micro の縦組みは83%固定で、明示した
+`vhal` も効かなかった。Safari でも同様に行頭の詰めを含めて効かない前提で使う
+（実機 Safari は未測定）。Chromium は文脈と幅で `text-spacing-trim` の対象を選ぶ。
+縦組みで対象字をすべて詰めるには `vhal` を明示する。横組みの `vhal` は保証外。
+
+macOS の Chromium は既定の縦送りと上余白を使うため、Thin 以外では輪郭の yMax の
+変化分だけ縦原点がずれ、Display でも既定の字間が残ることがある。正立の欧文は既定の
+横送りで中央を決めるため横にもずれる。厳密な縦位置が必要なら静的版を使う。
+
+### Micro の分割
 
 `webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
-残りを8分割する。全体版が1字に合成するかな82組（ccmp 24、正規合成58）は、
-基底の面の WOFF2 と unicode-range の両方に濁点・半濁点と符号化済みの合成字を入れる。
-053・061・119に計7件を追加する。結合文字のある分割先では GDEF のマーク分類を保つ。
+残りを8分割する。後の規則が優先される。Chromium は字形処理中も cmap 参照を制限するため、
+かな82組（ccmp 24、正規合成58）は基底の分割先の WOFF2 と `unicode-range` の両方に
+濁点・半濁点と符号化済みの合成字を入れる。053・061・119に計7件を追加する。
+結合文字のある分割先では GDEF のマーク分類を保つ。分割先をまたぐ合成やカーニングは保証できない。
+
+### 検証
+
+静的版と可変版をローカルで生成して比較する。最後の2コマンドには macOS と Swift が必要。
+
+```sh
+make font
+make variable-webfont
+export PYTHONPATH=src
+.venv/bin/python scripts/verify_vertical.py
+.venv/bin/python scripts/verify_subsets.py
+.venv/bin/python scripts/verify_inter_masters.py
+.venv/bin/python scripts/verify_coretext.py
+.venv/bin/python scripts/verify_coretext.py --micro
+```
+
+## デモサイト
+
 `make variable-webfont` で `dist/variable/micro/webfont/` に CSS と132本を生成する。
 `make site` と `make serve` はともに `variable-webfont` に依存する。
 Vite は開発時に CSS と参照先のサブセットを `./variable/` で配信し、本番ビルドでは `site/dist/variable/` にコピーする。

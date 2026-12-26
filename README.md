@@ -125,7 +125,7 @@ make site     # Build the site (site/dist/)
 make serve    # Local dev server for the site
 ```
 
-`make site` and `make serve` build the [variable web fonts](docs/VARIABLE_DELIVERY.md) first.
+`make site` and `make serve` build the [variable web fonts](docs/ARCHITECTURE.md#build-and-use) first.
 On the local site and GitHub Pages, Reading and Web Fonts switch between
 published static fonts from jsDelivr and bundled variable subsets.
 Use the sliders to adjust `wght`, `opsz` and `YAKU` in Variable mode.

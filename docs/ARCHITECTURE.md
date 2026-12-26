@@ -19,11 +19,12 @@ Noto Sans JP Variable
 
 ### 1. Build masters and combine scripts
 
-1. `font.variable_direct` applies the spacing policy below at eight Noto weights. It
+1. `font.variable_direct` applies the spacing policy below at Noto weights
+   100, 270, 355, 465, 575, 690, 800 and 900. It
    samples InterVariable at 125, 200, 300, 400, 500, 600, 700 and 775 for opsz 14 and 32.
    It saves pre-merge fonts in `work/`, 16 merged masters and a compatible two-axis VF.
 2. `font.noto_master` interpolates Japanese outlines and vertical origins from the
-   two direct endpoints. Display translates rounded Normal by an integer.
+   two direct endpoints (Thin and ExtraBold). Display translates rounded Normal by an integer.
    IUP tolerance is zero. Advances use all eight samples.
 3. Standalone `font.build` transforms floating Noto coordinates directly at each
    weight and rounds once per family. Maximum static error is 0.5 units.
@@ -32,14 +33,10 @@ Noto Sans JP Variable
    against Noto. At intermediate weights, outline coordinates differ from
    the static faces by at most one unit. Vertical origins agree for Japanese
    body glyphs. Outside this set, U+FB01 and U+FB03 differ by up to two units.
-4. For variable fonts, combine all eight direct Inter knots with adjusted Japanese
-   outlines. The direct grid uses the same normalized Noto positions in gvar, HVAR,
-   VVAR, GDEF (GPOS) and BASE. Weight spans 100–800 with Thin (100) as the
-   default. A single Thin-to-Black delta serves Japanese outlines. YAKU adds punctuation width
-   50–100 (default 83). Micro extends opsz to 8–32 (default 14). Each stage writes
-   TTF and WOFF2.
-   For YAKU glyphs without vertical alternates, `vert` and `vrt2` select fixed-width copies
-   with averaged horizontal phantom deltas to preserve vertical centering.
+4. `font.variable_inter` replaces the Japanese outlines, metrics and gvar
+   data in the direct Inter grid with the adjusted master. See [axes and
+   interpolation](#axes-and-interpolation), [vertical YAKU](#vertical-yaku)
+   and [verification](#verification).
 
 ```
 For each weight in WEIGHTS:
@@ -65,7 +62,7 @@ For each family in FAMILIES at that weight:
   → make_proportional bakes palt → hmtx (ss09 yakumono via reduced_palt)
     and removes palt/vpal/halt/vhal/vkrn;
     horizontal palt residuals and baseline vhal records are held for final
-    ss09 alternates while vertical vpal/vkrn behavior is not exposed
+    ss09 alternates while Noto's original vpal/vkrn behavior is not exposed
   → _apply_tracking widens advances + half-balances LSB
     using reverse-cmap kana / punctuation classification
     except repeatable no-gap symbols in family["trackingIgnore"]
@@ -105,58 +102,6 @@ For each family in FAMILIES at that weight:
   → save, then reload and validate final TTF integrity: .notdef at GID 0,
     maxp count, cmap targets, composite components, and GSUB/GPOS compilation
 ```
-
-### Vertical YAKU
-
-Static faces use full vertical advances. For the 44 glyphs covered by
-`vhal` and their `vert` mappings, YAKU and Micro scale the 1894-unit body
-and retain optical tracking. The advance is `1894 × YAKU / 100 + T`.
-At 50 / 83 / 100 this gives 964 / 1589 / 1911 at opsz 8 and 14 (T = 17)
-and 947 / 1572 / 1894 at 32 (T = 0). The five 2048-unit marks including
-U+2027 also lose up to 947 units, giving 1101 / 1726 / 2048.
-
-Multiply both static `vhal` adjustments by `(100 − YAKU) / 50`. At the
-default 83, the horizontal rounding helper and scale of 0.34 give a
-322-unit cut. Opening marks move up 322 units, closing marks and stops
-stay put, and centered marks move up 161. The default is baked into
-`vmtx`. GPOS `vert` interpolates differences on either side of YAKU 83.
-Optical tracking stays in `vmtx` and VVAR. Neither VVAR nor vertical gvar
-phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
-including when Chromium selects a glyph for `text-spacing-trim`. The
-`ss09` copies already carry the static adjustments.
-
-Vertical coverage follows static `vhal`. Only horizontal YAKU affects
-！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
-and the covered vertical forms in U+FE10–FE48. With `vert` off, the
-unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
-
-`palt` and `vpal` share the `halt` and `vhal` lookups, so they carry the same
-YAKU deltas and give the same result as those tags at every location.
-
-In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
-Without it, the residual alone misses half height away from 83.
-The two lookups round separately. At 66.5 HarfBuzz can differ from
-static `vhal` by one unit in both advance and vertical position
-(965 instead of 964 for （ at 400/14). The two lookups share the same
-negative and positive YAKU regions in GDEF.
-
-Playwright WebKit 27.2 painted the default 83% even when DOM ranges changed.
-Explicit `vhal` did not move the ink in static Regular or Micro. In Safari,
-plan for fixed vertical spacing in Micro without `vhal` or line-start trimming.
-Horizontal `vhal` is unsupported. Chromium selects internal punctuation
-according to context and width. See [browser measurements](VARIABLE_DELIVERY.md#vertical-yaku).
-
-Chromium shifts vertical glyphs at non-default weights. Blink computes the
-vertical origin as the top of the instance outline plus the default
-`vmtx` top side bearing and ignores the gvar phantom points, so a glyph
-drops by its yMax change from Thin: about 3% of the em for kana at 400 and
-6% at 800, less for kanji and punctuation. Upright Latin also shifts
-sideways because the default `hmtx` width centres it. OTS drops VORG from
-fonts without a `CFF ` table, so a constant origin cannot be supplied.
-Noto Sans JP Variable behaves the same way. HarfBuzz and WebKit track the vertical origin. Use the static fonts where vertical text must be exact.
-
-See [delivery and verification](VARIABLE_DELIVERY.md) and the [master design](VARIABLE_MASTER_DESIGN.ja.md).
-
 
 ### 2. Subset for the Web (`webfont.build`)
 
@@ -228,23 +173,22 @@ Four sub-passes, all in-place on the inst:
    Macintosh name records. For Noto's common
    `XAdvance=-500` yakumono records at the 1000-UPM source scale, the
    equivalent 2048-UPM record is `-1024`; palt-off gets `-348` baked into
-   the base advance and enabling `ss09` applies the remaining `-676`.
-   Runtime `vpal` is not reinstalled and vertical `vkrn` is stripped.
-   Production builds instead read Noto's baseline `vhal`: its full adjustment
-   is applied to vertical-form `.ss09` alternates because vertical metrics have
-   no baked base fraction. Without `ss09` or `text-spacing-trim`, vertical
-   writing remains on the basic full-width grid. `make_proportional` strips
+   the base advance and enabling `palt` applies the remaining `-676`.
+   Static faces use full vertical advances by default. Vertical `.ss09`
+   alternates carry the full baseline Noto `vhal` adjustment.
+   `make_proportional` strips
    `palt`, `vpal`, `halt`, `vhal`, and `vkrn`; after the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
    vertical adjustments as `ss09` so Chromium can apply CSS
    `text-spacing-trim` in both flows. `chws` and `vchw` remain intentionally
    absent. `palt` and `vpal` are then registered as second feature tags over
    the `halt` and `vhal` lookups (`_install_palt_feature` /
-   `_install_vpal_feature`). The baked base is only a reduced share of Noto's
-   yakumono palt, and Noto's yakumono palt advance equals its halt advance,
-   so the remainder that `palt` should apply is exactly the synthesized
-   `halt`. Sharing the lookup keeps the two tags identical in every build,
-   and HarfBuzz applies a shared lookup once even when both tags are on.
+   `_install_vpal_feature`). In Noto at Regular, `palt` and `halt` both give 0.5em
+   for ！ but give about 0.72em and 1em respectively for ？. Gen synthesizes
+   `halt` from the remaining horizontal `palt` adjustments, including both ！ and ？,
+   so the two tags agree. Since `vpal` shares the `vhal` lookup, it covers only
+   `vhal` punctuation, excluding the vertical kana and ！？ adjusted by Noto’s `vpal`.
+   HarfBuzz applies a shared lookup once even when both tags are on.
    Adobe's metrics kerning applies `palt`; without it Illustrator's built-in
    mojikumi sets treat the 0.81em yakumono as an already half-width body and
    add their aki on top (about 1.31em). With `palt` the body becomes 0.5em
@@ -301,7 +245,7 @@ Four sub-passes, all in-place on the inst:
    small katakana ya (`ャ`), and small hiragana yo (`ょ`). Punctuation,
    including `U+30FB` (・), is intentionally not handled here: it passes
    through tracking, already keeps the 34% palt base baked in by default,
-   and the explicit `ss09` feature applies the remaining tightening.
+   and `palt` applies the remaining tightening.
    The normal family also applies `verticalTracking = 9` design units to
    Japanese vertical-body glyphs on the pre-merge Noto intermediate. This
    updates only `vmtx.advanceHeight`; top sidebearing / vertical origin stay
@@ -403,21 +347,10 @@ layout) miss those live adjustments. Gen Interface JP avoids a fully
 monospaced fallback by baking most palt values directly into `hmtx`, and by
 baking a reduced palt fraction for optional yakumono.
 
-`make_proportional` bakes `palt` values into the static `hmtx` so the
-font reads proportional everywhere. Glyphs passed as `reduced_palt` get only
-`reduced_palt_scale` of their record baked into the base metrics; the build
-captures the residual by codepoint and installs it as yakumono-only `ss09`
-after the Inter merge (never as live `palt`). The project uses
-`RUNTIME_PALT_BASE_SCALE = 0.34`, so palt-off yakumono is already partially
-tightened (`-348` for the common `-1024` palt advance on the 2048-UPM build
-grid) while enabling `ss09` reaches the former full Noto palt target.
-The production build uses `PALT_FEATURE_CHARS` (48 chars) for horizontal
-`ss09` targets. Vertical coverage comes directly from Noto's baseline `vhal`
-records.
-Encoded records are captured by codepoint and unmapped vertical alternates by
-glyph name. Noto `vpal` / `vkrn` behavior is not carried into the final runtime
-surface. This avoids double-applying palt to baked kana / Latin while exposing
-optional yakumono spacing through horizontal and vertical `ss09`. The final outline pass requires TrueType `glyf`.
+`make_proportional` uses `RUNTIME_PALT_BASE_SCALE = 0.34` for the 48 characters
+in `PALT_FEATURE_CHARS`. Only the residual is available through `palt` after
+the merge, so baked kana and Latin spacing cannot be applied twice.
+The final outline pass requires TrueType `glyf`.
 Because the Inter merge can rename colliding base glyphs, the build captures
 horizontal residuals and encoded vhal records by codepoint before the merge,
 then retargets them against the final cmap / glyph order afterward. This codepoint retargeting
@@ -438,7 +371,7 @@ LangSys's `FeatureIndex` array is re-keyed against the surviving records.
 After feature removal, lookup indices are pruned only when no surviving
 feature references them; shared lookups stay intact. Horizontal `kern`
 remains in GPOS, while `vkrn` is removed so static vertical writing stays on
-the basic body grid. Optional yakumono is handled as GSUB:
+the basic body grid. For GSUB compatibility,
 `_install_ss09_punctuation_feature` creates horizontal `.ss09` metric
 alternates from the former palt residual and vertical-form alternates whose
 `vmtx` deltas come from baseline `vhal`, then installs an `ss09` stylistic set
@@ -621,14 +554,147 @@ when stamping final TTF version records, so font bodies and release artifacts
 do not diverge. The `manifest.json` next to the github / npm / webfonts dirs
 records release URLs for downstream tooling.
 
-## Variable subsets and site
+## Variable fonts
+
+### Build and use
+
+Run `uv sync --frozen --extra dev` at the repository root. `make variable`
+builds all three profiles as `GenInterfaceJP-VF.ttf` and `.woff2` under
+`dist/variable/`. `make variable-webfont` also writes `micro/webfont/vf.css`
+and 132 Micro slices. To regenerate just the slices and CSS from Micro, run
+`PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`.
+
+Local sizes in bytes (2026-12-26). The last row totals all 132 slices, excluding
+CSS (103,351 bytes, 30,688 with gzip level 9). Compressed sizes can vary.
+
+| Directory | TTF | WOFF2 |
+| --- | ---: | ---: |
+| two-axis | 13,401,436 | 5,646,628 |
+| yaku | 13,571,592 | 5,652,596 |
+| micro | 13,755,780 | 5,679,440 |
+| micro/webfont | — | 8,861,168 |
+
+Serve `vf.css` and all slices together at `./variable/` relative to the importing
+stylesheet. The browser requests only the slices it needs.
+
+```css
+@import "./variable/vf.css";
+
+body {
+  font-family: "Gen Interface JP VF", sans-serif;
+  font-weight: 400;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 14, "YAKU" 83;
+}
+```
+
+### Axes and interpolation
+
+| Axis | Range | Default |
+| --- | --- | ---: |
+| `wght` | 100–800 | 100 (Thin) |
+| `opsz` | 14–32 in two-axis and YAKU, 8–32 in Micro | 14 |
+| `YAKU` | 50–100 in YAKU and Micro | 83 |
+
+At 2048 UPM the file opens at Thin. STAT marks Regular (400) as standard.
+The eight named weights use HarfBuzz’s normalized `fvar` coordinates as
+`avar` inputs and Noto’s normalized weights as outputs. The direct Inter
+grid uses these same peaks in gvar, HVAR, VVAR, GDEF (GPOS) and BASE.
+Both scripts clamp at the weight limits. Japanese outlines and vertical
+phantom points use one Thin-to-Black weight delta. The top point is
+`yMax + tsb`, the bottom point one vertical advance below it.
+
+Horizontal YAKU varies 42 characters via HVAR and the horizontal gvar
+phantoms. At 83 it preserves optical tracking. At 50 and 100 the widths
+stay at 0.5em and 1em across optical sizes. 〒＃＄＆＊￥ keep Gen spacing.
+Below 14, Micro adds only Japanese horizontal tracking, reaching 27 or 40
+units at 8 depending on the spacing class. Latin stays at 14.
+
+For axis control leave optional spacing features off. For the remaining
+adjustment use `palt` or `vpal` in place of deprecated `ss09`. Between knots,
+coordinate quantization or separate rounding of advances and GPOS adjustments
+can produce a one-unit difference.
+
+### Vertical YAKU
+
+Static faces use full vertical advances. For the 44 glyphs covered by
+`vhal` and their `vert` mappings, YAKU and Micro scale the 1894-unit body
+and retain optical tracking. The advance is `1894 × YAKU / 100 + T`.
+At 50 / 83 / 100 this gives 964 / 1589 / 1911 at opsz 8 and 14 (T = 17)
+and 947 / 1572 / 1894 at 32 (T = 0). The five 2048-unit marks including
+U+2027 also lose up to 947 units, giving 1101 / 1726 / 2048.
+
+Multiply both static `vhal` adjustments by `(100 − YAKU) / 50`. At the
+default 83, the horizontal rounding helper and scale of 0.34 give a
+322-unit cut. Opening marks move up 322 units, closing marks and stops
+stay put, and centered marks move up 161. The default is baked into
+`vmtx`. GPOS `vert` interpolates differences on either side of YAKU 83.
+Optical tracking stays in `vmtx` and VVAR. Neither VVAR nor vertical gvar
+phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
+including when Chromium selects a glyph for `text-spacing-trim`. The
+`ss09` copies already carry the static adjustments.
+
+Vertical coverage follows static `vhal`. Only horizontal YAKU affects
+！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+and the covered vertical forms in U+FE10–FE48. With `vert` off, the
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+`palt` and `vpal` share the `halt` and `vhal` lookups, so they carry the same
+YAKU deltas and give the same result as those tags at every location.
+
+In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+Without it, the residual alone misses half height away from 83.
+The two lookups round separately. At 66.5 HarfBuzz can differ from
+static `vhal` by one unit in both advance and vertical position
+(965 instead of 964 for （ at 400/14). The two lookups share the same
+negative and positive YAKU regions in GDEF.
+
+For eight horizontal YAKU characters without vertical alternates, `vert`
+and `vrt2` select fixed-width copies with averaged horizontal phantom
+deltas to keep the glyphs centered.
+
+### Browser limits
+
+In macOS Playwright WebKit 27.2, Micro painted fixed 83% vertical spacing
+and ignored explicit `vhal`. Assume the same in Safari, without line-start
+trimming (Safari itself was not tested). Chromium selects marks for
+`text-spacing-trim` by context and width. Use explicit `vhal` to trim every
+covered glyph in vertical text. Horizontal `vhal` is unsupported.
+
+Chromium on macOS uses the default vertical advance and top bearing.
+The origin shifts with the outline’s yMax away from Thin, and Display
+can retain the default tracking. Upright Latin can also shift sideways
+because Chromium centers it using the default horizontal advance.
+Use static fonts for precise vertical placement.
+
+### Micro subsets
 
 `webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
-For 82 single-glyph kana sequences (24 ccmp, 58 canonical), the base face
-includes the mark and any encoded composition in both WOFF2 and unicode-range.
-This adds seven entries across 053, 061 and 119. Chromium filters cmap
-lookups during shaping. Slices with combining marks retain a GDEF mark class.
+The last matching rule wins. Chromium filters cmap during shaping, so for
+82 kana sequences (24 ccmp, 58 canonical) the base slice includes the mark
+and any encoded composition in both WOFF2 and `unicode-range`. This adds
+seven entries across 053, 061 and 119. Slices with combining marks retain
+a GDEF mark class. Composition and kerning can fail across slices.
+
+### Verification
+
+Build both sets locally before comparing them. The last two commands
+require macOS and Swift.
+
+```sh
+make font
+make variable-webfont
+export PYTHONPATH=src
+.venv/bin/python scripts/verify_vertical.py
+.venv/bin/python scripts/verify_subsets.py
+.venv/bin/python scripts/verify_inter_masters.py
+.venv/bin/python scripts/verify_coretext.py
+.venv/bin/python scripts/verify_coretext.py --micro
+```
+
+## Demo site
+
 `make variable-webfont` writes CSS and 132 WOFF2 files to `dist/variable/micro/webfont/`.
 Both `make site` and `make serve` depend on `variable-webfont`. Vite serves the
 CSS and referenced subsets at `./variable/` during development and copies them

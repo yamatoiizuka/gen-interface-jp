@@ -124,7 +124,7 @@ make site     # サイトをビルド (site/dist/)
 make serve    # サイトのローカル開発サーバー
 ```
 
-`make site` と `make serve` は先に[可変版の Web フォント](docs/VARIABLE_DELIVERY.ja.md)を生成します。
+`make site` と `make serve` は先に[可変版の Web フォント](docs/ARCHITECTURE.ja.md#生成と配信)を生成します。
 ローカルと GitHub Pages の Reading と Web Fonts では、jsDelivr で公開中の静的版とサイトに同梱した可変版を切り替えられます。
 Variable をオンにすると、スライダーで `wght`・`opsz`・`YAKU` を調整できます。
 
