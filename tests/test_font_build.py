@@ -72,8 +72,6 @@ from font.build import (
 )
 from font.proportional import (
     _install_halt_feature,
-    _install_palt_feature,
-    _install_vpal_feature,
     _install_ss09_punctuation_feature,
     _read_palt,
     _read_single_pos_feature,
@@ -1014,66 +1012,6 @@ class TestPaltSymbolPolicy:
             for lookup in halt_lookups
             for subtable in lookup.SubTable
         )
-
-    def test_palt_shares_the_halt_lookup(self):
-        inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
-        if not Path(inter_path).is_file():
-            pytest.skip(f"Inter font not found at {inter_path}")
-        font = TTFont(inter_path)
-        adjustments = {"A": (-12, -34), "B": (0, -56)}
-
-        _install_halt_feature(font, adjustments)
-        _install_palt_feature(font)
-        _install_palt_feature(font)  # idempotent
-        _install_vpal_feature(font)  # no vhal installed: nothing to alias
-        refreshed = _roundtrip(font)
-
-        gpos = refreshed["GPOS"].table
-        records = gpos.FeatureList.FeatureRecord
-        lookups = {
-            tag: [r.Feature.LookupListIndex for r in records if r.FeatureTag == tag]
-            for tag in ("halt", "palt", "vpal")
-        }
-        assert len(lookups["palt"]) == 1
-        assert lookups["palt"] == lookups["halt"]
-        assert lookups["vpal"] == []
-        assert _read_palt(refreshed) == adjustments
-        indices = {
-            tag: next(i for i, r in enumerate(records) if r.FeatureTag == tag)
-            for tag in ("halt", "palt")
-        }
-        for script_record in gpos.ScriptList.ScriptRecord:
-            script = script_record.Script
-            langsys_list = [script.DefaultLangSys] if script.DefaultLangSys else []
-            langsys_list.extend(lsr.LangSys for lsr in script.LangSysRecord)
-            for langsys in langsys_list:
-                assert (indices["halt"] in langsys.FeatureIndex) == (
-                    indices["palt"] in langsys.FeatureIndex
-                )
-
-    def test_final_ss09_install_exposes_palt_and_vpal(self):
-        inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
-        if not Path(inter_path).is_file():
-            pytest.skip(f"Inter font not found at {inter_path}")
-        font = TTFont(inter_path)
-
-        _install_final_ss09_features(
-            font,
-            {0x41: (-12, -34)},
-            {0x41: (0, -50)},
-            {},
-        )
-        refreshed = _roundtrip(font)
-
-        assert _read_palt(refreshed) == {"A": (-12, -34)}
-        for alias, source in (("palt", "halt"), ("vpal", "vhal")):
-            placement, advance = (
-                ("XPlacement", "XAdvance") if alias == "palt"
-                else ("YPlacement", "YAdvance")
-            )
-            assert _read_single_pos_feature(
-                refreshed, alias, placement, advance,
-            ) == _read_single_pos_feature(refreshed, source, placement, advance)
 
     def test_final_ss09_install_also_installs_retargeted_halt(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")

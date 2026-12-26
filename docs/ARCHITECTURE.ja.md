@@ -87,8 +87,6 @@ WEIGHTS の各ウェイトに対して:
   → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
     CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
     意図的に生成しない
-  → halt / vhal の lookup に palt / vpal を重ねて登録し、焼き込んでいない
-    残りのプロポーショナル調整を公開する (ss09 は非推奨として残す)
   → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
     default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
     Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
@@ -172,19 +170,13 @@ inst に対して 4 つのサブパスを in-place で実行:
    `make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
-   有効にする。`chws` と `vchw` は意図的に生成しない。続けて `palt` / `vpal` を
-   `halt` / `vhal` の lookup に対する 2 つ目の feature tag として登録する
-   (`_install_palt_feature` / `_install_vpal_feature`)。Noto の Regular では「！」の送りは
-   `palt` と `halt` ともに0.5em だが、「？」はそれぞれ約0.72em と1em になる。
-   Gen は「！？」を含む横方向の `palt` の残差から `halt` を合成するため、両者は一致する。
-   `vpal` は `vhal` の lookup を共有するため、対象は `vhal` の約物だけで、
-   Noto の `vpal` が動かす縦のかなと「！？」は含まない。
-   HarfBuzz は両方のタグが有効でも共有 lookup を1回だけ適用する。Adobe の
-   メトリクス詰めは `palt` を適用する。`palt` が無いと Illustrator の既定の
-   文字組みセットは 0.81em の約物を半角ボディ済みとみなし、その上にアキを
-   足す (約 1.31em)。`palt` があればボディが 0.5em になり、全角フォントと
-   同じように効く。`ss09` は同じメトリクスになるため `palt` / `vpal` を優先し、
-   **非推奨**とする (互換性のためフォントには残す)。palt なしグリフは自動的に
+   有効にする。`chws` と `vchw` は意図的に生成しない。`palt` / `vpal` も
+   公開し直さない。Adobe のメトリクス詰めは `palt` を持つフォントに必ず適用する
+   ため、残差の `palt` があると Illustrator で約物が半角幅に固定され、可変版の
+   YAKU 軸が効かなくなる。代償として、ちょうど 1em の約物しか詰めない
+   Illustrator の既定の文字組みセットは、0.81em の約物の上にアキを足す
+   (約 1.31em)。Illustrator では文字組みを「なし」にするか自作のセットを使う。
+   palt なしグリフは自動的に
    sidebearing を詰めない; 後続の明示的な spacing ルールが触らない限り
    元の `hmtx` を維持する。
    `U+30FB` (・) は Noto では `U+2027` (‧) と同じ `uni2027` を共有して
@@ -314,8 +306,7 @@ merge 後に行うため、保持していた残差 record も `SCALE` で換算
 alternate が光学スケール済みの Noto base と揃うようにする。retarget 済みの
 横・縦の値は GPOS SinglePos `halt` / `vhal` としても生成し、Chromium の CSS
 `text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
-`vchw` は生成しない。`palt` / `vpal` はこの 2 つの lookup に重ねて登録する
-ため、別途 retarget する必要はない。
+`vchw` は生成しない。
 
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
@@ -579,8 +570,9 @@ BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧�
 「〒＃＄＆＊￥」は Gen の字間を維持する。Micro は14未満で和文の横の字間だけを広げ、
 8で字間の分類に応じて27または40単位を加える。欧文は14のまま。
 
-軸で調整する場合は追加の詰めを無効にする。残りを詰める場合は `palt` / `vpal` を優先し、
-非推奨の `ss09` は使わない。節点の間では座標の量子化や送りと GPOS の別々の丸めで
+軸で調整する場合は追加の詰めを無効にする。`palt` / `vpal` は意図的に持たせない。
+Adobe のメトリクス詰めは `palt` があれば必ず適用するため、半角幅に固定されて
+YAKU が効かなくなる。明示的に半角にする場合は `ss09` を使う。節点の間では座標の量子化や送りと GPOS の別々の丸めで
 1単位の差が生じることがある。
 
 ### 縦組みの YAKU
@@ -598,7 +590,7 @@ Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
 既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
 縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
 YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
-`text-spacing-trim` が選んだ字も同じ。非推奨の `ss09` は静的版と同じ調整済みの
+`text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
 置換先を使う。
 
 縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
@@ -713,7 +705,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 118 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
