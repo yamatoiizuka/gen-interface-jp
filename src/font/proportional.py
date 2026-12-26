@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables
+from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
 
 
 # GPOS features that provide proportional metric adjustments or vertical
@@ -371,6 +372,26 @@ def _install_vhal_feature(
     )
 
 
+def _clear_conflicting_metrics(font: TTFont, name: str) -> None:
+    """Let this glyph use its own metrics if a component would override them."""
+    glyf = font["glyf"]
+    hmtx = font["hmtx"]
+    vmtx = font.get("vmtx")
+
+    def metrics(key: str) -> tuple[int, ...]:
+        glyph = glyf[key]
+        width, lsb = hmtx[key]
+        horizontal = (width, getattr(glyph, "xMin", 0) - lsb)
+        if vmtx is None or key not in vmtx.metrics:
+            return horizontal
+        height, tsb = vmtx[key]
+        return (*horizontal, height, getattr(glyph, "yMax", 0) + tsb)
+
+    for component in getattr(glyf[name], "components", ()):
+        if component.flags & USE_MY_METRICS and metrics(component.glyphName) != metrics(name):
+            component.flags &= ~USE_MY_METRICS
+
+
 def _install_ss09_punctuation_feature(
     font: TTFont,
     adjustments: dict[str, tuple[int, int]],
@@ -394,6 +415,10 @@ def _install_ss09_punctuation_feature(
     )
     if not alternates:
         return
+    # Compare independently after both horizontal and vertical deltas are final.
+    for source, alternate in alternates.items():
+        _clear_conflicting_metrics(font, source)
+        _clear_conflicting_metrics(font, alternate)
     _extend_pairpos_for_alternates(font, alternates)
     _install_single_subst_feature(font, SS09_FEATURE_TAG, alternates)
 
