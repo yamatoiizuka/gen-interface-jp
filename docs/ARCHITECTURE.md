@@ -95,6 +95,8 @@ For each family in FAMILIES at that weight:
   → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
     so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
     chws and vchw are intentionally absent
+  → register palt and vpal over the halt and vhal lookups, exposing the
+    unbaked part of the proportional adjustment (ss09 stays, deprecated)
   → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
     and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
     prevent literal composers from rendering tofu for emoji variation
@@ -127,6 +129,9 @@ Vertical coverage follows static `vhal`. Only horizontal YAKU affects
 ！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
 and the covered vertical forms in U+FE10–FE48. With `vert` off, the
 unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+
+`palt` and `vpal` share the `halt` and `vhal` lookups, so they carry the same
+YAKU deltas and give the same result as those tags at every location.
 
 In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
 Without it, the residual alone misses half height away from 83.
@@ -233,7 +238,19 @@ Four sub-passes, all in-place on the inst:
    `halt` and `vhal` features are synthesized from the same horizontal and
    vertical adjustments as `ss09` so Chromium can apply CSS
    `text-spacing-trim` in both flows. `chws` and `vchw` remain intentionally
-   absent. Glyphs without palt entries are not
+   absent. `palt` and `vpal` are then registered as second feature tags over
+   the `halt` and `vhal` lookups (`_install_palt_feature` /
+   `_install_vpal_feature`). The baked base is only a reduced share of Noto's
+   yakumono palt, and Noto's yakumono palt advance equals its halt advance,
+   so the remainder that `palt` should apply is exactly the synthesized
+   `halt`. Sharing the lookup keeps the two tags identical in every build,
+   and HarfBuzz applies a shared lookup once even when both tags are on.
+   Adobe's metrics kerning applies `palt`; without it Illustrator's built-in
+   mojikumi sets treat the 0.81em yakumono as an already half-width body and
+   add their aki on top (about 1.31em). With `palt` the body becomes 0.5em
+   and the sets behave as they do for full-width fonts. `ss09` produces the
+   same metrics and is **deprecated** in favour of `palt` / `vpal`; it stays
+   in the fonts for compatibility. Glyphs without palt entries are not
    automatically sidebearing-squeezed; they keep their original
    `hmtx` unless a later explicit spacing rule touches them.
    `U+30FB` (・) is split from Noto's shared `uni2027` glyph before palt
@@ -373,7 +390,8 @@ residual records are also scaled by `SCALE` so live `ss09` alternates match
 the optically scaled Noto base. The retargeted horizontal and vertical values
 are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
 CSS `text-spacing-trim` activates in either writing mode. Contextual `chws`
-and `vchw` are not created.
+and `vchw` are not created. `palt` and `vpal` are registered over those same
+two lookups, so they need no separate retargeting.
 
 ## Proportional Metrics (`font/proportional.py`)
 
@@ -679,7 +697,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 116 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_font_build.py` | 118 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
