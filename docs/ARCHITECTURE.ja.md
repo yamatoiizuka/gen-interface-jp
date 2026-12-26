@@ -325,8 +325,12 @@ base metrics は merge 時に一度だけ scale
 alternate を作り、baseline `vhal` から縦組み form の `vmtx` delta を持つ
 alternate を作って、UI 名「約物半角」の `ss09` stylistic set を生成する。
 既存の横方向 PairPos kerning は `.ss09` alternate にも拡張するため、substitution
-後も `kern` は効き続ける。横方向 alternate は元 glyph の `vmtx` record を
-コピーし、縦組み form alternate は vhal の advance / placement 全量を適用する。
+後も `kern` は効き続ける。横・縦の調整後、`ss09` の元 glyph と複製だけを対象に、
+それぞれの `USE_MY_METRICS` を調べる。部品と複合 glyph の横送り、
+横原点（xMin − 左サイドベアリング）、縦送り、縦原点（yMax ＋ 上サイドベアリング）のいずれかが違えば、継承フラグを外す。
+輪郭と元のメトリクス表は変えず、元 glyph と複製が自身の値を使えるようにする。
+横方向 alternate は元 glyph の `vmtx` record をコピーし、
+縦組み form alternate は vhal の advance / placement 全量を適用する。
 `ss09` を追加した後は GSUB `FeatureList` を
 `FeatureTag` 順に戻し、LangSys の feature index を再マップする。lookup order
 は変更しない。
@@ -515,7 +519,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
 - **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
-  縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した 0.8.1 と比較する。
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した PR #44 の静的版（baker 0.4.12）と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
@@ -573,7 +577,7 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — コンポジットフォントマージエンジン。
+- `ofl-font-baker` (>= 0.4.12) — コンポジットフォントマージエンジン。
   `metadataMode` で base / sub の identity を継承する。Stage 1 (bake) と
   Stage 3 (merge) を駆動。0.4.0 で `subFont.excludeCodepoints` と
   glyph-name collision rename が追加され、merge 段で日本語慣習記号を
@@ -591,6 +595,12 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
 - `brotli` (>= 1.2.1) — WOFF2 圧縮の明示的な依存。
 - `pytest` (>= 9.1.1) — テストランナー。
 - `uharfbuzz` (>= 0.57.0) — shaping テストを skip せず実行するための開発依存。
+
+0.4.12 は言語系ごとに同じタグの機能を統合するため、Noto と Inter の
+両方の `ccmp` が働く。Inter の GDEF 分類とマーク集合も引き継ぎ、
+結合記号の送りや合字処理に使う。コピーした Inter の字には共通の
+縦原点を与える。和文の字面縮小とベースライン移動に合わせた
+縦メトリクスの調整は引き続き Gen 側で行う。
 
 0.4.11 は性能改善リリース: merge 後のフォントを 1 回だけ保存し
 (hb.repack の kern フォールバック判定は GPOS のみをコンパイルして確認)、

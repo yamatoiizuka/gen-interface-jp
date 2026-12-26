@@ -134,6 +134,7 @@ def test_vertical_tracking_survives_body_scaling():
     for size, full in ((14, 1911), (32, 1894)):
         for yaku in (50, 60, 70, 83, 90, 100):
             vf.set_variations(dict(wght=400, opsz=size, YAKU=yaku))
+            half_offsets = set()
             for features in ({}, {"vhal": True}, {"ss09": True}, {"ss09": True, "vhal": True}):
                 buf = hb.Buffer()
                 buf.add_str("（‧")
@@ -142,3 +143,6 @@ def test_vertical_tracking_survives_body_scaling():
                 cut = 947 if features else 1894 * (100 - yaku) / 100
                 for pos, height in zip(buf.glyph_positions, (full, 2048), strict=True):
                     assert abs(-pos.y_advance - (height - cut)) <= .5
+                if features:
+                    half_offsets.add(tuple(p.y_offset for p in buf.glyph_positions))
+            assert len(half_offsets) == 1

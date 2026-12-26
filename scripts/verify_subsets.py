@@ -13,7 +13,7 @@ from webfont.variable import DEST, OUTPUT, plan
 
 
 KNOWN_DIFFERENCES = {
-    tuple(map(ord, text)) for text in ("Ǟ", "Ȫ", "Ǖ", "÷⃝", "÷⃞")
+    tuple(map(ord, text)) for text in ("Ǟ", "Ȫ", "Ǖ")
 }
 
 
