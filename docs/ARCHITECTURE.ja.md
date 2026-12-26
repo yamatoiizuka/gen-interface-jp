@@ -36,6 +36,68 @@ Noto Sans JP Variable
    YAKU 対象で縦字形のない字は `vert` と `vrt2` で固定幅の複製に置換する。
    左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
+```
+WEIGHTS の各ウェイトに対して:
+  → font-baker bake: variable Noto → static TTF
+                    (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
+                    inheritBase で designer/OFL/version を継承
+                    weight だけを上書き。bake はファミリーに依存しない
+                    ため、両ファミリーで再利用する
+そのウェイトの FAMILIES 各ファミリーに対して:
+  → Inter source を選択:
+      - ExtraLight から Bold は vendor の static Inter/InterDisplay TTF
+      - Thin と ExtraBold は InterVariable.ttf から static instance を生成:
+          Gen Interface JP         : opsz=14, wght=125 / 775
+          Gen Interface JP Display : opsz=32, wght=125 / 775
+        生成後の static instance は usWeightClass 100 / 800 に戻し、
+        公開ウェイト名の metadata が内部 wght 座標に引きずられない
+        ようにする。
+  → 共有 inst を読み込み、Noto Variable の baseline palt / vhal を active
+    2048-UPM build grid へ scale して使う
+  → ss09 約物を除き Noto の palt エントリを全量で焼き込み
+    ss09 約物は 34% を base に焼き、66% を ss09 残差として保持
+    (palt なしグリフはメトリクス維持)
+  → make_proportional で palt → hmtx に焼き込み (ss09 約物は reduced_palt)
+    palt/vpal/halt/vhal/vkrn を削除; 横方向の palt 残差と baseline vhal
+    record を final ss09 用に保持し、縦方向の vpal/vkrn 挙動は公開しない
+  → _apply_tracking で advance を広げ LSB を半分シフト
+    kana / 句読点は reverse cmap で分類
+    ただし family["trackingIgnore"] の連続・隙間なし記号は除外
+  → normal family では Inter merge 前の Noto 中間 font に対し、
+    和文縦組み glyph の vmtx advance に +9 設計 units を加える;
+    Display は +0 のまま
+  → _apply_glyph_spacing で family["glyphSpacing"] の個別調整を適用
+  → _strip_extreme_glyphs で縦組み用繰り返し記号 〱-〵 を無効化
+    (1000-UPM 設計値: yMax > 1200 / yMin < -400)
+  → font-baker merge: Inter source + proportional Noto
+                     subFont.excludeCodepoints = SUB_EXCLUDE_CODEPOINTS で
+                     日本語慣習記号 (① Ⓐ ※ ◯ …) は Noto を維持
+                     glyph-name collision (Inter U+0298 と Noto U+25CE が
+                     共に `uni25CE`) も font-baker が自動 rename
+                     family/weight を「Gen Interface JP …」に刻印
+                     output.upm=2048 で Inter ネイティブグリッドを維持
+                     metricsSource=sub で Inter 基準の hhea を採用
+                     project version を name metadata に刻印
+                     manufacturer / manufacturerURL を刻印
+  → merge 後の TTF を一度だけ読み込み、メモリ上で patch して最後に 1 回
+    保存する: まず GSUB/GPOS coverage を merge 後の glyph ID 順に正規化
+    (fontTools reorderGlyphs) し、Noto Variable の元の点列から
+    Noto 由来のグリフの輪郭と縦原点を計算する
+  → final glyph 名に対して yakumono-only ss09 を生成: 横方向 alternate は
+    palt 残差、縦組み form alternate は baseline vhal の全量を使う;
+    optional spacing 無効時の縦組みは基本の全角ベタ組を維持
+  → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
+    CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
+    意図的に生成しない
+  → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
+    default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
+    Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
+    selector や ZWJ が来たとき、literal なコンポーザーが tofu 表示するのを防ぐ。
+    format 14 UVS は変更しない
+  → 保存後に再読込して final TTF の整合性を検証: .notdef が GID 0、
+    maxp count、cmap target、composite component、GSUB/GPOS compile
+```
+
 ### 縦組みの YAKU
 
 静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
@@ -519,7 +581,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
   Thin / ExtraBold 用の InterVariable edge instance source 選択 (edge instance は
   module 単位で 1 回だけ生成して共有)。
 - **`scripts/verify_static_rounding.py`** は静的版全体について、小数の横移動を含む各点の誤差、
-  縦原点、テーブル差分、HarfBuzz の位置を検査し、保存した PR #44 の静的版（baker 0.4.12）と比較する。
+  縦原点、テーブル差分、HarfBuzz の位置を検査し、main の dd28a38 (#44, baker 0.4.12) でビルドした TTF と比較する。
   実行手順は [font の README](../src/font/README.md) を参照。
 - **`src/font/verify_edge_instances.py`** — Thin / ExtraBold のビルド後検証。
   生成された InterVariable static instance が vendor static と同じ cmap /
@@ -544,6 +606,14 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 可変版のテストは全8ウェイトの direct との一致、軸端、halt、縦組み、サブセットの範囲・カーニングを検査する。
 旧静的版との比較だけは `dist-baseline/ttf-0.8.1/` を必要とする。
+
+| ファイル | テスト数 | 検証内容 |
+|---|---|---|
+| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
+| `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
+| `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
+| `test_webfont_build.py` | 42 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、サブセット計画の配置 / 非重複 / 完全カバレッジ、ストラテジーパーサーのエッジケース |
 
 ## コマンド
 

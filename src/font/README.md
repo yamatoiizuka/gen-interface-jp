@@ -27,6 +27,8 @@ two builds differ by at most one unit per coordinate. Thin is the default and ST
 See [architecture](../../docs/ARCHITECTURE.md) and
 [variable delivery](../../docs/VARIABLE_DELIVERY.md).
 
+Run `PYTHONPATH=src python3 -m font.build` for both families. Generated files under `dist/` are untracked.
+
 ## Static Noto outlines
 
 Inter outlines stay unchanged. The build recalculates every Noto glyph with
@@ -40,7 +42,7 @@ family-specific spacing before rounding each coordinate once. The baked
 instances supply layout and metrics. No separately built masters are required.
 
 To check all 16 TTFs, retain `dist/intermediate/` from the same build and
-pass the PR #44 TTF directory containing both family folders. Use the same
+pass the main dd28a38 (#44) TTF directory containing both family folders. Use the same
 baker and development dependencies for both builds so layout tables and
 Inter metrics match. The
 verification script uses the development dependency `uharfbuzz`.

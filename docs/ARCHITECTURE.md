@@ -41,6 +41,69 @@ Noto Sans JP Variable
    For YAKU glyphs without vertical alternates, `vert` and `vrt2` select fixed-width copies
    with averaged horizontal phantom deltas to preserve vertical centering.
 
+```
+For each weight in WEIGHTS:
+  → font-baker bake: variable Noto → static TTF
+                    (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
+                    inheritBase passes designer/OFL/version
+                    through; only weight is stamped. The bake does not
+                    depend on the family, so both families reuse it.
+For each family in FAMILIES at that weight:
+  → choose Inter source:
+      - ExtraLight through Bold use vendor static Inter/InterDisplay TTFs
+      - Thin and ExtraBold are instantiated from InterVariable.ttf:
+          Gen Interface JP         : opsz=14, wght=125 / 775
+          Gen Interface JP Display : opsz=32, wght=125 / 775
+        The generated static instances are stamped back to usWeightClass
+        100 / 800 so output metadata follows the public weight names, not
+        the internal wght-axis coordinates.
+  → load the shared inst, read baseline palt and vhal from Noto Variable and scale
+    both to the active 2048-UPM build grid
+  → bake Noto palt at full strength except ss09 yakumono,
+    whose palt is split into a 34% baked base + 66% ss09 residual
+    (glyphs without palt keep metrics)
+  → make_proportional bakes palt → hmtx (ss09 yakumono via reduced_palt)
+    and removes palt/vpal/halt/vhal/vkrn;
+    horizontal palt residuals and baseline vhal records are held for final
+    ss09 alternates while vertical vpal/vkrn behavior is not exposed
+  → _apply_tracking widens advances + half-balances LSB
+    using reverse-cmap kana / punctuation classification
+    except repeatable no-gap symbols in family["trackingIgnore"]
+  → normal-family vertical tracking adds +9 design units to Japanese
+    vmtx advances before the Inter merge; Display stays at +0
+  → _apply_glyph_spacing applies family["glyphSpacing"] sidebearing tweaks
+  → _strip_extreme_glyphs neutralises vertical iteration marks 〱-〵
+    (1000-UPM design thresholds: yMax > 1200 / yMin < -400)
+  → font-baker merge: Inter source + proportional Noto
+                     subFont.excludeCodepoints = SUB_EXCLUDE_CODEPOINTS
+                     keeps CJK-conventional symbols on Noto;
+                     font-baker also auto-renames glyph-name collisions
+                     (e.g. Inter U+0298 vs Noto U+25CE both `uni25CE`)
+                     family/weight stamped to "Gen Interface JP …"
+                     output.upm=2048 preserves Inter's native grid
+                     metricsSource=sub anchors hhea on Inter
+                     project version stamped into name metadata
+                     manufacturer / manufacturerURL stamped
+  → load the merged TTF once and patch it in memory (saved once at the
+    end): re-sort GSUB/GPOS coverage tables by the final merged glyph IDs
+    (fontTools reorderGlyphs), then write Noto outlines and vertical origins
+    directly from the Noto variable source
+  → install yakumono-only ss09 against final glyph names: horizontal
+    alternates use palt residuals, while vertical-form alternates use full
+    baseline vhal deltas; without optional spacing, vertical writing stays
+    on the basic full-width grid
+  → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
+    so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
+    chws and vchw are intentionally absent
+  → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
+    and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
+    prevent literal composers from rendering tofu for emoji variation
+    selectors or ZWJ after a base text symbol resolved to Gen Interface JP;
+    format 14 UVS data is not modified.
+  → save, then reload and validate final TTF integrity: .notdef at GID 0,
+    maxp count, cmap targets, composite components, and GSUB/GPOS compilation
+```
+
 ### Vertical YAKU
 
 Static faces use full vertical advances. For the 44 glyphs covered by
@@ -552,7 +615,7 @@ Tests live under `tests/`, split by surface:
   InterVariable edge-instance source selection for Thin / ExtraBold (each
   edge instance is built once per module and shared across assertions).
 - **`scripts/verify_static_rounding.py`** compares the full static matrix with
-  a saved PR #44 tree (baker 0.4.12), including point errors with fractional shifts, vertical origins, table
+  a saved main build at dd28a38 (#44, baker 0.4.12), including point errors with fractional shifts, vertical origins, table
   changes and HarfBuzz positions. See [the font README](../src/font/README.md).
 - **`src/font/verify_edge_instances.py`** — post-build verification for
   Thin / ExtraBold edge outputs. Confirms the generated InterVariable static
@@ -577,6 +640,14 @@ Tests live under `tests/`, split by surface:
 
 Variable tests check all direct knots, clamping, halt, vertical shaping, CSS ranges
 and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8.1/`.
+
+| File | Tests | Verifies |
+|---|---|---|
+| `test_font_build.py` | 116 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
+| `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
+| `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
+| `test_webfont_build.py` | 42 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, subset plan placement / non-overlap / coverage, strategy parser edge cases |
 
 ## Commands
 
