@@ -125,7 +125,7 @@ make site     # Build the site (site/dist/)
 make serve    # Local dev server for the site
 ```
 
-The site and Pages use published static fonts. See [variable delivery](docs/VARIABLE_DELIVERY.md) for separate deployment.
+The site and Pages use published static fonts. See [variable delivery](docs/ARCHITECTURE.md#build-and-use) for separate deployment.
 
 For webfont subsetting, release packaging, tests, npm publishing, and the full command list, see the "Commands" section in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

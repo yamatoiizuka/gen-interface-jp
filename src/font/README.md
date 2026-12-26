@@ -25,7 +25,7 @@ units and interpolated shapes by 0.9826. At intermediate weights the
 two builds differ by at most one unit per coordinate. Thin is the default and STAT marks Regular as standard.
 
 See [architecture](../../docs/ARCHITECTURE.md) and
-[variable delivery](../../docs/VARIABLE_DELIVERY.md).
+[variable delivery](../../docs/ARCHITECTURE.md#build-and-use).
 
 Run `PYTHONPATH=src python3 -m font.build` for both families. Generated files under `dist/` are untracked.
 
