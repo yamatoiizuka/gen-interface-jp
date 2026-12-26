@@ -107,6 +107,10 @@ def test_vertical_copies():
     from font.variable_yaku import alternates, position_values, substitution_tables
 
     with TTFont(SOURCE) as base, TTFont(OUTPUT) as vf:
+        regions = vf["GDEF"].table.VarStore.VarRegionList.Region
+        for region in regions:
+            if region.VarRegionAxis[-1].PeakCoord:
+                assert regions.count(region) == 1
         cmap = base.getBestCmap()
         old = {src for m in substitution_tables(base, {"vert", "vrt2"}) for src in m}
         targets = {cmap[ord(c)] for c in PUNCTUATION} - old
@@ -129,20 +133,59 @@ def test_vertical_copies():
                 assert values.get(src) == values.get(dst)
 
 
-def test_vertical_tracking_survives_body_scaling():
+@pytest.mark.parametrize("weight", [100, 400, 800])
+def test_vertical_tracking_survives_body_scaling(weight):
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
     for size, full in ((14, 1911), (32, 1894)):
-        for yaku in (50, 60, 70, 83, 90, 100):
-            vf.set_variations(dict(wght=400, opsz=size, YAKU=yaku))
-            half_offsets = set()
+        for yaku in (50, 60, 66.5, 70, 83, 90, 100):
+            vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+            half_offsets = []
             for features in ({}, {"vhal": True}, {"ss09": True}, {"ss09": True, "vhal": True}):
                 buf = hb.Buffer()
                 buf.add_str("（‧")
                 buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
                 hb.shape(vf, buf, features)
                 cut = 947 if features else 1894 * (100 - yaku) / 100
+                # GPOS vert and vhal round separately between knots.
+                tolerance = 1 if features == {"vhal": True} and yaku == 66.5 else .5
                 for pos, height in zip(buf.glyph_positions, (full, 2048), strict=True):
-                    assert abs(-pos.y_advance - (height - cut)) <= .5
+                    assert abs(-pos.y_advance - (height - cut)) <= tolerance
                 if features:
-                    half_offsets.add(tuple(p.y_offset for p in buf.glyph_positions))
-            assert len(half_offsets) == 1
+                    half_offsets.append(tuple(p.y_offset for p in buf.glyph_positions))
+            vhal, ss09, both = half_offsets
+            assert ss09 == both
+            for a, b in zip(vhal, ss09, strict=True):
+                assert abs(a - b) <= (1 if yaku == 66.5 else 0)
+
+
+def test_vertical_body_position():
+    from font.variable_yaku import position_values
+
+    base = hb.Font(hb.Face(SOURCE.read_bytes()))
+    vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
+    with TTFont(SOURCE) as source:
+        values = position_values(source, "vhal")[1]
+
+    def shape(font):
+        buf = hb.Buffer()
+        buf.add_str("".join(sorted(PUNCTUATION)))
+        buf.direction, buf.script, buf.language = "ttb", "hani", "ja"
+        hb.shape(font, buf)
+        return {i.cluster: (i.codepoint, p) for i, p in zip(buf.glyph_infos, buf.glyph_positions, strict=True)}
+
+    for weight in (100, 400, 800):
+        for size, tracking in ((14, 17), (32, 0)):
+            base.set_variations(dict(wght=weight, opsz=size))
+            reference = {}
+            for cluster, (gid, pos) in shape(base).items():
+                value = values.get(base.get_glyph_name(gid))
+                if value and -pos.y_advance == 1894 + tracking:
+                    reference[cluster] = pos.y_offset, value.YPlacement
+            assert any(shift for _, shift in reference.values())
+            for yaku in (50, 66.5, 83, 100):
+                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                positions = shape(vf)
+                for cluster, (origin, shift) in reference.items():
+                    _, pos = positions[cluster]
+                    assert abs(-pos.y_advance - (1894 * yaku / 100 + tracking)) <= 1
+                    assert abs(pos.y_offset - origin - shift * (100 - yaku) / 50) <= 1

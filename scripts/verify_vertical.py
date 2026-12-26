@@ -6,7 +6,7 @@ from itertools import product
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
-from font.build import _vertical_body_glyphs
+from font.build import RUNTIME_PALT_BASE_SCALE, _vertical_body_glyphs
 from font.noto_master import MASTER
 from font.variable import GRID, VF, location, noto_positions
 from font.variable_micro import OUTPUT as MICRO
@@ -78,7 +78,8 @@ def verify_grid(source):
     reference = hb.Font(hb.Face(VF.read_bytes()))
     maxima = Counter()
     advance_errors = Counter()
-    for w, o, y in product((100, 400, 800), (8, 14, 32), (50, 60, 70, 83, 90, 100)):
+    locations = list(product((100, 400, 800), (8, 14, 32), (50, 60, 66.5, 70, 83, 90, 100)))
+    for w, o, y in locations:
         reference.set_variations(dict(wght=w, opsz=o))
         vf.set_variations(dict(wght=w, opsz=o, YAKU=y))
         for mode in ("vert", "vhal", "ss09", "ss09 vhal"):
@@ -98,12 +99,12 @@ def verify_grid(source):
                     maxima[mode, key] = max(maxima[mode, key], round(abs(delta), 6))
                 assert max(abs(advance), abs(upper), abs(left)) <= 1, (
                     n, mode, w, o, y, advance, upper, left)
-                if fraction == 1:
+                if fraction == 1 and (mode != "vhal" or y != 66.5):
                     assert -ay == half
                 if fraction == 0:
                     assert -ay == height
     print(source, "max advance error by mode and YAKU", dict(advance_errors))
-    print(source, len(names), "x 54", dict(maxima))
+    print(source, len(names), "x", len(locations), dict(maxima))
 
 
 def verify(source):
@@ -119,7 +120,10 @@ def verify(source):
                 for n, v in position_values(base, "vhal")[1].items():
                     if n in names:
                         gid = vf.getGlyphID(n)
-                        cuts[gid] = round(-v.YAdvance * .34), round(v.YPlacement * .34)
+                        cuts[gid] = (
+                            round(-v.YAdvance * RUNTIME_PALT_BASE_SCALE),
+                            round(v.YPlacement * RUNTIME_PALT_BASE_SCALE),
+                        )
         ends = {size: non_body_origins(vf, names, size) for size in (14, 32)}
         ids = [vf.getGlyphID(n) for n in names]
         chars = sorted(cp for cp, name in vf.getBestCmap().items() if name in names)
