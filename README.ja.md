@@ -124,7 +124,7 @@ make site     # サイトをビルド (site/dist/)
 make serve    # サイトのローカル開発サーバー
 ```
 
-サイトと Pages は公開済みの静的版を使います。[可変版の配信手順](docs/VARIABLE_DELIVERY.ja.md)も参照してください。
+サイトと Pages は公開済みの静的版を使います。[可変版の配信手順](docs/ARCHITECTURE.ja.md#生成と配信)も参照してください。
 
 webfont サブセット化、リリース梱包、テスト、npm 公開などの全コマンドは [`docs/ARCHITECTURE.ja.md`](docs/ARCHITECTURE.ja.md) の「コマンド」を参照してください。
 
