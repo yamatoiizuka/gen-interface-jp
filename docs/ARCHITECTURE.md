@@ -397,7 +397,13 @@ alternates from the former palt residual and vertical-form alternates whose
 `vmtx` deltas come from baseline `vhal`, then installs an `ss09` stylistic set
 with the UI name "約物半角". Existing horizontal PairPos kerning is extended
 to those alternates so `kern` continues to apply after substitution.
-Horizontal alternates copy their source glyphs' `vmtx` records, while
+After both sets of adjustments, the build checks `USE_MY_METRICS` only on
+each `ss09` source and its alternate, independently. It clears the flag
+when the component and composite differ in advance width, horizontal
+origin (xMin − left side bearing), advance height or vertical origin
+(yMax + top side bearing). This lets the source and its copy
+use their own metrics without moving outlines or rewriting the source tables.
+Horizontal alternates copy the source `vmtx` record, while
 vertical-form alternates apply the full vhal advance/placement delta. After `ss09` is
 appended, the GSUB `FeatureList` is sorted back into `FeatureTag` order and
 all LangSys feature indices are remapped; lookup order is left untouched.
@@ -624,7 +630,7 @@ Tests live under `tests/`, split by surface:
 | File | Tests | Verifies |
 |---|---|---|
 | `test_font_build.py` | 113 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
-| `test_proportional.py` | 30 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
+| `test_proportional.py` | 36 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
 | `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
@@ -657,7 +663,7 @@ flow.
 
 ### Python
 
-- `ofl-font-baker` (>= 0.4.11) — Composite font merge engine. Inherits
+- `ofl-font-baker` (>= 0.4.12) — Composite font merge engine. Inherits
   base/sub identity records via `metadataMode`. Drives Stage 1 (bake)
   and Stage 3 (merge) of the build pipeline. 0.4.0 added
   `subFont.excludeCodepoints` and glyph-name collision rename, used by
@@ -677,6 +683,12 @@ flow.
 - `brotli` (>= 1.2.1) — Explicit WOFF2 compression dependency.
 - `pytest` (>= 9.1.1) — Test runner.
 - `uharfbuzz` (>= 0.57.0) — Development dependency so shaping tests run rather than skip.
+
+Version 0.4.12 combines features with the same tag per language system,
+so both Noto and Inter `ccmp` lookups run. It preserves Inter's GDEF
+classes and mark sets for mark positioning and ligature processing,
+and gives copied Inter glyphs a common vertical origin. Gen still adjusts
+Japanese vertical metrics for outline scaling and the baseline shift.
 
 Version 0.4.11 is a performance release: it saves the merged font once
 (probing only GPOS for the hb.repack kern fallback), skips a redundant deep
