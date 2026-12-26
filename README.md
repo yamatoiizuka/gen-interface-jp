@@ -117,7 +117,7 @@ Build pipeline and internal-spec details are in [`docs/ARCHITECTURE.md`](docs/AR
 ```bash
 uv sync --frozen --extra dev
 npm ci --prefix site
-make preview  # Build 16 static fonts and the site
+make preview  # Build 16 static fonts and the site with variable subsets
 make variable # Build two-axis, YAKU and Micro TTFs and WOFF2s
 make variable-webfont  # Also build Micro CSS and 132 subsets
 make font     # Generate fonts under dist/ttf/
@@ -125,7 +125,10 @@ make site     # Build the site (site/dist/)
 make serve    # Local dev server for the site
 ```
 
-The site and Pages use published static fonts. See [variable delivery](docs/VARIABLE_DELIVERY.md) for separate deployment.
+`make site` and `make serve` build the [variable web fonts](docs/VARIABLE_DELIVERY.md) first.
+On the local site and GitHub Pages, Reading and Web Fonts switch between
+published static fonts from jsDelivr and bundled variable subsets.
+Use the sliders to adjust `wght`, `opsz` and `YAKU` in Variable mode.
 
 For webfont subsetting, release packaging, tests, npm publishing, and the full command list, see the "Commands" section in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

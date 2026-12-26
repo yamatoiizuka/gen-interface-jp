@@ -10,9 +10,12 @@
 | --- | --- |
 | `make variable` | `dist/variable/` の two-axis、yaku、micro に各 TTF と WOFF2 |
 | `make variable-webfont` | 上記に加え、`dist/variable/micro/webfont/` に vf.css と WOFF2 132本 |
-| `make preview` | 静的版16本とデモサイト。事前に `npm ci --prefix site` を実行 |
+| `make preview` | 静的版16本と可変版を含むデモサイト。事前に `npm ci --prefix site` を実行 |
 
-Pages は `make site` を使い、サイトは公開済みの静的版を jsDelivr から読み込む。
+Pages はサイトの lint 後に `make preview` を実行し、pytest で生成物を検証する。
+`make preview` が呼び出す `make site` は可変版の Web フォントを生成し、`site/dist/variable/` に同梱する。
+Reading と Web Fonts では静的版を jsDelivr から、可変版をこのディレクトリから読み込む。
+
 可変版を別途配信するには、vf.css と全132本を同じディレクトリに置く。
 次の例では、そのディレクトリを CSS から見て `./variable/` に配置する。
 

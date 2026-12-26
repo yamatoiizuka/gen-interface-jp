@@ -12,13 +12,16 @@ From the repository root, with the bundled vendor fonts and project runtimes:
 
 ```sh
 uv sync --frozen --extra dev
-npm ci --prefix site
+(cd site && npm ci && npm run lint)
 make preview
-make variable-webfont
-.venv/bin/python -m pytest -q
+PYTHONPATH=src uv run --frozen --extra dev pytest
 ```
 
-`make preview` builds the static TTFs and the site. Pages runs `make site` and loads published static fonts.
+Pages runs the steps above. `make preview` builds the static TTFs and runs
+`make site`, which builds the variable web fonts and bundles them under
+`site/dist/variable/`. Reading and Web Fonts load static fonts from jsDelivr
+and use the bundled subsets in Variable mode.
+
 For all three variable fonts run `make variable`. To include Micro CSS and slices run `make variable-webfont`. With Micro already built,
 `PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`
 regenerates just the slices. These commands do not publish anything.

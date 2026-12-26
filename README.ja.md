@@ -116,7 +116,7 @@ Normal の両端で輪郭が一致し、中間ウェイトと整数移動を使�
 ```bash
 uv sync --frozen --extra dev
 npm ci --prefix site
-make preview  # 静的版16本とサイトを生成
+make preview  # 静的版16本と可変版を含むサイトを生成
 make variable # 2軸版・YAKU・Micro の TTF と WOFF2 を生成
 make variable-webfont  # 可変版に加えて Micro の CSS と132分割版を生成
 make font     # dist/ttf/ にフォントを生成
@@ -124,7 +124,9 @@ make site     # サイトをビルド (site/dist/)
 make serve    # サイトのローカル開発サーバー
 ```
 
-サイトと Pages は公開済みの静的版を使います。[可変版の配信手順](docs/VARIABLE_DELIVERY.ja.md)も参照してください。
+`make site` と `make serve` は先に[可変版の Web フォント](docs/VARIABLE_DELIVERY.ja.md)を生成します。
+ローカルと GitHub Pages の Reading と Web Fonts では、jsDelivr で公開中の静的版とサイトに同梱した可変版を切り替えられます。
+Variable をオンにすると、スライダーで `wght`・`opsz`・`YAKU` を調整できます。
 
 webfont サブセット化、リリース梱包、テスト、npm 公開などの全コマンドは [`docs/ARCHITECTURE.ja.md`](docs/ARCHITECTURE.ja.md) の「コマンド」を参照してください。
 

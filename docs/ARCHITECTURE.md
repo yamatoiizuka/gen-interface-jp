@@ -2,7 +2,7 @@
 
 ## Static and variable builds
 
-`make preview` builds 16 static fonts and the local demo site.
+`make preview` builds 16 static fonts, variable web fonts and the local demo site.
 Both paths use the same Japanese geometry functions in `font.build`. Each can run independently.
 
 ```text
@@ -612,8 +612,12 @@ includes the mark and any encoded composition in both WOFF2 and unicode-range.
 This adds seven entries across 053, 061 and 119. Chromium filters cmap
 lookups during shaping. Slices with combining marks retain a GDEF mark class.
 `make variable-webfont` writes CSS and 132 WOFF2 files to `dist/variable/micro/webfont/`.
-The demo uses published static fonts via jsDelivr. Pages runs pytest, npm ci and make site
-without building or deploying variable fonts.
+Both `make site` and `make serve` depend on `variable-webfont`. Vite serves the
+CSS and referenced subsets at `./variable/` during development and copies them
+to `site/dist/variable/` for production. Reading and Web Fonts switch between
+these files and the published static fonts on jsDelivr.
+Pages installs dependencies, lints the site, runs `make preview` and then
+runs pytest against the generated files.
 
 `site/index.html` includes the Google Search Console ownership verification
 meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
@@ -688,7 +692,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `make masters` | Build direct and adjusted Japanese masters |
 | `make variable` | Build through Micro from the direct masters |
 | `make variable-webfont` | Generate Micro subsets and CSS |
-| `make preview` | Build static fonts and the static demo site |
+| `make preview` | Build static fonts, variable web fonts and the demo site |
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |
@@ -751,8 +755,8 @@ Version 0.4.9 adds guarded package export destinations and staged replacement wi
 ### Node.js (site only)
 
 - `vite` — Build tool / dev server.
-- The site has no dependency on the webfont source — it loads the
-  published npm package via jsDelivr.
+- Running Vite directly without the generated Micro CSS enables only the
+  static examples from jsDelivr.
 
 ### Reproducible development environment
 

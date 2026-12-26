@@ -1,7 +1,8 @@
-// `__APP_VERSION__` is injected by vite.config.ts at build time from the
-// repo-root pyproject.toml. Re-exported as `APP_VERSION` so consumers
-// don't need to know about the build-time global.
-export const APP_VERSION = __APP_VERSION__
+// Injected by vite.config.ts from pyproject.toml and the local VF build.
+export const APP_VERSION = import.meta.env.GEN_APP_VERSION
+export const MIN_OPSZ = import.meta.env.GEN_MIN_OPSZ
+export const HAS_YAKU = import.meta.env.GEN_HAS_YAKU
+export const HAS_VARIABLE = import.meta.env.GEN_HAS_VARIABLE
 
 // The GitHub Release asset filename embeds the version, and the URL is
 // tag-pinned (no `releases/latest/download/...`). Older deploys of this

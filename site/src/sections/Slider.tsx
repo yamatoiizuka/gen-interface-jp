@@ -1,109 +1,114 @@
-import { useRef, useState } from 'react'
+import { memo, useState } from "react";
+import { nearest } from "../variable";
 
 type Props = {
-  kind: 'size' | 'weight'
-  value: number
-  min: number
-  max: number
-  step?: number
-  onChange: (v: number) => void
-  label: string
-  /** All possible label strings the pill can show. Rendered as a stacked
-   *  grid with non-active entries kept in flow (visibility: hidden), so the
-   *  pill's width reflects the widest label and the slider track doesn't
-   *  jump as the value changes (e.g. "Thin" → "ExtraLight"). */
-  pillLabels?: string[]
-}
+  kind: "size" | "wght" | "opsz" | "YAKU";
+  value: number;
+  min: number;
+  max: number;
+  stops?: number[];
+  variable?: boolean;
+  onChange: (value: number) => void;
+  label: string;
+  pillLabels?: string[];
+};
+
+const POINT_COUNT = 144;
+
+// Each point travels between its nearest static stop and its own slot on the line.
+const Points = memo(function Points({ min, max, stops, variable }: {
+  min: number; max: number; stops: number[]; variable: boolean;
+}) {
+  return Array.from({ length: POINT_COUNT }, (_, i) => {
+    const ratio = (i + 0.5) / POINT_COUNT;
+    const home = nearest(stops, min + ratio * (max - min));
+    const position = variable ? ratio : (home - min) / (max - min);
+    return <span key={i} className="slider__point" style={{ left: `${position * 100}%` }} />;
+  });
+});
 
 export function Slider({
-  kind,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-  label,
-  pillLabels,
+  kind, value, min, max, stops, variable = false, onChange, label, pillLabels = [],
 }: Props) {
-  const trackRef = useRef<HTMLSpanElement>(null)
-  /* Tracked so CSS can keep "control-hover" styling active for the whole
-     drag, even when the pointer leaves the slider. preventDefault() on
-     pointerdown breaks :active reliability across browsers, so we drive
-     this from React instead. */
-  const [isDragging, setIsDragging] = useState(false)
+  const axisLabel = {
+    size: "Font size",
+    YAKU: "Punctuation width (YAKU)",
+    wght: "Font weight",
+    opsz: "Optical size",
+  }[kind];
+  const opticalHint = min < 14
+    ? "Optical size (opsz) · Micro → Normal → Display"
+    : "Optical size (opsz) · Normal → Display";
+  const [isDragging, setIsDragging] = useState(false);
+  const activeStops = variable ? undefined : stops;
+  const fixed = activeStops?.length === 1;
+  const ratio = (value - min) / (max - min);
+  const labels = pillLabels.includes(label) ? pillLabels : [...pillLabels, label];
 
-  const updateFromX = (clientX: number) => {
-    const el = trackRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    const raw = min + ratio * (max - min)
-    const snapped = Math.round(raw / step) * step
-    onChange(Math.max(min, Math.min(max, snapped)))
+  function update(event: React.PointerEvent<HTMLSpanElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const raw = min + fraction * (max - min);
+    onChange(activeStops ? nearest(activeStops, raw) : Math.round(raw));
   }
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLSpanElement>) => {
-    e.preventDefault()
-    setIsDragging(true)
-    updateFromX(e.clientX)
-    const move = (ev: PointerEvent) => updateFromX(ev.clientX)
-    const up = () => {
-      setIsDragging(false)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+  function handleKey(event: React.KeyboardEvent<HTMLSpanElement>) {
+    const index = activeStops ? activeStops.indexOf(value) : value;
+    const first = activeStops ? 0 : min;
+    const last = activeStops ? activeStops.length - 1 : max;
+    const targets: Record<string, number> = {
+      Home: first, End: last,
+      ArrowLeft: index - 1, ArrowDown: index - 1,
+      ArrowRight: index + 1, ArrowUp: index + 1,
+    };
+    const target = targets[event.key];
+    if (typeof target !== "number") return;
+    event.preventDefault();
+    const next = Math.max(first, Math.min(last, target));
+    if (next !== index) onChange(activeStops ? activeStops[next] : next);
   }
-
-  const ratio = (value - min) / (max - min)
 
   return (
-    <div className={`slider${isDragging ? ' slider--dragging' : ''}`}>
-      <div className="slider__main">
-        <span className={`slider__icon slider__icon--${kind}`} aria-hidden="true">
-          <span className="slider__icon-a slider__icon-a-large">A</span>
-          <span className="slider__icon-a slider__icon-a-small">A</span>
-        </span>
-        <span
-          className="slider__track"
-          ref={trackRef}
-          onPointerDown={handlePointerDown}
-          role="slider"
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={value}
-          aria-label={kind === 'size' ? 'Font size' : 'Font weight'}
-          tabIndex={0}
-        >
-          <hr className="slider__line" />
-          <span
-            className="slider__thumb"
-            style={{ left: `calc(${ratio * 100}% - var(--slider-thumb-half, 0.4375rem))` }}
-          />
-        </span>
-      </div>
+    <div
+      className={`slider${activeStops ? " slider--static" : ""}${isDragging ? " slider--dragging" : ""}`}
+      data-axis={kind}
+    >
+      <span className="slider__name" title={kind === "opsz" ? opticalHint : axisLabel} aria-hidden="true">
+        {kind}
+      </span>
+      <span
+        className="slider__track"
+        onPointerDown={(event) => {
+          if (fixed) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setIsDragging(true);
+          update(event);
+        }}
+        onPointerMove={(event) => {
+          if (!fixed && event.currentTarget.hasPointerCapture(event.pointerId)) update(event);
+        }}
+        onLostPointerCapture={() => setIsDragging(false)}
+        role="slider"
+        aria-valuemin={activeStops?.[0] ?? min}
+        aria-valuemax={activeStops?.at(-1) ?? max}
+        aria-valuenow={value}
+        aria-valuetext={label}
+        aria-label={axisLabel}
+        aria-disabled={fixed}
+        onKeyDown={handleKey}
+        tabIndex={0}
+      >
+        {stops && <Points min={min} max={max} stops={stops} variable={variable} />}
+        <span className="slider__thumb" style={{ left: `${ratio * 100}%` }} />
+      </span>
       <span className="slider__pill">
-        {(() => {
-          // Always include the active label so it can render visibly even if
-          // the caller passed only a "widest possible" sample list.
-          const labels = pillLabels
-            ? pillLabels.includes(label)
-              ? pillLabels
-              : [...pillLabels, label]
-            : [label]
-          return labels.map((l) => (
-            <span
-              key={l}
-              className={`slider__pill-text${l === label ? ' is-active' : ''}`}
-            >
-              {l}
-            </span>
-          ))
-        })()}
+        {labels.map((text) => (
+          <span key={text} className={`slider__pill-text${text === label ? " is-active" : ""}`}>
+            {text}
+          </span>
+        ))}
       </span>
     </div>
-  )
+  );
 }

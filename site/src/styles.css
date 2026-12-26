@@ -575,6 +575,15 @@ h2 {
 /* Web Fonts */
 
 /* Copy row: JP/EN sit side-by-side at the right column's 770 width. */
+#variable {
+  scroll-margin-top: 3.75rem;
+}
+
+.slider__track:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
 .webfont__copy {
   width: 49rem; /* 770 — preferred, but shrinks with viewport */
   max-width: 100%;
@@ -603,20 +612,14 @@ h2 {
   text-decoration: underline solid 1px;
 }
 
-/* Controls column: takes the caption-column position (liquid width) and
-   stacks the Normal/Display/All radio group above the weight slider.
-   The border-top is the section divider — only spans this column so the
-   code pill on the right stays visually attached to the copy above it
-   instead of looking like a separate section. The padding-top opens the
-   gap from the divider down to the first radio, matching the body gap. */
 .webfont__controls {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3.75rem; /* 60 — radios → slider */
+  gap: 2.75rem; /* 44 */
   border-top: 0.0625rem solid var(--color-divider);
-  padding-top: 3.75rem; /* 60 — divider → radios */
+  padding-top: 3.75rem; /* 60 — divider → controls */
 }
 
 .webfont__code {
@@ -655,32 +658,11 @@ h2 {
   color: var(--color-code-value);
 }
 
-/* Control-hover focus: while hovering a control, dim every string/value
-   token in the same row except the ones marked as relevant to that
-   control. Surfaces the parts of the snippet that the control actually
-   changes.
-   - Radio hover  → URL + font-family stay blue
-   - Slider hover → URL + font-weight stay blue */
-.variations__row:has(.radio:hover)
-  .webfont__code
-  .webfont__code-string:not(.webfont__code--hl-url):not(
-    .webfont__code--hl-family
-  ),
-.variations__row:has(.radio:hover)
-  .webfont__code
-  .webfont__code-value:not(.webfont__code--hl-url):not(
-    .webfont__code--hl-family
-  ),
-.variations__row:has(.slider:hover, .slider--dragging)
-  .webfont__code
-  .webfont__code-string:not(.webfont__code--hl-url):not(
-    .webfont__code--hl-weight
-  ),
-.variations__row:has(.slider:hover, .slider--dragging)
-  .webfont__code
-  .webfont__code-value:not(.webfont__code--hl-url):not(
-    .webfont__code--hl-weight
-  ) {
+/* Keep the URL and the affected CSS values highlighted during interaction. */
+.variations__row:has(.axis-toggle:hover, .slider--static[data-axis="opsz"]:is(:hover, .slider--dragging))
+  :is(.webfont__code-string, .webfont__code-value):not(.webfont__code--hl-url, .webfont__code--hl-family),
+.variations__row:has(:is([data-axis="wght"], .slider:not(.slider--static)):is(:hover, .slider--dragging))
+  :is(.webfont__code-string, .webfont__code-value):not(.webfont__code--hl-url, .webfont__code--hl-weight) {
   color: var(--color-code-label);
 }
 
@@ -691,7 +673,7 @@ h2 {
 .webfont__code--hover-only {
   display: none;
 }
-.variations__row:has(.slider:hover, .slider--dragging)
+.variations__row:has([data-axis="wght"]:is(:hover, .slider--dragging))
   .webfont__code--hover-only {
   display: inline;
 }
@@ -874,7 +856,8 @@ h2 {
   gap: 1.5625rem; /* 25 */
 }
 
-.radio {
+.radio,
+.axis-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.8125rem; /* 13 */
@@ -905,90 +888,100 @@ h2 {
   border-radius: 50%;
 }
 
-/* Slider (size or weight) */
+/* Sliders */
 
 .slider {
+  --slider-gray: #c9c9c9;
+  --slider-move: 0.6s;
   display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 0.625rem; /* 10 — main → pill */
+  gap: 0.75rem; /* 12 */
 }
 
-.slider__main {
-  flex: 1;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.625rem; /* 10 — icon → track */
-  min-width: 0;
-}
-
-.slider__icon {
-  display: inline-flex;
-  align-items: baseline;
-  flex-shrink: 0;
-  gap: 0.125rem; /* 2 — small breathing room between the two A's */
-}
-
-.slider__icon-a {
-  font-style: normal;
-  line-height: 1;
-}
-
-/* Size icon: A 21px weight 300 + a 14px weight 400. */
-.slider__icon--size .slider__icon-a-large {
-  font-size: 1.3125rem;
-  font-weight: 300;
-}
-.slider__icon--size .slider__icon-a-small {
-  font-size: 0.875rem; /* 14 */
-  font-weight: 400;
-}
-
-/* Weight icon: A 21 weight 300 + A 21 weight 600. */
-.slider__icon--weight .slider__icon-a-large {
-  font-size: 1.3125rem;
-  font-weight: 300;
-}
-.slider__icon--weight .slider__icon-a-small {
-  font-size: 1.3125rem;
-  font-weight: 600;
+.slider__name {
+  flex: 0 0 2.875rem; /* 46 */
+  font-size: 0.9375rem; /* 15 */
+  color: var(--color-accent);
 }
 
 .slider__track {
+  /* Keep the thumb at either end clear of the name and the pill. */
+  margin-inline: 0.5rem;
   position: relative;
-  /* Flex with the controls column. The icon (left) and pill (right) stay
-     fixed-width, so the track absorbs whatever horizontal slack the column
-     has — track widens on wider viewports, narrows toward the medium edge. */
   flex: 1;
-  min-width: 6rem; /* keep enough room to drag */
-  height: 0.875rem; /* 14 */
+  height: 30px;
   cursor: pointer;
   touch-action: none;
   outline: none;
 }
 
-.slider__line {
+.slider__track[aria-disabled="true"] {
+  cursor: default;
+}
+
+.slider__track::before {
+  content: "";
   position: absolute;
-  left: 0;
-  right: 0;
+  inset: calc(50% - 0.5px) 0 auto;
+  border-top: 1px solid var(--slider-gray);
+}
+
+.slider__point,
+.slider__thumb,
+.slider--static .slider__thumb::after {
+  position: absolute;
   top: 50%;
-  height: 0;
-  margin: 0;
-  border: 0;
-  border-top: 0.0625rem solid var(--color-fg);
+  border-radius: 50%;
+}
+
+.slider__point {
+  pointer-events: none;
+  width: 1.5px;
+  height: 1.5px;
+  margin: -0.75px;
+  background: var(--slider-gray);
+  box-shadow: 0 0 0 0 var(--color-bg);
+  opacity: 0;
+  transition:
+    left var(--slider-move) cubic-bezier(0.2, 0.7, 0.2, 1),
+    width var(--slider-move), height var(--slider-move), margin var(--slider-move),
+    box-shadow 0.3s, opacity 0.54s ease-in 0.66s;
+}
+
+.slider--static .slider__point,
+.slider--static .slider__thumb::after {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+}
+
+.slider--static .slider__point {
+  box-shadow: 0 0 0 3.5px var(--color-bg);
+  opacity: 1;
+  transition:
+    left var(--slider-move) cubic-bezier(0.5, 0, 0.2, 1),
+    width var(--slider-move), height var(--slider-move), margin var(--slider-move),
+    box-shadow var(--slider-move) ease-in, opacity 0.24s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slider .slider__point {
+    transition: none;
+  }
 }
 
 .slider__thumb {
-  position: absolute;
-  width: 0.875rem;
-  height: 0.875rem;
-  border: 0.0625rem solid var(--color-fg);
+  width: 17px;
+  height: 17px;
+  margin: -8.5px;
+  border: 1.5px solid var(--color-accent);
   background: var(--color-bg);
-  border-radius: 50%;
-  top: 0;
-  left: 0;
-  pointer-events: none;
+}
+
+.slider--static .slider__thumb::after {
+  content: "";
+  left: 50%;
+  background: var(--color-accent);
 }
 
 .slider__pill {
@@ -1053,11 +1046,6 @@ h2 {
   line-height: 1;
 }
 
-.tester__phrase-stack {
-  display: grid;
-  width: 100%;
-}
-
 .tester__row-phrase {
   display: block;
   width: 100%;
@@ -1079,17 +1067,42 @@ h2 {
   white-space: pre-wrap;
   word-break: break-word;
   field-sizing: content; /* auto-grow height to fit content */
-  grid-area: 1 / 1;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.tester__row-phrase.is-active {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* === Reading body =============================================== */
+
+.axis-toggle {
+  align-self: flex-start;
+}
+
+@media (width > 68.75rem) {
+  .reading .controls {
+    gap: 2.75rem;
+  }
+  .controls,
+  .webfont__controls {
+    min-width: 16rem;
+  }
+  .tester__rows,
+  .reading .reading__rows {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+}
+
+.reading .slider__pill,
+.webfont__controls .slider__pill {
+  min-width: 7.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis-toggle input {
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
 
 .reading__rows {
   width: 49rem; /* 770 */
@@ -1427,7 +1440,7 @@ h2 {
      pairs with. In stacked layout the rule spans the full row width and
      reads as a section divider — confusing the user into thinking the
      code block below is a separate section. A small top margin keeps a
-     bit of breathing room above the radio group. */
+     bit of breathing room above the controls. */
   .webfont__controls {
     border-top: 0;
     padding-top: 0;
@@ -1468,10 +1481,14 @@ h2 {
     align-items: center;
     gap: 2.5rem; /* 40 */
   }
+  .controls .slider {
+    flex: 1 1 16rem;
+  }
   .controls__rule {
     display: none; /* the section-head rule already separates the header */
   }
   .radio-group {
+    flex-wrap: wrap;
     flex-direction: row;
     gap: 1.5625rem; /* 25 */
   }
@@ -1663,6 +1680,9 @@ h2 {
     align-items: stretch;
     gap: 2.5rem; /* 40 */
   }
+  .controls .slider {
+    flex: none;
+  }
   .tester__row-phrase {
     /* Long Latin words (e.g. "Thermography") would otherwise overflow at the
        slider's default 48px on a 360-wide viewport. Allow break-anywhere so
@@ -1700,26 +1720,12 @@ h2 {
     flex-direction: column;
   }
 
-  /* Slider on mobile: keep the desktop flex layout so the track stretches
-     across the full row width — finger-friendly drag distance matters more
-     than aligning to the weights grid. Each piece scales to 1.3× of base. */
-  .slider {
-    --slider-thumb-half: 0.56875rem; /* half of 1.1375rem thumb */
+  .webfont__controls {
+    gap: 2.5rem;
   }
-  .slider__icon--size .slider__icon-a-large,
-  .slider__icon--weight .slider__icon-a-large,
-  .slider__icon--weight .slider__icon-a-small {
-    font-size: 1.70625rem; /* 1.3× of 21 */
-  }
-  .slider__icon--size .slider__icon-a-small {
-    font-size: 1.1375rem; /* 1.3× of 14 */
-  }
-  .slider__track {
-    height: 1.1375rem; /* 1.3× of 14 */
-  }
-  .slider__thumb {
-    width: 1.1375rem;
-    height: 1.1375rem;
+  .slider__name {
+    flex-basis: 3.7375rem;
+    font-size: 1.21875rem; /* 1.3× of 15 */
   }
   .slider__pill {
     padding: 0.24375rem 0.975rem; /* 1.3× of 3/12 */
@@ -1728,7 +1734,8 @@ h2 {
   }
 
   /* Normal/Display radio buttons — 1.3× so they're easier to tap. */
-  .radio {
+  .radio,
+  .axis-toggle {
     gap: 1.05625rem; /* 1.3× of 13 */
     font-size: 1.4625rem; /* 1.3× of 18 */
   }
