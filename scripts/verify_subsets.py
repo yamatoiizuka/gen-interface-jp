@@ -9,7 +9,7 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.variable_micro import ccmp_sequences, kana_pairs
-from webfont.variable import DEST, OUTPUT, plan
+from webfont.variable import DEST, OUTPUT, plan, spacing_codepoints
 
 
 KNOWN_DIFFERENCES = {
@@ -56,7 +56,7 @@ def verify(source=OUTPUT, dest=DEST):
         sequences = ccmp_sequences(full)
         kana = kana_pairs(full)
         assert len(kana) == 82
-        rules = plan(supported, kana)
+        rules = plan(supported, kana, spacing_codepoints(full))
     winner = {cp: index for index, (_, points) in enumerate(rules) for cp in points}
     assert set(winner) == supported
     for (base, mark), cp in kana.items():

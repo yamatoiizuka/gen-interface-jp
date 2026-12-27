@@ -90,8 +90,7 @@ For each family in FAMILIES at that weight:
     baseline vhal deltas; without optional spacing, vertical writing stays
     on the basic full-width grid
   → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
-    so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
-    chws and vchw are intentionally absent
+    so Chromium CSS text-spacing-trim works in horizontal and vertical flows
   → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
     and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
     prevent literal composers from rendering tofu for emoji variation
@@ -175,11 +174,11 @@ Four sub-passes, all in-place on the inst:
    Static faces use full vertical advances by default. Vertical `.ss09`
    alternates carry the full baseline Noto `vhal` adjustment.
    `make_proportional` strips
-   `palt`, `vpal`, `halt`, `vhal`, and `vkrn`; after the final merge, fresh
+   `palt`, `vpal`, `halt`, `vhal`, and `vkrn`. After the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
    vertical adjustments as `ss09` so Chromium can apply CSS
-   `text-spacing-trim` in both flows. `chws` and `vchw` remain intentionally
-   absent. `palt` and `vpal` are not re-exposed either. Adobe's metrics
+   `text-spacing-trim` in both flows. Only the yaku and Micro builds add
+   `chws` and `vchw`. The build does not re-expose `palt` or `vpal`. Adobe's metrics
    kerning applies `palt` to every font that carries it, so a residual `palt`
    would pin the yakumono to half width in Illustrator and make the YAKU axis
    of the variable fonts inert. The cost is that Illustrator's built-in
@@ -324,8 +323,21 @@ before merge but may be renamed to `uni2035.orig` when Inter also provides
 residual records are also scaled by `SCALE` so live `ss09` alternates match
 the optically scaled Noto base. The retargeted horizontal and vertical values
 are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
-CSS `text-spacing-trim` activates in either writing mode. Contextual `chws`
-and `vchw` are not created.
+CSS `text-spacing-trim` activates in either writing mode.
+
+Chromium classifies punctuation by glyph bounds and advance. Its decision
+can change partway along YAKU, causing a sudden jump in spacing. Only the
+yaku and Micro builds add `chws` and `vchw` when installing that axis.
+Their ChainContextPos rules select a mark from its context and reuse
+`halt` or `vhal` as its advance varies. This also trims pairs involving
+U+2329, U+232A and vertical compatibility forms only in these builds.
+Static and two-axis fonts rely on Chromium's automatic trimming. In split
+static web fonts a contextual lookup would miss pairs across files.
+
+Micro maps the input and context coverages back to Unicode, including
+bases of vertical forms. The last Japanese slice includes the entire
+group. Later script ranges still take precedence for shared characters
+such as Latin quotes to preserve kerning with Latin letters.
 
 ## Proportional Metrics (`font/proportional.py`)
 
@@ -465,8 +477,8 @@ extending the CSS range.
 `fontTools.subset` performs layout closure inside each WOFF2.
 That layout closure preserves the final font's GSUB `ss09` and GPOS
 `halt`/`vhal` records in the relevant subsets, enabling Chromium
-`text-spacing-trim` in both writing modes in the shipped webfonts; `chws` and
-`vchw` remain absent.
+`text-spacing-trim` in both writing modes in the shipped webfonts. Static
+webfonts omit `chws` and `vchw` and rely on Chromium for automatic trimming.
 Subset WOFF2 generation honors `--jobs` (default: CPU count; the Makefile
 passes `WEBFONT_JOBS`, default 6). fontTools subsetting is pure
 Python, so threads serialize on the GIL; for `jobs > 1` the tasks are sharded
@@ -646,8 +658,9 @@ deltas to keep the glyphs centered.
 
 In macOS Playwright WebKit 27.2, Micro painted fixed 83% vertical spacing
 and ignored explicit `vhal`. Assume the same in Safari, without line-start
-trimming (Safari itself was not tested). Chromium selects marks for
-`text-spacing-trim` by context and width. Use explicit `vhal` to trim every
+trimming (Safari itself was not tested). Let the browser enable `chws` and
+`vchw` automatically in CSS. Forcing `halt` with `chws` or `vhal` with `vchw`
+can trim punctuation twice. Use explicit `vhal` to trim every
 covered glyph in vertical text. Horizontal `vhal` is unsupported.
 
 Chromium on macOS uses the default vertical advance and top bearing.
@@ -660,7 +673,9 @@ Use static fonts for precise vertical placement.
 
 `webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
-The last matching rule wins. Chromium filters cmap during shaping, so for
+The last matching rule wins. The last Japanese slice groups the input and
+context characters referenced by the `chws` and `vchw` rules so contextual
+spacing can operate within one font run. Chromium filters cmap during shaping, so for
 82 kana sequences (24 ccmp, 58 canonical) the base slice includes the mark
 and any encoded composition in both WOFF2 and `unicode-range`. This adds
 seven entries across 053, 061 and 119. Slices with combining marks retain
@@ -747,7 +762,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 116 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_font_build.py` | 118 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |

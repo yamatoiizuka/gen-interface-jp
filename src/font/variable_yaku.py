@@ -12,7 +12,8 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
-from .proportional import _clear_conflicting_metrics, _scale_position_adjustment
+from .proportional import (_clear_conflicting_metrics, _install_contextual_spacing,
+                           _scale_position_adjustment, substitution_tables)
 from .variable import encode
 from .noto_master import STORES
 from .variable_inter import OUTPUT as SOURCE
@@ -23,15 +24,6 @@ DEFAULT = round(100 - 50 * RUNTIME_PALT_BASE_SCALE)
 PUNCTUATION = tuple(c for c in PALT_FEATURE_CHARS if c not in "〒＃＄＆＊￥")
 LOW = (-1, -1, 0)
 HIGH = (0, 1, 1)
-
-
-def substitution_tables(font, tags):
-    gsub = font["GSUB"].table
-    for record in gsub.FeatureList.FeatureRecord:
-        if record.FeatureTag in tags:
-            for index in record.Feature.LookupListIndex:
-                for table in gsub.LookupList.Lookup[index].SubTable:
-                    yield getattr(table, "ExtSubTable", table).mapping
 
 
 def alternates(font):
@@ -212,6 +204,9 @@ def add_spacing(font):
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
     add_vertical_spacing(font, supports[1:3])
+    # Match the final GSUB forms and reuse the variable half-width lookups.
+    _install_contextual_spacing(font)
+    _install_contextual_spacing(font, vertical=True)
 
 
 def add_vertical_forms(font, moves):

@@ -20,6 +20,10 @@ nothing is forced.
 from __future__ import annotations
 
 import copy
+import unicodedata
+from collections import defaultdict
+
+from fontTools.otlLib.builder import buildCoverage, buildLookup
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
@@ -867,6 +871,128 @@ def _install_single_pos_feature(
     lookup.SubTable = [subtable]
     lookup.SubTableCount = 1
 
+    _register_positioning_lookup(table, feature_tag, lookup)
+
+
+def substitution_tables(font, tags):
+    gsub = font["GSUB"].table
+    for record in gsub.FeatureList.FeatureRecord:
+        if record.FeatureTag in tags:
+            for index in record.Feature.LookupListIndex:
+                for table in gsub.LookupList.Lookup[index].SubTable:
+                    yield getattr(table, "ExtSubTable", table).mapping
+
+
+def _spacing_classes(font, targets, forms):
+    """Classify the final glyphs once, independent of weight and YAKU."""
+    opens, closes, middle = set(), set(), set()
+    narrow_open, narrow_close = set(), set()
+    for cp, base in font.getBestCmap().items():
+        glyph = forms.get(base, base)
+        char = chr(cp)
+        category = unicodedata.category(char)
+        width = unicodedata.east_asian_width(char)
+        if category in ("Ps", "Pe"):
+            if glyph in targets:
+                (opens if category == "Ps" else closes).add(glyph)
+            elif width != "F":
+                (narrow_open if category == "Ps" else narrow_close).add(glyph)
+        elif category in ("Pi", "Pf") and width == "A":
+            # Proportional quotation marks provide context only.
+            (narrow_open if category == "Pi" else narrow_close).add(glyph)
+        elif category == "Zs" and width == "F":
+            middle.add(glyph)
+        elif category == "Po":
+            name = unicodedata.name(char, "")
+            if glyph in targets and name.endswith((" COMMA", " FULL STOP")):
+                closes.add(glyph)
+            elif (glyph in targets and name.endswith((" COLON", " SEMICOLON"))
+                  or width != "H" and name.endswith(("MIDDLE DOT", "HYPHENATION POINT"))):
+                middle.add(glyph)
+    return opens, closes, middle, narrow_open, narrow_close
+
+
+def _expand_narrow_context(font, *groups):
+    """Follow one-glyph substitutions without crossing into another Unicode character."""
+    if "GSUB" not in font:
+        return
+    # Inter also maps stylistic alternates such as parenleft.case to private use.
+    encoded = {g for cp, g in font.getBestCmap().items()
+               if unicodedata.category(chr(cp)) != "Co"}
+    variants = defaultdict(set)
+    for lookup in font["GSUB"].table.LookupList.Lookup:
+        for sub in lookup.SubTable:
+            sub = getattr(sub, "ExtSubTable", sub)
+            if isinstance(sub, otTables.SingleSubst):
+                for base, glyph in sub.mapping.items():
+                    variants[base].add(glyph)
+            elif isinstance(sub, otTables.AlternateSubst):
+                for base, glyphs in sub.alternates.items():
+                    variants[base].update(glyphs)
+    for group in groups:
+        pending = list(group)
+        while pending:
+            extra = variants[pending.pop()] - encoded - group
+            group.update(extra)
+            pending.extend(extra)
+
+
+def _install_contextual_spacing(font: TTFont, vertical: bool = False) -> None:
+    """Apply the existing half-width lookup once per matching input glyph."""
+    source, tag = ("vhal", "vchw") if vertical else ("halt", "chws")
+    if "GPOS" not in font:
+        return
+    table = font["GPOS"].table
+    indices = [i for r in table.FeatureList.FeatureRecord if r.FeatureTag == source
+               for i in r.Feature.LookupListIndex]
+    if not indices:
+        return
+    index, = indices
+    targets = {g for sub in table.LookupList.Lookup[index].SubTable for g in sub.Coverage.glyphs}
+    forms = {}
+    if vertical and "GSUB" in font:
+        for mapping in substitution_tables(font, {"vert"}):
+            forms.update(mapping)
+
+    opens, closes, middle, narrow_open, narrow_close = _spacing_classes(font, targets, forms)
+
+    _expand_narrow_context(font, narrow_open, narrow_close)
+    # A following variation sequence starts with its base character. In the
+    # other direction the adjacent character is the selector, not the base.
+    following = closes | middle | narrow_close
+    cmap = font.getBestCmap()
+    for subtable in font["cmap"].tables:
+        for pairs in getattr(subtable, "uvsDict", {}).values():
+            for cp, alternate in pairs:
+                base = cmap.get(cp)
+                if alternate and forms.get(base, base) in following:
+                    following.add(forms.get(alternate, alternate))
+
+    # Keep the input length at one so successive matches can overlap.
+    rules = []
+    for before, current, after in (
+        (opens | closes | middle | narrow_open, opens, None),
+        (None, closes, following),
+    ):
+        if not current:
+            continue
+        rule = otTables.ChainContextPos()
+        rule.Format = 3
+        for field, group in (("Backtrack", before), ("Input", current), ("LookAhead", after)):
+            coverage = [buildCoverage(group, font.getReverseGlyphMap())] if group else []
+            setattr(rule, field + "Coverage", coverage)
+            setattr(rule, field + "GlyphCount", len(coverage))
+        action = otTables.PosLookupRecord()
+        action.SequenceIndex = 0
+        action.LookupListIndex = index
+        rule.PosLookupRecord = [action]
+        rule.PosCount = 1
+        rules.append(rule)
+    if rules:
+        _register_positioning_lookup(table, tag, buildLookup(rules))
+
+
+def _register_positioning_lookup(table, feature_tag, lookup):
     lookup_list = table.LookupList
     lookup_index = lookup_list.LookupCount
     lookup_list.Lookup.append(lookup)
