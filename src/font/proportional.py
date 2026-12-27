@@ -884,7 +884,7 @@ def substitution_tables(font, tags):
 
 
 def _spacing_classes(font, targets, forms):
-    """Classify the final glyphs once, independent of weight and YAKU."""
+    """Classify the final glyphs once, independent of weight and PNWD."""
     opens, closes, middle = set(), set(), set()
     narrow_open, narrow_close = set(), set()
     for cp, base in font.getBestCmap().items():

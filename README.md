@@ -118,7 +118,7 @@ Build pipeline and internal-spec details are in [`docs/ARCHITECTURE.md`](docs/AR
 uv sync --frozen --extra dev
 npm ci --prefix site
 make preview  # Build 16 static fonts and the site
-make variable # Build two-axis, YAKU and Micro TTFs and WOFF2s
+make variable # Build two-axis, PNWD and Micro TTFs and WOFF2s
 make variable-webfont  # Also build Micro CSS and 132 subsets
 make font     # Generate fonts under dist/ttf/
 make site     # Build the site (site/dist/)

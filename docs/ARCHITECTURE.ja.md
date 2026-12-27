@@ -32,7 +32,7 @@ Noto Sans JP Variable
    対象外の U+FB01 と U+FB03 では最大2違う。
 4. `font.variable_inter` は direct の欧文を残し、和文の輪郭・メトリクス・gvar を
    調整済みマスターのものに差し替える。[軸と補間](#軸と補間)、
-   [縦組みの YAKU](#縦組みの-yaku)、[検証](#検証)を参照。
+   [縦組みの PNWD](#縦組みの-pnwd)、[検証](#検証)を参照。
 
 ```
 WEIGHTS の各ウェイトに対して:
@@ -169,10 +169,10 @@ inst に対して 4 つのサブパスを in-place で実行:
    `make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
-   有効にする。`chws` / `vchw` は yaku 版と Micro にだけ追加する。`palt` / `vpal` は
+   有効にする。`chws` / `vchw` は PNWD 版と Micro にだけ追加する。`palt` / `vpal` は
    公開し直さない。Adobe のメトリクス詰めは `palt` を持つフォントに必ず適用する
    ため、残差の `palt` があると Illustrator で約物が半角幅に固定され、可変版の
-   YAKU 軸が効かなくなる。代償として、ちょうど 1em の約物しか詰めない
+   PNWD 軸が効かなくなる。代償として、ちょうど 1em の約物しか詰めない
    Illustrator の既定の文字組みセットは、0.81em の約物の上にアキを足す
    (約 1.31em)。Illustrator では文字組みを「なし」にするか自作のセットを使う。
    palt なしグリフは自動的に
@@ -306,8 +306,8 @@ alternate が光学スケール済みの Noto base と揃うようにする。re
 横・縦の値は GPOS SinglePos `halt` / `vhal` としても生成し、Chromium の CSS
 `text-spacing-trim` を両方の writing mode で有効にする。
 
-Chromium は字形の外接矩形と送りから約物を分類する。YAKU 軸の途中で判定が
-切り替わると詰め量が急変するため、軸を追加する段階で yaku 版と Micro にだけ
+Chromium は字形の外接矩形と送りから約物を分類する。PNWD 軸の途中で判定が
+切り替わると詰め量が急変するため、軸を追加する段階で PNWD 版と Micro にだけ
 `chws` / `vchw` を入れる。ChainContextPos が隣の字に応じて詰める字を選び、
 送りに合わせて変化する `halt` / `vhal` の lookup を使う。U+2329 / U+232A と
 縦書き用互換文字を含む組が詰まるのも、この 2 版だけ。静的版と two-axis 版は
@@ -543,7 +543,7 @@ CSS（103,351バイト、gzip レベル9で30,688バイト）は別。圧縮後�
 | ディレクトリ | TTF | WOFF2 |
 | --- | ---: | ---: |
 | two-axis | 13,401,436 | 5,646,628 |
-| yaku | 13,571,592 | 5,652,596 |
+| PNWD | 13,571,592 | 5,652,596 |
 | micro | 13,755,780 | 5,679,440 |
 | micro/webfont | — | 8,861,168 |
 
@@ -557,7 +557,7 @@ body {
   font-family: "Gen Interface JP VF", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14, "YAKU" 83;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
 
@@ -566,8 +566,15 @@ body {
 | 軸 | 範囲 | 既定値 |
 | --- | --- | ---: |
 | `wght` | 100–800 | 100（Thin） |
-| `opsz` | 2軸版・YAKU 版は14–32、Micro は8–32 | 14 |
-| `YAKU` | YAKU 版・Micro は50–100 | 83 |
+| `opsz` | 2軸版・PNWD 版は14–32、Micro は8–32 | 14 |
+| `PNWD` | PNWD 版・Micro は50–100 | 83 |
+
+OpenType では、`halt`（Alternate Half Widths）のように、1字ごとの送りを Width と呼ぶ。
+縦方向の寸法を表す独自軸には `YOPQ` や `YTLC` など Y で始まるタグが多いため、
+この軸には Punctuation Width を略した `PNWD` を使う。
+どの軸も表示名を英語と日本語で持つ（Weight / 太さ、Optical size / オプティカルサイズ、
+Punctuation Width / 約物幅）。軸名を言語別に出すアプリ（Illustrator など）では、
+UI の言語に合う方が表示される。
 
 2048 UPM で、ファイルの既定は Thin。STAT では Regular（400）を標準とする。
 名前付き8ウェイトの `avar` は、HarfBuzz が `fvar` だけで正規化した値を入力、
@@ -576,47 +583,47 @@ BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧�
 和文の輪郭と上下の仮想点は Noto の Thin から Black へのウェイト差分1本で表す。
 上の仮想点は `yMax + tsb`、下はそこから縦送りを引いた位置に置く。
 
-横の YAKU は HVAR と gvar の左右の仮想点で42字を調整する。83では光学サイズごとの
+横の PNWD は HVAR と gvar の左右の仮想点で42字を調整する。83では光学サイズごとの
 字間を保ち、50と100では光学サイズによらずそれぞれ0.5em、1em に固定する。
 「〒＃＄＆＊￥」は Gen の字間を維持する。Micro は14未満で和文の横の字間だけを広げ、
 8で字間の分類に応じて27または40単位を加える。欧文は14のまま。
 
 軸で調整する場合は追加の詰めを無効にする。`palt` / `vpal` は意図的に持たせない。
 Adobe のメトリクス詰めは `palt` があれば必ず適用するため、半角幅に固定されて
-YAKU が効かなくなる。明示的に半角にする場合は `ss09` を使う。節点の間では座標の量子化や送りと GPOS の別々の丸めで
+PNWD が効かなくなる。明示的に半角にする場合は `ss09` を使う。節点の間では座標の量子化や送りと GPOS の別々の丸めで
 1単位の差が生じることがある。
 
-### 縦組みの YAKU
+### 縦組みの PNWD
 
-静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
+静的版は既定で全角。可変版の PNWD と Micro は、最終 `vhal` の対象と
 `vert` 置換先の計44字で字の本体 B だけを伸縮する。送りは
-`B × YAKU / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
+`B × PNWD / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
 50 / 83 / 100 の送りは Normal と Micro で964 / 1589 / 1911、
 Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
 上限に詰め、1101 / 1726 / 2048 になる。
 
-静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − YAKU) / 50` を掛ける。
+静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − PNWD) / 50` を掛ける。
 開きは上、閉じ・句読点は下、中央は両側を詰める。既定83では横と同じ
 係数0.34と丸め関数を使い、送りを322減らし、上移動を順に322、0、161とする。
-既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
+既定値を `vmtx` に入れ、GPOS `vert` は PNWD の負側と正側で差分を補間する。
 縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
-YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
+PNWD の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
 `text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
 置換先を使う。
 
 縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
 縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
-`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+`vert` を切った素の「・」の縦送りは opsz 14 で PNWD によらず1589。
 
-`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ YAKU の変分を持ち、
+`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ PNWD の変分を持ち、
 どの位置でもそれらの tag と同じ結果になる。
 
-YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
-両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
+PNWD 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
+両者は GDEF の負側・正側の PNWD 領域を共有するが、丸めは別々に行う。
 66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
 たとえば 400/14 の「（」の送りは964に対して965になる。
 
-横の YAKU 対象で縦字形のない8字は `vert` と `vrt2` で固定幅の複製に置換する。
+横の PNWD 対象で縦字形のない8字は `vert` と `vrt2` で固定幅の複製に置換する。
 左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
 ### ブラウザの制約
