@@ -12,7 +12,8 @@ from font.noto_master import MASTER
 from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
-from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan
+from font.variable_yaku import PUNCTUATION_AXIS, OUTPUT as PUNCTUATION_VF
+from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan, spacing_codepoints
 from font.variable_micro import kana_pairs
 
 
@@ -183,9 +184,16 @@ def test_variable_webfont_output():
 
     original = TTFont(MICRO)
     source = hb.Font(hb.Face(MICRO.read_bytes()))
-    rules = plan(set(original.getBestCmap()), kana_pairs(original))
+    spacing = spacing_codepoints(original)
+    rules = plan(set(original.getBestCmap()), kana_pairs(original), spacing)
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
+    winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
+    assert set(map(ord, "、。（）「」・　：；")) <= spacing
+    owner = winner[ord("。")]
+    assert spacing <= rules[owner][1]
+    assert {winner[ord(c)] for c in "、。（）「」・　：；"} == {owner}
+    assert winner[ord("“")] == winner[ord("A")]
     for i, (text, points) in enumerate(rules):
         assert f"unicode-range:{text};" in css[i]
         assert "font-weight:100 800;" in css[i]
@@ -262,12 +270,41 @@ def test_static_equivalence(row):
             assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])
 
 
-@pytest.mark.parametrize("path", [OUTPUT, MICRO])
+@pytest.mark.parametrize("path", [OUTPUT, PUNCTUATION_VF, MICRO])
+def test_axis_metadata(path):
+    if not path.exists():
+        pytest.skip("Build variable fonts first")
+    with TTFont(path) as font:
+        expected = ["wght", "opsz"]
+        if path != OUTPUT:
+            expected.append("PNWD")
+        axes = font["fvar"].axes
+        records = font["STAT"].table.DesignAxisRecord.Axis
+        assert [a.axisTag for a in axes] == expected
+        assert [r.AxisTag for r in records] == expected
+        assert list(font["avar"].segments) == expected
+        if path != OUTPUT:
+            assert (axes[-1].minValue, axes[-1].defaultValue, axes[-1].maxValue) == (50, 83, 100)
+        names = [("Weight", "太さ"), ("Optical size", "オプティカルサイズ"), ("Punctuation Width", "約物幅")]
+        for axis, record, (english, japanese) in zip(axes, records, names):
+            for name_id in (axis.axisNameID, record.AxisNameID):
+                assert str(font["name"].getName(name_id, 3, 1, 0x409)) == english
+                assert str(font["name"].getName(name_id, 3, 1, 0x411)) == japanese
+
+
+@pytest.mark.parametrize("path", [OUTPUT, PUNCTUATION_VF, MICRO])
 def test_merged_layout(path):
     reference = GRID[0][-1]
     if not (path.exists() and reference.exists()):
         pytest.skip("Build static and variable fonts first")
     with TTFont(reference) as static, TTFont(path) as font:
+        for face in (static, font):
+            tags = {r.FeatureTag for r in face["GPOS"].table.FeatureList.FeatureRecord}
+            contextual = {"chws", "vchw"}
+            if "fvar" in face and any(axis.axisTag == PUNCTUATION_AXIS for axis in face["fvar"].axes):
+                assert contextual <= tags
+            else:
+                assert contextual.isdisjoint(tags)
         gdef = font["GDEF"].table
         assert gdef.VarStore.VarRegionList.RegionAxisCount == len(font["fvar"].axes)
         assert list(gdef.GlyphClassDef.classDefs.values()).count(3) == 149

@@ -43,10 +43,8 @@ from parallel import run_parallel
 from project_metadata import project_version as read_project_version
 from .proportional import (
     _install_halt_feature,
-    _install_palt_feature,
     _install_ss09_punctuation_feature,
     _install_vhal_feature,
-    _install_vpal_feature,
     _read_palt,
     _read_single_pos_feature,
     _remove_prop_features,
@@ -1157,12 +1155,6 @@ def _install_final_ss09_features(
     The same retargeted horizontal and vertical adjustments are also installed
     as GPOS ``halt`` and ``vhal`` so Chromium's ``text-spacing-trim`` works in
     horizontal and vertical flows.
-
-    ``palt`` and ``vpal`` are registered over the same lookups as ``halt`` and
-    ``vhal``: they expose the part of the proportional adjustment that was not
-    baked, so Adobe's metrics kerning tightens the yakumono before the
-    mojikumi set adds its aki. ``ss09`` stays for compatibility but is
-    deprecated in favour of ``palt`` / ``vpal``.
     """
     ss09_adjustments = _retarget_feature_adjustments(
         font,
@@ -1183,10 +1175,8 @@ def _install_final_ss09_features(
         ss09_vertical_adjustments,
     )
     _install_halt_feature(font, ss09_adjustments)
-    _install_palt_feature(font)
     if ss09_vertical_adjustments:
         _install_vhal_feature(font, ss09_vertical_adjustments)
-        _install_vpal_feature(font)
 
 
 def _apply_tracking(

@@ -12,26 +12,19 @@ from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRe
                                       buildVarRegionAxis)
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
-from .proportional import _clear_conflicting_metrics, _scale_position_adjustment
+from .proportional import (_clear_conflicting_metrics, _install_contextual_spacing,
+                           _scale_position_adjustment, substitution_tables)
 from .variable import encode
 from .noto_master import STORES
 from .variable_inter import OUTPUT as SOURCE
 
 OUTPUT = SOURCE.parent.parent / "yaku" / SOURCE.name
+PUNCTUATION_AXIS = "PNWD"
 DEFAULT = round(100 - 50 * RUNTIME_PALT_BASE_SCALE)
 # Fullwidth symbols outside the half-em punctuation group keep Gen spacing.
 PUNCTUATION = tuple(c for c in PALT_FEATURE_CHARS if c not in "〒＃＄＆＊￥")
 LOW = (-1, -1, 0)
 HIGH = (0, 1, 1)
-
-
-def substitution_tables(font, tags):
-    gsub = font["GSUB"].table
-    for record in gsub.FeatureList.FeatureRecord:
-        if record.FeatureTag in tags:
-            for index in record.Feature.LookupListIndex:
-                for table in gsub.LookupList.Lookup[index].SubTable:
-                    yield getattr(table, "ExtSubTable", table).mapping
 
 
 def alternates(font):
@@ -46,14 +39,15 @@ def add_axis(font):
     for name in font.getGlyphOrder():
         font["gvar"].variations[name]
     axis = Axis()
-    axis.axisTag = "YAKU"
+    axis.axisTag = PUNCTUATION_AXIS
     axis.axisNameID = font["name"].addName("Punctuation Width", platforms=[(3, 1, 0x409)])
+    font["name"].setName("約物幅", axis.axisNameID, 3, 1, 0x411)
     axis.minValue, axis.defaultValue, axis.maxValue = 50, DEFAULT, 100
     fvar = font["fvar"]
     fvar.axes.append(axis)
     for instance in fvar.instances:
-        instance.coordinates["YAKU"] = DEFAULT
-    font["avar"].segments["YAKU"] = {-1: -1, 0: 0, 1: 1}
+        instance.coordinates[PUNCTUATION_AXIS] = DEFAULT
+    font["avar"].segments[PUNCTUATION_AXIS] = {-1: -1, 0: 0, 1: 1}
     stat = font["STAT"].table
     record = ot.AxisRecord()
     record.AxisTag, record.AxisNameID = axis.axisTag, axis.axisNameID
@@ -145,7 +139,7 @@ def optical_only(regions, data):
 
 
 def spacing_deltas(default, half, full):
-    """YAKU endpoint deltas from the baked default. Common tracking cancels."""
+    """PNWD endpoint deltas from the baked default. Common tracking cancels."""
     return half - default, full - default
 
 
@@ -160,8 +154,8 @@ def add_spacing(font):
     regions = store.VarRegionList
     # Keep the current opsz spacing at the default. Cancel it progressively
     # towards both endpoints so half and full remain fixed across opsz.
-    supports = [{"opsz": HIGH}, {"YAKU": LOW}, {"YAKU": HIGH},
-                {"opsz": HIGH, "YAKU": LOW}, {"opsz": HIGH, "YAKU": HIGH}]
+    supports = [{"opsz": HIGH}, {PUNCTUATION_AXIS: LOW}, {PUNCTUATION_AXIS: HIGH},
+                {"opsz": HIGH, PUNCTUATION_AXIS: LOW}, {"opsz": HIGH, PUNCTUATION_AXIS: HIGH}]
     indices = region_indices(font, store, supports)
     rows = []
     moves = {}
@@ -185,7 +179,7 @@ def add_spacing(font):
         tuples = font["gvar"].variations[name]
         optical, = (v for v in tuples if v.axes == {"opsz": HIGH})
         # Display moves the outline itself. Cancel this translation at
-        # YAKU endpoints through the left phantom.
+        # PNWD endpoints through the left phantom.
         translation, = {p[0] for p in optical.coordinates[:-4] if p is not None}
         dw = optical.coordinates[-3][0]
         index = hvar.AdvWidthMap.mapping[name]
@@ -212,6 +206,9 @@ def add_spacing(font):
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
     add_vertical_spacing(font, supports[1:3])
+    # Match the final GSUB forms and reuse the variable half-width lookups.
+    _install_contextual_spacing(font)
+    _install_contextual_spacing(font, vertical=True)
 
 
 def add_vertical_forms(font, moves):
@@ -293,7 +290,7 @@ def add_vertical_spacing(font, supports):
             raise ValueError(f"Inconsistent vertical ss09 for {name}")
         default = _scale_position_adjustment(half, RUNTIME_PALT_BASE_SCALE)
         metrics[name] = height + default[1], top - default[0]
-        # The default YAKU cut can invalidate component metrics after the merge.
+        # The default PNWD cut can invalidate component metrics after the merge.
         _clear_conflicting_metrics(font, name)
         normal[name] = adjustment(half, default, residual=False)
         remaining[name] = adjustment(half, default, residual=True)

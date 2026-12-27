@@ -35,7 +35,7 @@ Noto Sans JP Variable
    body glyphs. Outside this set, U+FB01 and U+FB03 differ by up to two units.
 4. `font.variable_inter` replaces the Japanese outlines, metrics and gvar
    data in the direct Inter grid with the adjusted master. See [axes and
-   interpolation](#axes-and-interpolation), [vertical YAKU](#vertical-yaku)
+   interpolation](#axes-and-interpolation), [vertical PNWD](#vertical-pnwd)
    and [verification](#verification).
 
 ```
@@ -90,10 +90,7 @@ For each family in FAMILIES at that weight:
     baseline vhal deltas; without optional spacing, vertical writing stays
     on the basic full-width grid
   → re-synthesize GPOS halt and vhal from those same retargeted ss09 deltas
-    so Chromium CSS text-spacing-trim works in horizontal and vertical flows;
-    chws and vchw are intentionally absent
-  → register palt and vpal over the halt and vhal lookups, exposing the
-    unbaked part of the proportional adjustment (ss09 stays, deprecated)
+    so Chromium CSS text-spacing-trim works in horizontal and vertical flows
   → add post-merge default-ignorable zero-width glyphs for U+200C, U+200D,
     and U+FE00-U+FE0F to format 4 / format 12 cmap tables. These empty glyphs
     prevent literal composers from rendering tofu for emoji variation
@@ -177,24 +174,17 @@ Four sub-passes, all in-place on the inst:
    Static faces use full vertical advances by default. Vertical `.ss09`
    alternates carry the full baseline Noto `vhal` adjustment.
    `make_proportional` strips
-   `palt`, `vpal`, `halt`, `vhal`, and `vkrn`; after the final merge, fresh
+   `palt`, `vpal`, `halt`, `vhal`, and `vkrn`. After the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
    vertical adjustments as `ss09` so Chromium can apply CSS
-   `text-spacing-trim` in both flows. `chws` and `vchw` remain intentionally
-   absent. `palt` and `vpal` are then registered as second feature tags over
-   the `halt` and `vhal` lookups (`_install_palt_feature` /
-   `_install_vpal_feature`). In Noto at Regular, `palt` and `halt` both give 0.5em
-   for ！ but give about 0.72em and 1em respectively for ？. Gen synthesizes
-   `halt` from the remaining horizontal `palt` adjustments, including both ！ and ？,
-   so the two tags agree. Since `vpal` shares the `vhal` lookup, it covers only
-   `vhal` punctuation, excluding the vertical kana and ！？ adjusted by Noto’s `vpal`.
-   HarfBuzz applies a shared lookup once even when both tags are on.
-   Adobe's metrics kerning applies `palt`; without it Illustrator's built-in
-   mojikumi sets treat the 0.81em yakumono as an already half-width body and
-   add their aki on top (about 1.31em). With `palt` the body becomes 0.5em
-   and the sets behave as they do for full-width fonts. `ss09` produces the
-   same metrics and is **deprecated** in favour of `palt` / `vpal`; it stays
-   in the fonts for compatibility. Glyphs without palt entries are not
+   `text-spacing-trim` in both flows. Only the PNWD and Micro builds add
+   `chws` and `vchw`. The build does not re-expose `palt` or `vpal`. Adobe's metrics
+   kerning applies `palt` to every font that carries it, so a residual `palt`
+   would pin the yakumono to half width in Illustrator and make the PNWD axis
+   of the variable fonts inert. The cost is that Illustrator's built-in
+   mojikumi sets, which only trim marks that are exactly 1em wide, add their
+   aki on top of the 0.81em yakumono (about 1.31em); set mojikumi to なし or
+   use a custom set there. Glyphs without palt entries are not
    automatically sidebearing-squeezed; they keep their original
    `hmtx` unless a later explicit spacing rule touches them.
    `U+30FB` (・) is split from Noto's shared `uni2027` glyph before palt
@@ -333,9 +323,21 @@ before merge but may be renamed to `uni2035.orig` when Inter also provides
 residual records are also scaled by `SCALE` so live `ss09` alternates match
 the optically scaled Noto base. The retargeted horizontal and vertical values
 are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
-CSS `text-spacing-trim` activates in either writing mode. Contextual `chws`
-and `vchw` are not created. `palt` and `vpal` are registered over those same
-two lookups, so they need no separate retargeting.
+CSS `text-spacing-trim` activates in either writing mode.
+
+Chromium classifies punctuation by glyph bounds and advance. Its decision
+can change partway along PNWD, causing a sudden jump in spacing. Only the
+PNWD and Micro builds add `chws` and `vchw` when installing that axis.
+Their ChainContextPos rules select a mark from its context and reuse
+`halt` or `vhal` as its advance varies. This also trims pairs involving
+U+2329, U+232A and vertical compatibility forms only in these builds.
+Static and two-axis fonts rely on Chromium's automatic trimming. In split
+static web fonts a contextual lookup would miss pairs across files.
+
+Micro maps the input and context coverages back to Unicode, including
+bases of vertical forms. The last Japanese slice includes the entire
+group. Later script ranges still take precedence for shared characters
+such as Latin quotes to preserve kerning with Latin letters.
 
 ## Proportional Metrics (`font/proportional.py`)
 
@@ -475,8 +477,8 @@ extending the CSS range.
 `fontTools.subset` performs layout closure inside each WOFF2.
 That layout closure preserves the final font's GSUB `ss09` and GPOS
 `halt`/`vhal` records in the relevant subsets, enabling Chromium
-`text-spacing-trim` in both writing modes in the shipped webfonts; `chws` and
-`vchw` remain absent.
+`text-spacing-trim` in both writing modes in the shipped webfonts. Static
+webfonts omit `chws` and `vchw` and rely on Chromium for automatic trimming.
 Subset WOFF2 generation honors `--jobs` (default: CPU count; the Makefile
 passes `WEBFONT_JOBS`, default 6). fontTools subsetting is pure
 Python, so threads serialize on the GIL; for `jobs > 1` the tasks are sharded
@@ -570,7 +572,7 @@ CSS (103,351 bytes, 30,688 with gzip level 9). Compressed sizes can vary.
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
 | two-axis | 13,401,436 | 5,646,628 |
-| yaku | 13,571,592 | 5,652,596 |
+| PNWD | 13,571,592 | 5,652,596 |
 | micro | 13,755,780 | 5,679,440 |
 | micro/webfont | — | 8,861,168 |
 
@@ -584,7 +586,7 @@ body {
   font-family: "Gen Interface JP VF", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14, "YAKU" 83;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
 
@@ -593,8 +595,15 @@ body {
 | Axis | Range | Default |
 | --- | --- | ---: |
 | `wght` | 100–800 | 100 (Thin) |
-| `opsz` | 14–32 in two-axis and YAKU, 8–32 in Micro | 14 |
-| `YAKU` | 50–100 in YAKU and Micro | 83 |
+| `opsz` | 14–32 in two-axis and PNWD, 8–32 in Micro | 14 |
+| `PNWD` | 50–100 in PNWD and Micro | 83 |
+
+OpenType uses “width” for a glyph’s advance, as in `halt` (Alternate Half Widths).
+The tag `PNWD` stands for Punctuation Width and avoids the initial Y common
+in custom axes for vertical dimensions, such as `YOPQ` and `YTLC`.
+Every axis carries an English and a Japanese display name: Weight / 太さ,
+Optical size / オプティカルサイズ and Punctuation Width / 約物幅. Applications
+that show localized axis names (Illustrator does) pick the one for their UI language.
 
 At 2048 UPM the file opens at Thin. STAT marks Regular (400) as standard.
 The eight named weights use HarfBuzz’s normalized `fvar` coordinates as
@@ -604,52 +613,51 @@ Both scripts clamp at the weight limits. Japanese outlines and vertical
 phantom points use one Thin-to-Black weight delta. The top point is
 `yMax + tsb`, the bottom point one vertical advance below it.
 
-Horizontal YAKU varies 42 characters via HVAR and the horizontal gvar
+Horizontal PNWD varies 42 characters via HVAR and the horizontal gvar
 phantoms. At 83 it preserves optical tracking. At 50 and 100 the widths
 stay at 0.5em and 1em across optical sizes. 〒＃＄＆＊￥ keep Gen spacing.
 Below 14, Micro adds only Japanese horizontal tracking, reaching 27 or 40
 units at 8 depending on the spacing class. Latin stays at 14.
 
-For axis control leave optional spacing features off. For the remaining
-adjustment use `palt` or `vpal` in place of deprecated `ss09`. Between knots,
+For axis control leave optional spacing features off. `palt` and `vpal` are
+intentionally absent: Adobe's metrics kerning applies `palt` whenever a font
+has it, which would force the half-width form and override PNWD. Use `ss09`
+for an explicit half-width form. Between knots,
 coordinate quantization or separate rounding of advances and GPOS adjustments
 can produce a one-unit difference.
 
-### Vertical YAKU
+### Vertical PNWD
 
 Static faces use full vertical advances. For the 44 glyphs covered by
-`vhal` and their `vert` mappings, YAKU and Micro scale the 1894-unit body
-and retain optical tracking. The advance is `1894 × YAKU / 100 + T`.
+`vhal` and their `vert` mappings, PNWD and Micro scale the 1894-unit body
+and retain optical tracking. The advance is `1894 × PNWD / 100 + T`.
 At 50 / 83 / 100 this gives 964 / 1589 / 1911 at opsz 8 and 14 (T = 17)
 and 947 / 1572 / 1894 at 32 (T = 0). The five 2048-unit marks including
 U+2027 also lose up to 947 units, giving 1101 / 1726 / 2048.
 
-Multiply both static `vhal` adjustments by `(100 − YAKU) / 50`. At the
+Multiply both static `vhal` adjustments by `(100 − PNWD) / 50`. At the
 default 83, the horizontal rounding helper and scale of 0.34 give a
 322-unit cut. Opening marks move up 322 units, closing marks and stops
 stay put, and centered marks move up 161. The default is baked into
-`vmtx`. GPOS `vert` interpolates differences on either side of YAKU 83.
+`vmtx`. GPOS `vert` interpolates differences on either side of PNWD 83.
 Optical tracking stays in `vmtx` and VVAR. Neither VVAR nor vertical gvar
-phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
+phantoms depend on PNWD. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Vertical coverage follows static `vhal`. Only horizontal YAKU affects
-！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+Vertical coverage follows static `vhal`. Only horizontal PNWD affects
+！？；＂＇＾｀. Only vertical PNWD affects U+2027, U+2329/U+232A, U+FF5C
 and the covered vertical forms in U+FE10–FE48. With `vert` off, the
-unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across PNWD.
 
-`palt` and `vpal` share the `halt` and `vhal` lookups, so they carry the same
-YAKU deltas and give the same result as those tags at every location.
-
-In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+In the PNWD and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
 Without it, the residual alone misses half height away from 83.
 The two lookups round separately. At 66.5 HarfBuzz can differ from
 static `vhal` by one unit in both advance and vertical position
 (965 instead of 964 for （ at 400/14). The two lookups share the same
-negative and positive YAKU regions in GDEF.
+negative and positive PNWD regions in GDEF.
 
-For eight horizontal YAKU characters without vertical alternates, `vert`
+For eight horizontal PNWD characters without vertical alternates, `vert`
 and `vrt2` select fixed-width copies with averaged horizontal phantom
 deltas to keep the glyphs centered.
 
@@ -657,8 +665,9 @@ deltas to keep the glyphs centered.
 
 In macOS Playwright WebKit 27.2, Micro painted fixed 83% vertical spacing
 and ignored explicit `vhal`. Assume the same in Safari, without line-start
-trimming (Safari itself was not tested). Chromium selects marks for
-`text-spacing-trim` by context and width. Use explicit `vhal` to trim every
+trimming (Safari itself was not tested). Let the browser enable `chws` and
+`vchw` automatically in CSS. Forcing `halt` with `chws` or `vhal` with `vchw`
+can trim punctuation twice. Use explicit `vhal` to trim every
 covered glyph in vertical text. Horizontal `vhal` is unsupported.
 
 Chromium on macOS uses the default vertical advance and top bearing.
@@ -671,7 +680,9 @@ Use static fonts for precise vertical placement.
 
 `webfont.variable` preserves the order and overlaps of 120 Japanese and four
 additional Google Fonts ranges, then splits remaining coverage into eight files.
-The last matching rule wins. Chromium filters cmap during shaping, so for
+The last matching rule wins. The last Japanese slice groups the input and
+context characters referenced by the `chws` and `vchw` rules so contextual
+spacing can operate within one font run. Chromium filters cmap during shaping, so for
 82 kana sequences (24 ccmp, 58 canonical) the base slice includes the mark
 and any encoded composition in both WOFF2 and `unicode-range`. This adds
 seven entries across 053, 061 and 119. Slices with combining marks retain

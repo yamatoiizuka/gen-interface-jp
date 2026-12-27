@@ -10,7 +10,8 @@ from fontTools.varLib.builder import buildVarData
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
 from .variable import encode
-from .variable_yaku import HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, alternates, optical_only, region_indices, vary_halt
+from .variable_yaku import (HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, PUNCTUATION_AXIS,
+                            alternates, optical_only, region_indices, vary_halt)
 
 OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
@@ -79,8 +80,8 @@ def japanese_glyphs(font):
 def add_micro(font):
     axes = font["fvar"].axes
     tags = [a.axisTag for a in axes]
-    if tags != ["wght", "opsz", "YAKU"] or axes[1].defaultValue != 14:
-        raise ValueError("Expected the Gen YAKU profile with opsz default 14")
+    if tags != ["wght", "opsz", PUNCTUATION_AXIS] or axes[1].defaultValue != 14:
+        raise ValueError(f"Expected the Gen {PUNCTUATION_AXIS} profile with opsz default 14")
     axes[1].minValue = MICRO
     stat = font["STAT"].table
     label = deepcopy(next(v for v in stat.AxisValueArray.AxisValue
@@ -95,8 +96,8 @@ def add_micro(font):
     hvar = font["HVAR"].table
     store = hvar.VarStore
     regions = store.VarRegionList
-    supports = [{"opsz": LOW}, {"opsz": LOW, "YAKU": LOW},
-                {"opsz": LOW, "YAKU": HIGH}]
+    supports = [{"opsz": LOW}, {"opsz": LOW, PUNCTUATION_AXIS: LOW},
+                {"opsz": LOW, PUNCTUATION_AXIS: HIGH}]
     support_indices = region_indices(font, store, supports)
     cmap = font.getBestCmap()
     punctuation = {cmap[ord(c)] for c in PUNCTUATION}
@@ -111,7 +112,7 @@ def add_micro(font):
         # Preserve the existing two tracking classes, including the
         # ideographic space and variants. Split the extra width evenly.
         if name in punctuation:
-            changes = [40, -40, -40]  # Keep both YAKU endpoints exact.
+            changes = [40, -40, -40]  # Keep both PNWD endpoints exact.
         elif optical_only(regions, data) and row[0] in (-56, -57):
             changes = [27]
         elif optical_only(regions, data) and row[0] in (-85, -86):
@@ -129,7 +130,7 @@ def add_micro(font):
             half = delta // 2
             points = [None] * count + [(-half, 0), (delta - half, 0), None, None]
             tuples.append(TupleVariation(support, points))
-            if "YAKU" in support:
+            if PUNCTUATION_AXIS in support:
                 moves.setdefault(name, []).append((-half, delta))
     store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)

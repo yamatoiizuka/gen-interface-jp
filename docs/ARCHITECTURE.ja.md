@@ -32,7 +32,7 @@ Noto Sans JP Variable
    対象外の U+FB01 と U+FB03 では最大2違う。
 4. `font.variable_inter` は direct の欧文を残し、和文の輪郭・メトリクス・gvar を
    調整済みマスターのものに差し替える。[軸と補間](#軸と補間)、
-   [縦組みの YAKU](#縦組みの-yaku)、[検証](#検証)を参照。
+   [縦組みの PNWD](#縦組みの-pnwd)、[検証](#検証)を参照。
 
 ```
 WEIGHTS の各ウェイトに対して:
@@ -85,10 +85,7 @@ WEIGHTS の各ウェイトに対して:
     palt 残差、縦組み form alternate は baseline vhal の全量を使う;
     optional spacing 無効時の縦組みは基本の全角ベタ組を維持
   → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
-    CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
-    意図的に生成しない
-  → halt / vhal の lookup に palt / vpal を重ねて登録し、焼き込んでいない
-    残りのプロポーショナル調整を公開する (ss09 は非推奨として残す)
+    CSS text-spacing-trim を横組み・縦組みの両方で有効化
   → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
     default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
     Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
@@ -172,19 +169,13 @@ inst に対して 4 つのサブパスを in-place で実行:
    `make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
-   有効にする。`chws` と `vchw` は意図的に生成しない。続けて `palt` / `vpal` を
-   `halt` / `vhal` の lookup に対する 2 つ目の feature tag として登録する
-   (`_install_palt_feature` / `_install_vpal_feature`)。Noto の Regular では「！」の送りは
-   `palt` と `halt` ともに0.5em だが、「？」はそれぞれ約0.72em と1em になる。
-   Gen は「！？」を含む横方向の `palt` の残差から `halt` を合成するため、両者は一致する。
-   `vpal` は `vhal` の lookup を共有するため、対象は `vhal` の約物だけで、
-   Noto の `vpal` が動かす縦のかなと「！？」は含まない。
-   HarfBuzz は両方のタグが有効でも共有 lookup を1回だけ適用する。Adobe の
-   メトリクス詰めは `palt` を適用する。`palt` が無いと Illustrator の既定の
-   文字組みセットは 0.81em の約物を半角ボディ済みとみなし、その上にアキを
-   足す (約 1.31em)。`palt` があればボディが 0.5em になり、全角フォントと
-   同じように効く。`ss09` は同じメトリクスになるため `palt` / `vpal` を優先し、
-   **非推奨**とする (互換性のためフォントには残す)。palt なしグリフは自動的に
+   有効にする。`chws` / `vchw` は PNWD 版と Micro にだけ追加する。`palt` / `vpal` は
+   公開し直さない。Adobe のメトリクス詰めは `palt` を持つフォントに必ず適用する
+   ため、残差の `palt` があると Illustrator で約物が半角幅に固定され、可変版の
+   PNWD 軸が効かなくなる。代償として、ちょうど 1em の約物しか詰めない
+   Illustrator の既定の文字組みセットは、0.81em の約物の上にアキを足す
+   (約 1.31em)。Illustrator では文字組みを「なし」にするか自作のセットを使う。
+   palt なしグリフは自動的に
    sidebearing を詰めない; 後続の明示的な spacing ルールが触らない限り
    元の `hmtx` を維持する。
    `U+30FB` (・) は Noto では `U+2027` (‧) と同じ `uni2027` を共有して
@@ -313,9 +304,19 @@ form は final cmap、unmapped vertical alternate は glyph 名 fallback で ret
 merge 後に行うため、保持していた残差 record も `SCALE` で換算し、live `ss09`
 alternate が光学スケール済みの Noto base と揃うようにする。retarget 済みの
 横・縦の値は GPOS SinglePos `halt` / `vhal` としても生成し、Chromium の CSS
-`text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
-`vchw` は生成しない。`palt` / `vpal` はこの 2 つの lookup に重ねて登録する
-ため、別途 retarget する必要はない。
+`text-spacing-trim` を両方の writing mode で有効にする。
+
+Chromium は字形の外接矩形と送りから約物を分類する。PNWD 軸の途中で判定が
+切り替わると詰め量が急変するため、軸を追加する段階で PNWD 版と Micro にだけ
+`chws` / `vchw` を入れる。ChainContextPos が隣の字に応じて詰める字を選び、
+送りに合わせて変化する `halt` / `vhal` の lookup を使う。U+2329 / U+232A と
+縦書き用互換文字を含む組が詰まるのも、この 2 版だけ。静的版と two-axis 版は
+Chromium の自動の詰めに任せる。静的版の分割 Web フォントで文脈規則を使うと、
+別ファイルに分かれた約物の組で詰めが外れる。
+
+Micro は入力と前後の文脈の Coverage から、縦字形の置換元を含めて符号位置を
+逆引きし、和文の最後のスライスにまとめる。欧文引用符などは英字との
+カーニングを保つため、従来どおり後続の欧文範囲を優先する。
 
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
@@ -450,7 +451,8 @@ U+3094 と U+30F7〜U+30FA を加えると、5 組とも合成された。これ
 各 WOFF2 内の layout closure は `fontTools.subset` に任せる。
 この layout closure により final font の GSUB `ss09` と GPOS `halt` / `vhal` は
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が
-両 writing mode で有効になる。`chws` と `vchw` は引き続き存在しない。
+両 writing mode で有効になる。静的版には `chws` / `vchw` がなく、
+約物の詰めは Chromium の自動処理に任せる。
 サブセット WOFF2 の生成は `--jobs` に従う (デフォルトは CPU 数。Makefile も
 `WEBFONT_JOBS` の既定値は6)。fontTools の subset は pure Python のため
 スレッドでは GIL で直列化される。`jobs > 1` ではタスクを round-robin で分割し、
@@ -541,7 +543,7 @@ CSS（103,351バイト、gzip レベル9で30,688バイト）は別。圧縮後�
 | ディレクトリ | TTF | WOFF2 |
 | --- | ---: | ---: |
 | two-axis | 13,401,436 | 5,646,628 |
-| yaku | 13,571,592 | 5,652,596 |
+| PNWD | 13,571,592 | 5,652,596 |
 | micro | 13,755,780 | 5,679,440 |
 | micro/webfont | — | 8,861,168 |
 
@@ -555,7 +557,7 @@ body {
   font-family: "Gen Interface JP VF", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14, "YAKU" 83;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
 
@@ -564,8 +566,15 @@ body {
 | 軸 | 範囲 | 既定値 |
 | --- | --- | ---: |
 | `wght` | 100–800 | 100（Thin） |
-| `opsz` | 2軸版・YAKU 版は14–32、Micro は8–32 | 14 |
-| `YAKU` | YAKU 版・Micro は50–100 | 83 |
+| `opsz` | 2軸版・PNWD 版は14–32、Micro は8–32 | 14 |
+| `PNWD` | PNWD 版・Micro は50–100 | 83 |
+
+OpenType では、`halt`（Alternate Half Widths）のように、1字ごとの送りを Width と呼ぶ。
+縦方向の寸法を表す独自軸には `YOPQ` や `YTLC` など Y で始まるタグが多いため、
+この軸には Punctuation Width を略した `PNWD` を使う。
+どの軸も表示名を英語と日本語で持つ（Weight / 太さ、Optical size / オプティカルサイズ、
+Punctuation Width / 約物幅）。軸名を言語別に出すアプリ（Illustrator など）では、
+UI の言語に合う方が表示される。
 
 2048 UPM で、ファイルの既定は Thin。STAT では Regular（400）を標準とする。
 名前付き8ウェイトの `avar` は、HarfBuzz が `fvar` だけで正規化した値を入力、
@@ -574,53 +583,56 @@ BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧�
 和文の輪郭と上下の仮想点は Noto の Thin から Black へのウェイト差分1本で表す。
 上の仮想点は `yMax + tsb`、下はそこから縦送りを引いた位置に置く。
 
-横の YAKU は HVAR と gvar の左右の仮想点で42字を調整する。83では光学サイズごとの
+横の PNWD は HVAR と gvar の左右の仮想点で42字を調整する。83では光学サイズごとの
 字間を保ち、50と100では光学サイズによらずそれぞれ0.5em、1em に固定する。
 「〒＃＄＆＊￥」は Gen の字間を維持する。Micro は14未満で和文の横の字間だけを広げ、
 8で字間の分類に応じて27または40単位を加える。欧文は14のまま。
 
-軸で調整する場合は追加の詰めを無効にする。残りを詰める場合は `palt` / `vpal` を優先し、
-非推奨の `ss09` は使わない。節点の間では座標の量子化や送りと GPOS の別々の丸めで
+軸で調整する場合は追加の詰めを無効にする。`palt` / `vpal` は意図的に持たせない。
+Adobe のメトリクス詰めは `palt` があれば必ず適用するため、半角幅に固定されて
+PNWD が効かなくなる。明示的に半角にする場合は `ss09` を使う。節点の間では座標の量子化や送りと GPOS の別々の丸めで
 1単位の差が生じることがある。
 
-### 縦組みの YAKU
+### 縦組みの PNWD
 
-静的版は既定で全角。可変版の YAKU と Micro は、最終 `vhal` の対象と
+静的版は既定で全角。可変版の PNWD と Micro は、最終 `vhal` の対象と
 `vert` 置換先の計44字で字の本体 B だけを伸縮する。送りは
-`B × YAKU / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
+`B × PNWD / 100 + T`。B は1894、縦の字間 T は opsz 8・14 で17、32で0。
 50 / 83 / 100 の送りは Normal と Micro で964 / 1589 / 1911、
 Display で947 / 1572 / 1894。U+2027 など全角2048の5字も同じ947を
 上限に詰め、1101 / 1726 / 2048 になる。
 
-静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − YAKU) / 50` を掛ける。
+静的版の `vhal` の送り調整と上移動にそれぞれ `(100 − PNWD) / 50` を掛ける。
 開きは上、閉じ・句読点は下、中央は両側を詰める。既定83では横と同じ
 係数0.34と丸め関数を使い、送りを322減らし、上移動を順に322、0、161とする。
-既定値を `vmtx` に入れ、GPOS `vert` は YAKU の負側と正側で差分を補間する。
+既定値を `vmtx` に入れ、GPOS `vert` は PNWD の負側と正側で差分を補間する。
 縦の字間は元の `vmtx` と VVAR に残る。VVAR と gvar の上下仮想点には
-YAKU の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
-`text-spacing-trim` が選んだ字も同じ。非推奨の `ss09` は静的版と同じ調整済みの
+PNWD の変形を加えない。`vhal` は静的版との差だけを詰める。Chromium の
+`text-spacing-trim` が選んだ字も同じ。`ss09` は静的版と同じ調整済みの
 置換先を使う。
 
 縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
 縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
-`vert` を切った素の「・」の縦送りは opsz 14 で YAKU によらず1589。
+`vert` を切った素の「・」の縦送りは opsz 14 で PNWD によらず1589。
 
-`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ YAKU の変分を持ち、
+`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ PNWD の変分を持ち、
 どの位置でもそれらの tag と同じ結果になる。
 
-YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
-両者は GDEF の負側・正側の YAKU 領域を共有するが、丸めは別々に行う。
+PNWD 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
+両者は GDEF の負側・正側の PNWD 領域を共有するが、丸めは別々に行う。
 66.5 では HarfBuzz の送り・縦位置が静的版の `vhal` と最大1単位違う。
 たとえば 400/14 の「（」の送りは964に対して965になる。
 
-横の YAKU 対象で縦字形のない8字は `vert` と `vrt2` で固定幅の複製に置換する。
+横の PNWD 対象で縦字形のない8字は `vert` と `vrt2` で固定幅の複製に置換する。
 左右の仮想点の差分を平均し、縦組みの列の中心にそろえる。
 
 ### ブラウザの制約
 
 macOS の Playwright WebKit 27.2 では Micro の縦組みは83%固定で、明示した
 `vhal` も効かなかった。Safari でも同様に行頭の詰めを含めて効かない前提で使う
-（実機 Safari は未測定）。Chromium は文脈と幅で `text-spacing-trim` の対象を選ぶ。
+（実機 Safari は未測定）。CSS では `chws` / `vchw` を明示せず、
+ブラウザの自動指定に任せる。横組みで `halt` と `chws`、縦組みで `vhal` と `vchw` を
+同時に明示すると、約物が二重に詰まることがある。
 縦組みで対象字をすべて詰めるには `vhal` を明示する。横組みの `vhal` は保証外。
 
 macOS の Chromium は既定の縦送りと上余白を使うため、Thin 以外では輪郭の yMax の
@@ -630,7 +642,9 @@ macOS の Chromium は既定の縦送りと上余白を使うため、Thin 以�
 ### Micro の分割
 
 `webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
-残りを8分割する。後の規則が優先される。Chromium は字形処理中も cmap 参照を制限するため、
+残りを8分割する。`chws` / `vchw` のルールが参照する字（入力と文脈）を
+最後の日本語スライスにまとめ、約物の文脈がフォントの切り替えで途切れないようにする。
+後の規則が優先される。Chromium は字形処理中も cmap 参照を制限するため、
 かな82組（ccmp 24、正規合成58）は基底の分割先の WOFF2 と `unicode-range` の両方に
 濁点・半濁点と符号化済みの合成字を入れる。053・061・119に計7件を追加する。
 結合文字のある分割先では GDEF のマーク分類を保つ。分割先をまたぐ合成やカーニングは保証できない。

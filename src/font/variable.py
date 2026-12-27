@@ -136,6 +136,8 @@ def build(grid, target):
         dict(value=w, name=n, flags=2 if w == 400 else 0) for w, n, _ in WEIGHTS]),
         dict(tag="opsz", name="Optical size", values=[
             dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
+    for axis, japanese in zip(vf["fvar"].axes, ("太さ", "オプティカルサイズ")):
+        vf["name"].setName(japanese, axis.axisNameID, 3, 1, 0x411)
     tags = ["wght", "opsz"]
     vf["avar"] = newTable("avar")
     vf["avar"].segments = {"wght": weight_map(vf), "opsz": {-1: -1, 0: 0, 1: 1}}

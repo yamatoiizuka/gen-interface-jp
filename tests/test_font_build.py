@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 import pytest
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.ttLib import TTFont, newTable
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
@@ -71,9 +72,8 @@ from font.build import (
     TRACKING_IGNORE_CODEPOINTS,
 )
 from font.proportional import (
+    _install_contextual_spacing,
     _install_halt_feature,
-    _install_palt_feature,
-    _install_vpal_feature,
     _install_ss09_punctuation_feature,
     _read_palt,
     _read_single_pos_feature,
@@ -1015,65 +1015,48 @@ class TestPaltSymbolPolicy:
             for subtable in lookup.SubTable
         )
 
-    def test_palt_shares_the_halt_lookup(self):
-        inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
-        if not Path(inter_path).is_file():
-            pytest.skip(f"Inter font not found at {inter_path}")
-        font = TTFont(inter_path)
-        adjustments = {"A": (-12, -34), "B": (0, -56)}
+    @pytest.mark.parametrize("tag,source", [("chws", "halt"), ("vchw", "vhal")])
+    def test_contextual_spacing_shares_half_width_lookup(self, tag, source):
+        font = TTFont(_default_inter_static_path(FAMILIES["normal"], "Regular"))
+        chars = "（）。・！"
+        for subtable in font["cmap"].tables:
+            if subtable.isUnicode():
+                subtable.cmap.update(zip(map(ord, chars), "ABCDE"))
+        uvs = CmapSubtable.newSubtable(14)
+        uvs.platformID, uvs.platEncID, uvs.language = 0, 5, 0xFF
+        uvs.cmap = {}
+        uvs.uvsDict = {0xFE01: [(0x3002, "G")]}
+        font["cmap"].tables.append(uvs)
+        adjustments = {ord(c): (0, -50) for c in chars}
+        addOpenTypeFeaturesFromString(font, """
+            feature vert { sub A by F; } vert;
+            feature case { sub parenleft by parenleft.case; } case;
+            feature aalt { sub parenright from [parenright.case parenright.tf]; } aalt;
+        """, tables={"GSUB"})
+        _install_final_ss09_features(font, adjustments, adjustments, {"F": (0, -50)})
 
-        _install_halt_feature(font, adjustments)
-        _install_palt_feature(font)
-        _install_palt_feature(font)  # idempotent
-        _install_vpal_feature(font)  # no vhal installed: nothing to alias
-        refreshed = _roundtrip(font)
-
-        gpos = refreshed["GPOS"].table
-        records = gpos.FeatureList.FeatureRecord
-        lookups = {
-            tag: [r.Feature.LookupListIndex for r in records if r.FeatureTag == tag]
-            for tag in ("halt", "palt", "vpal")
-        }
-        assert len(lookups["palt"]) == 1
-        assert lookups["palt"] == lookups["halt"]
-        assert lookups["vpal"] == []
-        assert _read_palt(refreshed) == adjustments
-        indices = {
-            tag: next(i for i, r in enumerate(records) if r.FeatureTag == tag)
-            for tag in ("halt", "palt")
-        }
-        for script_record in gpos.ScriptList.ScriptRecord:
-            script = script_record.Script
-            langsys_list = [script.DefaultLangSys] if script.DefaultLangSys else []
-            langsys_list.extend(lsr.LangSys for lsr in script.LangSysRecord)
-            for langsys in langsys_list:
-                assert (indices["halt"] in langsys.FeatureIndex) == (
-                    indices["palt"] in langsys.FeatureIndex
-                )
-
-    def test_final_ss09_install_exposes_palt_and_vpal(self):
-        inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")
-        if not Path(inter_path).is_file():
-            pytest.skip(f"Inter font not found at {inter_path}")
-        font = TTFont(inter_path)
-
-        _install_final_ss09_features(
-            font,
-            {0x41: (-12, -34)},
-            {0x41: (0, -50)},
-            {},
-        )
-        refreshed = _roundtrip(font)
-
-        assert _read_palt(refreshed) == {"A": (-12, -34)}
-        for alias, source in (("palt", "halt"), ("vpal", "vhal")):
-            placement, advance = (
-                ("XPlacement", "XAdvance") if alias == "palt"
-                else ("YPlacement", "YAdvance")
-            )
-            assert _read_single_pos_feature(
-                refreshed, alias, placement, advance,
-            ) == _read_single_pos_feature(refreshed, source, placement, advance)
+        assert tag not in {r.FeatureTag for r in font["GPOS"].table.FeatureList.FeatureRecord}
+        _install_contextual_spacing(font, vertical=tag == "vchw")
+        table = _roundtrip(font)["GPOS"].table
+        indices = {r.FeatureTag: r.Feature.LookupListIndex for r in table.FeatureList.FeatureRecord}
+        lookup = table.LookupList.Lookup[indices[tag][0]]
+        assert lookup.LookupType == 8
+        opening, closing = lookup.SubTable
+        for rule in lookup.SubTable:
+            assert rule.Format == 3 and rule.InputGlyphCount == 1
+            action, = rule.PosLookupRecord
+            assert action.SequenceIndex == 0
+            assert [action.LookupListIndex] == indices[source]
+        first = "F" if tag == "vchw" else "A"
+        assert opening.InputCoverage[0].glyphs == [first]
+        assert set(closing.InputCoverage[0].glyphs) == {"B", "C"}
+        before = set(opening.BacktrackCoverage[0].glyphs)
+        after = set(closing.LookAheadCoverage[0].glyphs)
+        assert before & set("ABCDEF") == {first, "B", "C", "D"}
+        assert after & set("ABCDEF") == set("BCD")
+        assert "G" in after - before
+        assert {"parenleft", "parenleft.case"} <= before - after
+        assert {"parenright", "parenright.case", "parenright.tf"} <= after - before
 
     def test_final_ss09_install_also_installs_retargeted_halt(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")

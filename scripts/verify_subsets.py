@@ -9,7 +9,8 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.variable_micro import ccmp_sequences, kana_pairs
-from webfont.variable import DEST, OUTPUT, plan
+from font.variable_yaku import PUNCTUATION_AXIS
+from webfont.variable import DEST, OUTPUT, plan, spacing_codepoints
 
 
 KNOWN_DIFFERENCES = {
@@ -56,7 +57,7 @@ def verify(source=OUTPUT, dest=DEST):
         sequences = ccmp_sequences(full)
         kana = kana_pairs(full)
         assert len(kana) == 82
-        rules = plan(supported, kana)
+        rules = plan(supported, kana, spacing_codepoints(full))
     winner = {cp: index for index, (_, points) in enumerate(rules) for cp in points}
     assert set(winner) == supported
     for (base, mark), cp in kana.items():
@@ -91,7 +92,7 @@ def verify(source=OUTPUT, dest=DEST):
         pairs = [(original.get_nominal_glyph(cp), part.get_nominal_glyph(cp)) for cp in selected]
         for w, size in product(range(100, 801, 100), (8, 14, 32)):
             for face in (original, part):
-                face.set_variations(dict(wght=w, opsz=size, YAKU=83))
+                face.set_variations({"wght": w, "opsz": size, PUNCTUATION_AXIS: 83})
             for seq, direction in product(clusters, ("ltr", "ttb")):
                 ref = cluster(original, seq, direction)
                 got = cluster(part, seq, direction)
@@ -103,7 +104,7 @@ def verify(source=OUTPUT, dest=DEST):
                 errors["bounds"] += original.get_glyph_extents(a) != part.get_glyph_extents(b)
             for y in (50, 83, 100):
                 for face in (original, part):
-                    face.set_variations(dict(wght=w, opsz=size, YAKU=y))
+                    face.set_variations({"wght": w, "opsz": size, PUNCTUATION_AXIS: y})
                 for cp, mode in product(vertical_points.intersection(selected), ("vert", "vhal", "ss09")):
                     errors["vertical"] += vertical(original, cp, mode) != vertical(part, cp, mode)
     print("ccmp sequences", len(sequences), "differing non-kana", sorted(other))
