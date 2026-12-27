@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 import pytest
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.ttLib import TTFont, newTable
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
@@ -71,6 +72,7 @@ from font.build import (
     TRACKING_IGNORE_CODEPOINTS,
 )
 from font.proportional import (
+    _install_contextual_spacing,
     _install_halt_feature,
     _install_ss09_punctuation_feature,
     _read_palt,
@@ -1012,6 +1014,49 @@ class TestPaltSymbolPolicy:
             for lookup in halt_lookups
             for subtable in lookup.SubTable
         )
+
+    @pytest.mark.parametrize("tag,source", [("chws", "halt"), ("vchw", "vhal")])
+    def test_contextual_spacing_shares_half_width_lookup(self, tag, source):
+        font = TTFont(_default_inter_static_path(FAMILIES["normal"], "Regular"))
+        chars = "（）。・！"
+        for subtable in font["cmap"].tables:
+            if subtable.isUnicode():
+                subtable.cmap.update(zip(map(ord, chars), "ABCDE"))
+        uvs = CmapSubtable.newSubtable(14)
+        uvs.platformID, uvs.platEncID, uvs.language = 0, 5, 0xFF
+        uvs.cmap = {}
+        uvs.uvsDict = {0xFE01: [(0x3002, "G")]}
+        font["cmap"].tables.append(uvs)
+        adjustments = {ord(c): (0, -50) for c in chars}
+        addOpenTypeFeaturesFromString(font, """
+            feature vert { sub A by F; } vert;
+            feature case { sub parenleft by parenleft.case; } case;
+            feature aalt { sub parenright from [parenright.case parenright.tf]; } aalt;
+        """, tables={"GSUB"})
+        _install_final_ss09_features(font, adjustments, adjustments, {"F": (0, -50)})
+
+        assert tag not in {r.FeatureTag for r in font["GPOS"].table.FeatureList.FeatureRecord}
+        _install_contextual_spacing(font, vertical=tag == "vchw")
+        table = _roundtrip(font)["GPOS"].table
+        indices = {r.FeatureTag: r.Feature.LookupListIndex for r in table.FeatureList.FeatureRecord}
+        lookup = table.LookupList.Lookup[indices[tag][0]]
+        assert lookup.LookupType == 8
+        opening, closing = lookup.SubTable
+        for rule in lookup.SubTable:
+            assert rule.Format == 3 and rule.InputGlyphCount == 1
+            action, = rule.PosLookupRecord
+            assert action.SequenceIndex == 0
+            assert [action.LookupListIndex] == indices[source]
+        first = "F" if tag == "vchw" else "A"
+        assert opening.InputCoverage[0].glyphs == [first]
+        assert set(closing.InputCoverage[0].glyphs) == {"B", "C"}
+        before = set(opening.BacktrackCoverage[0].glyphs)
+        after = set(closing.LookAheadCoverage[0].glyphs)
+        assert before & set("ABCDEF") == {first, "B", "C", "D"}
+        assert after & set("ABCDEF") == set("BCD")
+        assert "G" in after - before
+        assert {"parenleft", "parenleft.case"} <= before - after
+        assert {"parenright", "parenright.case", "parenright.tf"} <= after - before
 
     def test_final_ss09_install_also_installs_retargeted_halt(self):
         inter_path = _default_inter_static_path(FAMILIES["normal"], "Regular")

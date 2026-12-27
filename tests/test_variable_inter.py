@@ -12,7 +12,8 @@ from font.noto_master import MASTER
 from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
-from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan
+from font.variable_yaku import OUTPUT as YAKU
+from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan, spacing_codepoints
 from font.variable_micro import kana_pairs
 
 
@@ -183,9 +184,16 @@ def test_variable_webfont_output():
 
     original = TTFont(MICRO)
     source = hb.Font(hb.Face(MICRO.read_bytes()))
-    rules = plan(set(original.getBestCmap()), kana_pairs(original))
+    spacing = spacing_codepoints(original)
+    rules = plan(set(original.getBestCmap()), kana_pairs(original), spacing)
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
+    winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
+    assert set(map(ord, "、。（）「」・　：；")) <= spacing
+    owner = winner[ord("。")]
+    assert spacing <= rules[owner][1]
+    assert {winner[ord(c)] for c in "、。（）「」・　：；"} == {owner}
+    assert winner[ord("“")] == winner[ord("A")]
     for i, (text, points) in enumerate(rules):
         assert f"unicode-range:{text};" in css[i]
         assert "font-weight:100 800;" in css[i]
@@ -262,12 +270,19 @@ def test_static_equivalence(row):
             assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])
 
 
-@pytest.mark.parametrize("path", [OUTPUT, MICRO])
+@pytest.mark.parametrize("path", [OUTPUT, YAKU, MICRO])
 def test_merged_layout(path):
     reference = GRID[0][-1]
     if not (path.exists() and reference.exists()):
         pytest.skip("Build static and variable fonts first")
     with TTFont(reference) as static, TTFont(path) as font:
+        for face in (static, font):
+            tags = {r.FeatureTag for r in face["GPOS"].table.FeatureList.FeatureRecord}
+            contextual = {"chws", "vchw"}
+            if "fvar" in face and any(axis.axisTag == "YAKU" for axis in face["fvar"].axes):
+                assert contextual <= tags
+            else:
+                assert contextual.isdisjoint(tags)
         gdef = font["GDEF"].table
         assert gdef.VarStore.VarRegionList.RegionAxisCount == len(font["fvar"].axes)
         assert list(gdef.GlyphClassDef.classDefs.values()).count(3) == 149

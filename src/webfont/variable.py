@@ -35,7 +35,23 @@ def parse_range(text):
     return result
 
 
-def plan(supported, pairs=None):
+def spacing_codepoints(font):
+    """Collect codepoints for the input and context of our format 3 rules."""
+    gpos = font["GPOS"].table
+    glyphs = set()
+    for record in gpos.FeatureList.FeatureRecord:
+        if record.FeatureTag in {"chws", "vchw"}:
+            for index in record.Feature.LookupListIndex:
+                for rule in gpos.LookupList.Lookup[index].SubTable:
+                    contexts = rule.BacktrackCoverage + rule.InputCoverage + rule.LookAheadCoverage
+                    for coverage in contexts:
+                        glyphs.update(coverage.glyphs)
+    # Private-use alternates follow their base via GSUB subsetting.
+    return {cp for cp, name in font.getBestCmap().items()
+            if name in glyphs and unicodedata.category(chr(cp)) != "Co"}
+
+
+def plan(supported, pairs=None, spacing=frozenset()):
     japanese = web.parse_slicing_strategy(web.DEFAULT_GOOGLE_JAPANESE_SLICE)
     if len(japanese) != 120:
         raise ValueError("Review the Noto v57 range mapping before changing slices")
@@ -46,6 +62,12 @@ def plan(supported, pairs=None):
             for a, b in web.merge_codepoints_to_ranges(points)
         ]
         rules.append((", ".join(ranges), points & supported))
+    # Keep all contextual glyphs together in the last Japanese slice.
+    # Later script ranges retain priority for Latin kerning (e.g. “A).
+    text, points = rules[-1]
+    extra = (spacing & supported) - points
+    if extra:
+        rules[-1] = f"{text}, {web.format_unicode_range(extra)}", points | extra
     for text in SCRIPT_RANGES:
         rules.append((text, parse_range(text) & supported))
     remaining = supported.difference(*(points for _, points in rules))
@@ -85,7 +107,7 @@ def write_subset(task):
 def build(jobs=4, source=OUTPUT):
     dest = source.parent / "webfont"
     with TTFont(source) as font:
-        rules = plan(set(font.getBestCmap()), kana_pairs(font))
+        rules = plan(set(font.getBestCmap()), kana_pairs(font), spacing_codepoints(font))
         selectors = {
             u for table in font["cmap"].tables for u in getattr(table, "uvsDict", {})
         }

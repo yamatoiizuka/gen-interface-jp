@@ -85,8 +85,7 @@ WEIGHTS の各ウェイトに対して:
     palt 残差、縦組み form alternate は baseline vhal の全量を使う;
     optional spacing 無効時の縦組みは基本の全角ベタ組を維持
   → 同じ retarget 済み ss09 調整から GPOS halt / vhal を再生成し、Chromium の
-    CSS text-spacing-trim を横組み・縦組みの両方で有効化; chws / vchw は
-    意図的に生成しない
+    CSS text-spacing-trim を横組み・縦組みの両方で有効化
   → post-merge で U+200C、U+200D、U+FE00-U+FE0F に zero-width の
     default-ignorable 空 glyph を追加し、format 4 / format 12 cmap に載せる。
     Gen Interface JP に解決された絵文字兼用テキスト記号の直後に variation
@@ -170,7 +169,7 @@ inst に対して 4 つのサブパスを in-place で実行:
    `make_proportional` では `palt`, `vpal`, `halt`, `vhal`,
    `vkrn` を削除するが、final merge 後に `ss09` と同じ横・縦の調整から新しい
    `halt` / `vhal` を生成し、Chromium の CSS `text-spacing-trim` を両方向で
-   有効にする。`chws` と `vchw` は意図的に生成しない。`palt` / `vpal` も
+   有効にする。`chws` / `vchw` は yaku 版と Micro にだけ追加する。`palt` / `vpal` は
    公開し直さない。Adobe のメトリクス詰めは `palt` を持つフォントに必ず適用する
    ため、残差の `palt` があると Illustrator で約物が半角幅に固定され、可変版の
    YAKU 軸が効かなくなる。代償として、ちょうど 1em の約物しか詰めない
@@ -305,8 +304,19 @@ form は final cmap、unmapped vertical alternate は glyph 名 fallback で ret
 merge 後に行うため、保持していた残差 record も `SCALE` で換算し、live `ss09`
 alternate が光学スケール済みの Noto base と揃うようにする。retarget 済みの
 横・縦の値は GPOS SinglePos `halt` / `vhal` としても生成し、Chromium の CSS
-`text-spacing-trim` を両方の writing mode で有効にする。contextual `chws` /
-`vchw` は生成しない。
+`text-spacing-trim` を両方の writing mode で有効にする。
+
+Chromium は字形の外接矩形と送りから約物を分類する。YAKU 軸の途中で判定が
+切り替わると詰め量が急変するため、軸を追加する段階で yaku 版と Micro にだけ
+`chws` / `vchw` を入れる。ChainContextPos が隣の字に応じて詰める字を選び、
+送りに合わせて変化する `halt` / `vhal` の lookup を使う。U+2329 / U+232A と
+縦書き用互換文字を含む組が詰まるのも、この 2 版だけ。静的版と two-axis 版は
+Chromium の自動の詰めに任せる。静的版の分割 Web フォントで文脈規則を使うと、
+別ファイルに分かれた約物の組で詰めが外れる。
+
+Micro は入力と前後の文脈の Coverage から、縦字形の置換元を含めて符号位置を
+逆引きし、和文の最後のスライスにまとめる。欧文引用符などは英字との
+カーニングを保つため、従来どおり後続の欧文範囲を優先する。
 
 ## プロポーショナルメトリクス (`font/proportional.py`)
 
@@ -441,7 +451,8 @@ U+3094 と U+30F7〜U+30FA を加えると、5 組とも合成された。これ
 各 WOFF2 内の layout closure は `fontTools.subset` に任せる。
 この layout closure により final font の GSUB `ss09` と GPOS `halt` / `vhal` は
 該当 subset に保持され、出荷 webfont でも Chromium の `text-spacing-trim` が
-両 writing mode で有効になる。`chws` と `vchw` は引き続き存在しない。
+両 writing mode で有効になる。静的版には `chws` / `vchw` がなく、
+約物の詰めは Chromium の自動処理に任せる。
 サブセット WOFF2 の生成は `--jobs` に従う (デフォルトは CPU 数。Makefile も
 `WEBFONT_JOBS` の既定値は6)。fontTools の subset は pure Python のため
 スレッドでは GIL で直列化される。`jobs > 1` ではタスクを round-robin で分割し、
@@ -612,7 +623,9 @@ YAKU 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるた�
 
 macOS の Playwright WebKit 27.2 では Micro の縦組みは83%固定で、明示した
 `vhal` も効かなかった。Safari でも同様に行頭の詰めを含めて効かない前提で使う
-（実機 Safari は未測定）。Chromium は文脈と幅で `text-spacing-trim` の対象を選ぶ。
+（実機 Safari は未測定）。CSS では `chws` / `vchw` を明示せず、
+ブラウザの自動指定に任せる。横組みで `halt` と `chws`、縦組みで `vhal` と `vchw` を
+同時に明示すると、約物が二重に詰まることがある。
 縦組みで対象字をすべて詰めるには `vhal` を明示する。横組みの `vhal` は保証外。
 
 macOS の Chromium は既定の縦送りと上余白を使うため、Thin 以外では輪郭の yMax の
@@ -622,7 +635,9 @@ macOS の Chromium は既定の縦送りと上余白を使うため、Thin 以�
 ### Micro の分割
 
 `webfont.variable` は Google Fonts の日本語120範囲と欧文等4範囲の順序・重複を保ち、
-残りを8分割する。後の規則が優先される。Chromium は字形処理中も cmap 参照を制限するため、
+残りを8分割する。`chws` / `vchw` のルールが参照する字（入力と文脈）を
+最後の日本語スライスにまとめ、約物の文脈がフォントの切り替えで途切れないようにする。
+後の規則が優先される。Chromium は字形処理中も cmap 参照を制限するため、
 かな82組（ccmp 24、正規合成58）は基底の分割先の WOFF2 と `unicode-range` の両方に
 濁点・半濁点と符号化済みの合成字を入れる。053・061・119に計7件を追加する。
 結合文字のある分割先では GDEF のマーク分類を保つ。分割先をまたぐ合成やカーニングは保証できない。
@@ -705,7 +720,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 116 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 118 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
