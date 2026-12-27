@@ -8,10 +8,9 @@ from fontTools.varLib.iup import iup_delta
 
 from font.build import PALT_FEATURE_CHARS
 from font.noto_master import MASTER
-from font.variable_yaku import alternates
 from font.variable_inter import OUTPUT
 from font.variable_micro import OUTPUT as MICRO, kana_pairs
-from font.variable_yaku import OUTPUT as YAKU
+from font.variable_yaku import PUNCTUATION_AXIS, OUTPUT as PUNCTUATION_VF, alternates
 
 
 def inventory(path):
@@ -26,7 +25,7 @@ def inventory(path):
             tuples[key] += 1
             points[key] += sum(p is not None for p in term.coordinates[:-4])
             phantom[key] += sum(p is not None for p in term.coordinates[-4:])
-            if name in jp and ("opsz" in term.axes or "YAKU" in term.axes):
+            if name in jp and ("opsz" in term.axes or PUNCTUATION_AXIS in term.axes):
                 if "wght" in term.axes:
                     crosses.add(name)
                 g = font["glyf"][name]
@@ -96,7 +95,7 @@ def compare():
         values = []
         for y in (50, 83, 100):
             for font in (a, b):
-                font.set_variations(dict(opsz=o, wght=w, YAKU=y))
+                font.set_variations({"opsz": o, "wght": w, PUNCTUATION_AXIS: y})
             diffs = [b.get_glyph_h_advance(i) - a.get_glyph_h_advance(i)
                      for i in range(a.face.glyph_count)]
             if o == 8:
@@ -119,6 +118,6 @@ def compare():
 
 
 if __name__ == "__main__":
-    for path in (MASTER, OUTPUT, YAKU, MICRO):
+    for path in (MASTER, OUTPUT, PUNCTUATION_VF, MICRO):
         inventory(path)
     compare()

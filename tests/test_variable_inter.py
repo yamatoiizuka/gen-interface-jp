@@ -12,7 +12,7 @@ from font.noto_master import MASTER
 from font.variable import GRID, location, noto_positions, weight_map
 from font.variable_direct import direct_grid, master_path, MASTERS
 from font.variable_inter import OUTPUT
-from font.variable_yaku import OUTPUT as YAKU
+from font.variable_yaku import PUNCTUATION_AXIS, OUTPUT as PUNCTUATION_VF
 from webfont.variable import DEST, OUTPUT as MICRO, parse_range, plan, spacing_codepoints
 from font.variable_micro import kana_pairs
 
@@ -270,7 +270,29 @@ def test_static_equivalence(row):
             assert a["glyf"][n].getCoordinates(a["glyf"]) == b["glyf"][n].getCoordinates(b["glyf"])
 
 
-@pytest.mark.parametrize("path", [OUTPUT, YAKU, MICRO])
+@pytest.mark.parametrize("path", [OUTPUT, PUNCTUATION_VF, MICRO])
+def test_axis_metadata(path):
+    if not path.exists():
+        pytest.skip("Build variable fonts first")
+    with TTFont(path) as font:
+        expected = ["wght", "opsz"]
+        if path != OUTPUT:
+            expected.append("PNWD")
+        axes = font["fvar"].axes
+        records = font["STAT"].table.DesignAxisRecord.Axis
+        assert [a.axisTag for a in axes] == expected
+        assert [r.AxisTag for r in records] == expected
+        assert list(font["avar"].segments) == expected
+        if path != OUTPUT:
+            assert (axes[-1].minValue, axes[-1].defaultValue, axes[-1].maxValue) == (50, 83, 100)
+        names = [("Weight", "太さ"), ("Optical size", "オプティカルサイズ"), ("Punctuation Width", "約物幅")]
+        for axis, record, (english, japanese) in zip(axes, records, names):
+            for name_id in (axis.axisNameID, record.AxisNameID):
+                assert str(font["name"].getName(name_id, 3, 1, 0x409)) == english
+                assert str(font["name"].getName(name_id, 3, 1, 0x411)) == japanese
+
+
+@pytest.mark.parametrize("path", [OUTPUT, PUNCTUATION_VF, MICRO])
 def test_merged_layout(path):
     reference = GRID[0][-1]
     if not (path.exists() and reference.exists()):
@@ -279,7 +301,7 @@ def test_merged_layout(path):
         for face in (static, font):
             tags = {r.FeatureTag for r in face["GPOS"].table.FeatureList.FeatureRecord}
             contextual = {"chws", "vchw"}
-            if "fvar" in face and any(axis.axisTag == "YAKU" for axis in face["fvar"].axes):
+            if "fvar" in face and any(axis.axisTag == PUNCTUATION_AXIS for axis in face["fvar"].axes):
                 assert contextual <= tags
             else:
                 assert contextual.isdisjoint(tags)

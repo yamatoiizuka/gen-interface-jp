@@ -8,7 +8,7 @@ Install site dependencies with `npm ci --prefix site` before building the site.
 | --- | --- |
 | `make masters` | Compatible Inter/Noto grid and adjusted Japanese master |
 | `make font` | Sixteen static TTFs in `dist/ttf/` |
-| `make variable` | Two-axis, YAKU and Micro TTFs and WOFF2s in `dist/variable/` |
+| `make variable` | Two-axis, PNWD and Micro TTFs and WOFF2s in `dist/variable/` |
 | `make variable-webfont` | Micro CSS and 132 slices in `dist/variable/micro/webfont/` |
 | `make preview` | Static TTFs and `site/dist/` |
 | `make webfont` | Static webfont package input in `dist/webfont/gen-interface-jp/` |

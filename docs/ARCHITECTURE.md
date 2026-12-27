@@ -35,7 +35,7 @@ Noto Sans JP Variable
    body glyphs. Outside this set, U+FB01 and U+FB03 differ by up to two units.
 4. `font.variable_inter` replaces the Japanese outlines, metrics and gvar
    data in the direct Inter grid with the adjusted master. See [axes and
-   interpolation](#axes-and-interpolation), [vertical YAKU](#vertical-yaku)
+   interpolation](#axes-and-interpolation), [vertical PNWD](#vertical-pnwd)
    and [verification](#verification).
 
 ```
@@ -177,10 +177,10 @@ Four sub-passes, all in-place on the inst:
    `palt`, `vpal`, `halt`, `vhal`, and `vkrn`. After the final merge, fresh
    `halt` and `vhal` features are synthesized from the same horizontal and
    vertical adjustments as `ss09` so Chromium can apply CSS
-   `text-spacing-trim` in both flows. Only the yaku and Micro builds add
+   `text-spacing-trim` in both flows. Only the PNWD and Micro builds add
    `chws` and `vchw`. The build does not re-expose `palt` or `vpal`. Adobe's metrics
    kerning applies `palt` to every font that carries it, so a residual `palt`
-   would pin the yakumono to half width in Illustrator and make the YAKU axis
+   would pin the yakumono to half width in Illustrator and make the PNWD axis
    of the variable fonts inert. The cost is that Illustrator's built-in
    mojikumi sets, which only trim marks that are exactly 1em wide, add their
    aki on top of the 0.81em yakumono (about 1.31em); set mojikumi to なし or
@@ -326,8 +326,8 @@ are also installed as GPOS SinglePos `halt` and `vhal` features so Chromium's
 CSS `text-spacing-trim` activates in either writing mode.
 
 Chromium classifies punctuation by glyph bounds and advance. Its decision
-can change partway along YAKU, causing a sudden jump in spacing. Only the
-yaku and Micro builds add `chws` and `vchw` when installing that axis.
+can change partway along PNWD, causing a sudden jump in spacing. Only the
+PNWD and Micro builds add `chws` and `vchw` when installing that axis.
 Their ChainContextPos rules select a mark from its context and reuse
 `halt` or `vhal` as its advance varies. This also trims pairs involving
 U+2329, U+232A and vertical compatibility forms only in these builds.
@@ -572,7 +572,7 @@ CSS (103,351 bytes, 30,688 with gzip level 9). Compressed sizes can vary.
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
 | two-axis | 13,401,436 | 5,646,628 |
-| yaku | 13,571,592 | 5,652,596 |
+| PNWD | 13,571,592 | 5,652,596 |
 | micro | 13,755,780 | 5,679,440 |
 | micro/webfont | — | 8,861,168 |
 
@@ -586,7 +586,7 @@ body {
   font-family: "Gen Interface JP VF", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14, "YAKU" 83;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
 
@@ -595,8 +595,15 @@ body {
 | Axis | Range | Default |
 | --- | --- | ---: |
 | `wght` | 100–800 | 100 (Thin) |
-| `opsz` | 14–32 in two-axis and YAKU, 8–32 in Micro | 14 |
-| `YAKU` | 50–100 in YAKU and Micro | 83 |
+| `opsz` | 14–32 in two-axis and PNWD, 8–32 in Micro | 14 |
+| `PNWD` | 50–100 in PNWD and Micro | 83 |
+
+OpenType uses “width” for a glyph’s advance, as in `halt` (Alternate Half Widths).
+The tag `PNWD` stands for Punctuation Width and avoids the initial Y common
+in custom axes for vertical dimensions, such as `YOPQ` and `YTLC`.
+Every axis carries an English and a Japanese display name: Weight / 太さ,
+Optical size / オプティカルサイズ and Punctuation Width / 約物幅. Applications
+that show localized axis names (Illustrator does) pick the one for their UI language.
 
 At 2048 UPM the file opens at Thin. STAT marks Regular (400) as standard.
 The eight named weights use HarfBuzz’s normalized `fvar` coordinates as
@@ -606,7 +613,7 @@ Both scripts clamp at the weight limits. Japanese outlines and vertical
 phantom points use one Thin-to-Black weight delta. The top point is
 `yMax + tsb`, the bottom point one vertical advance below it.
 
-Horizontal YAKU varies 42 characters via HVAR and the horizontal gvar
+Horizontal PNWD varies 42 characters via HVAR and the horizontal gvar
 phantoms. At 83 it preserves optical tracking. At 50 and 100 the widths
 stay at 0.5em and 1em across optical sizes. 〒＃＄＆＊￥ keep Gen spacing.
 Below 14, Micro adds only Japanese horizontal tracking, reaching 27 or 40
@@ -614,43 +621,43 @@ units at 8 depending on the spacing class. Latin stays at 14.
 
 For axis control leave optional spacing features off. `palt` and `vpal` are
 intentionally absent: Adobe's metrics kerning applies `palt` whenever a font
-has it, which would force the half-width form and override YAKU. Use `ss09`
+has it, which would force the half-width form and override PNWD. Use `ss09`
 for an explicit half-width form. Between knots,
 coordinate quantization or separate rounding of advances and GPOS adjustments
 can produce a one-unit difference.
 
-### Vertical YAKU
+### Vertical PNWD
 
 Static faces use full vertical advances. For the 44 glyphs covered by
-`vhal` and their `vert` mappings, YAKU and Micro scale the 1894-unit body
-and retain optical tracking. The advance is `1894 × YAKU / 100 + T`.
+`vhal` and their `vert` mappings, PNWD and Micro scale the 1894-unit body
+and retain optical tracking. The advance is `1894 × PNWD / 100 + T`.
 At 50 / 83 / 100 this gives 964 / 1589 / 1911 at opsz 8 and 14 (T = 17)
 and 947 / 1572 / 1894 at 32 (T = 0). The five 2048-unit marks including
 U+2027 also lose up to 947 units, giving 1101 / 1726 / 2048.
 
-Multiply both static `vhal` adjustments by `(100 − YAKU) / 50`. At the
+Multiply both static `vhal` adjustments by `(100 − PNWD) / 50`. At the
 default 83, the horizontal rounding helper and scale of 0.34 give a
 322-unit cut. Opening marks move up 322 units, closing marks and stops
 stay put, and centered marks move up 161. The default is baked into
-`vmtx`. GPOS `vert` interpolates differences on either side of YAKU 83.
+`vmtx`. GPOS `vert` interpolates differences on either side of PNWD 83.
 Optical tracking stays in `vmtx` and VVAR. Neither VVAR nor vertical gvar
-phantoms depend on YAKU. The `vhal` lookup supplies the remaining cut,
+phantoms depend on PNWD. The `vhal` lookup supplies the remaining cut,
 including when Chromium selects a glyph for `text-spacing-trim`. The
 `ss09` copies already carry the static adjustments.
 
-Vertical coverage follows static `vhal`. Only horizontal YAKU affects
-！？；＂＇＾｀. Only vertical YAKU affects U+2027, U+2329/U+232A, U+FF5C
+Vertical coverage follows static `vhal`. Only horizontal PNWD affects
+！？；＂＇＾｀. Only vertical PNWD affects U+2027, U+2329/U+232A, U+FF5C
 and the covered vertical forms in U+FE10–FE48. With `vert` off, the
-unsubstituted ・ keeps an advance of 1589 at opsz 14 across YAKU.
+unsubstituted ・ keeps an advance of 1589 at opsz 14 across PNWD.
 
-In the YAKU and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
+In the PNWD and Micro builds, `vhal` assumes GPOS `vert` has already adjusted the default.
 Without it, the residual alone misses half height away from 83.
 The two lookups round separately. At 66.5 HarfBuzz can differ from
 static `vhal` by one unit in both advance and vertical position
 (965 instead of 964 for （ at 400/14). The two lookups share the same
-negative and positive YAKU regions in GDEF.
+negative and positive PNWD regions in GDEF.
 
-For eight horizontal YAKU characters without vertical alternates, `vert`
+For eight horizontal PNWD characters without vertical alternates, `vert`
 and `vrt2` select fixed-width copies with averaged horizontal phantom
 deltas to keep the glyphs centered.
 

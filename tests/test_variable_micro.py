@@ -7,7 +7,7 @@ from fontTools.ttLib import TTFont
 
 from font.build import PALT_FEATURE_CHARS
 from font.variable_micro import OUTPUT, SOURCE, ccmp_sequences, kana_pairs
-from font.variable_yaku import PUNCTUATION, alternates
+from font.variable_yaku import PUNCTUATION, PUNCTUATION_AXIS, alternates
 
 pytestmark = pytest.mark.skipif(
     not (OUTPUT.exists() and SOURCE.exists()), reason="Build font.variable_micro first"
@@ -57,7 +57,7 @@ def test_ss09_preserves_variant_spacing():
 
     for weight in range(100, 801, 100):
         for yaku in (50, 83, 100):
-            vf.set_variations(dict(wght=weight, opsz=8, YAKU=yaku))
+            vf.set_variations({"wght": weight, "opsz": 8, PUNCTUATION_AXIS: yaku})
             assert horizontal_metrics(vf, sequences, ss09=True) == horizontal_metrics(
                 vf, sequences, ss09=False)
 
@@ -70,11 +70,11 @@ def test_horizontal_ss09_matches_halt():
 
     for weight in range(100, 801, 100):
         for size in range(8, 33):
-            vf.set_variations(dict(wght=weight, opsz=size, YAKU=83))
+            vf.set_variations({"wght": weight, "opsz": size, PUNCTUATION_AXIS: 83})
             expected = measure("ss09")
             assert measure("halt") == expected, (weight, size)
             for yaku in (50, 66.5, 91.5, 100):
-                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                vf.set_variations({"wght": weight, "opsz": size, PUNCTUATION_AXIS: yaku})
                 assert measure("ss09") == expected
                 # The GPOS correction and advance round separately.
                 for (aw, x), (bw, y) in zip(measure("halt"), expected, strict=True):
@@ -101,7 +101,7 @@ def test_micro_tracking():
     for weight in range(100, 801, 100):
         for yaku in (50, 83, 100):
             def measure(opsz):
-                vf.set_variations({"wght": weight, "opsz": opsz, "YAKU": yaku})
+                vf.set_variations({"wght": weight, "opsz": opsz, PUNCTUATION_AXIS: yaku})
                 return {
                     char: (vf.get_glyph_h_advance(gid), vf.get_glyph_extents(gid))
                     for char in (*PUNCTUATION, *"日漢字あいうカナ　〰", *map(chr, range(32, 127)))
@@ -132,7 +132,7 @@ def test_halt_keeps_micro_tracking_across_yaku():
             coords = {"wght": weight, "opsz": opsz}
             expected = shape_halt(vf, coords)
             for yaku in (50, 100):
-                got = shape_halt(vf, {**coords, "YAKU": yaku})
+                got = shape_halt(vf, {**coords, PUNCTUATION_AXIS: yaku})
                 for char, (advance, ink) in expected.items():
                     assert abs(got[char][0] - advance) <= 1
                     assert abs(got[char][1] - ink) <= 2
@@ -147,13 +147,13 @@ def test_clamping_and_halt_at_all_knots(path):
         for w in range(100, 801, 100):
             widths = []
             for y in (50, 83, 100):
-                font.set_variations(dict(wght=w, opsz=o, YAKU=y))
+                font.set_variations({"wght": w, "opsz": o, PUNCTUATION_AXIS: y})
                 widths.append(halt(font))
             assert len(set(widths)) == 1
         for w, outside in ((100, 50), (800, 900)):
             for y in (50, 83, 100):
                 def measure(weight):
-                    font.set_variations(dict(wght=weight, opsz=o, YAKU=y))
+                    font.set_variations({"wght": weight, "opsz": o, PUNCTUATION_AXIS: y})
                     return [(font.get_glyph_h_advance(g), font.get_glyph_extents(g))
                             for g in map(font.get_nominal_glyph, map(ord, "東あ。Aa"))]
                 assert measure(w) == measure(outside)
@@ -171,7 +171,7 @@ def test_vertical_centering():
     for weight in (100, 400, 800):
         for size in (8, 14, 32):
             for yaku in (50, 83, 100):
-                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                vf.set_variations({"wght": weight, "opsz": size, PUNCTUATION_AXIS: yaku})
                 buf = hb.Buffer()
                 buf.add_str(text)
                 buf.direction, buf.script, buf.language = "ttb", "hani", "ja"

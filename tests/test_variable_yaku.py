@@ -1,11 +1,11 @@
-"""Check the optional YAKU profile against the original two-axis VF."""
+"""Check the optional PNWD profile against the original two-axis VF."""
 
 import pytest
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
 from font.build import PALT_FEATURE_CHARS
-from font.variable_yaku import DEFAULT, OUTPUT, PUNCTUATION, SOURCE
+from font.variable_yaku import DEFAULT, OUTPUT, PUNCTUATION, PUNCTUATION_AXIS, SOURCE
 
 pytestmark = pytest.mark.skipif(
     not (OUTPUT.exists() and SOURCE.exists()), reason="Build font.variable_yaku first"
@@ -16,7 +16,7 @@ def test_yaku_default():
     base = hb.Font(hb.Face(SOURCE.read_bytes()))
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
     axis = vf.face.axis_infos[-1]
-    assert (axis.tag, axis.min_value, axis.default_value, axis.max_value) == ("YAKU", 50, 83, 100)
+    assert (axis.tag, axis.min_value, axis.default_value, axis.max_value) == (PUNCTUATION_AXIS, 50, 83, 100)
     assert len(PUNCTUATION) == 42
     assert base.face.glyph_count + 8 == vf.face.glyph_count
     for opsz in (14, 32):
@@ -36,7 +36,7 @@ def test_yaku_spacing():
     for weight in range(100, 801, 100):
         for opsz in (14, 23, 32):
             def measure(value):
-                vf.set_variations({"wght": weight, "opsz": opsz, "YAKU": value})
+                vf.set_variations({"wght": weight, "opsz": opsz, PUNCTUATION_AXIS: value})
                 return {
                     char: (vf.get_glyph_h_advance(gid), vf.get_glyph_extents(gid))
                     for char in (*PALT_FEATURE_CHARS, "A", ".", "日")
@@ -64,7 +64,7 @@ def test_yaku_changes_only_horizontal_phantoms():
         cmap = vf.getBestCmap()
         for char in PUNCTUATION:
             tuples = vf["gvar"].variations[cmap[ord(char)]]
-            yaku = [t for t in tuples if "YAKU" in t.axes]
+            yaku = [t for t in tuples if PUNCTUATION_AXIS in t.axes]
             assert len(yaku) == 4
             for t in yaku:
                 assert not any(t.coordinates[:-4])
@@ -96,7 +96,7 @@ def test_halt_is_independent_of_yaku():
             expected = shape_halt(base, coords)
             assert shape_halt(vf, coords) == expected
             for yaku in (50, 66.5, 91.5, 100):
-                got = shape_halt(vf, {**coords, "YAKU": yaku})
+                got = shape_halt(vf, {**coords, PUNCTUATION_AXIS: yaku})
                 for char, (advance, ink) in expected.items():
                     # The advance and each ink edge round independently.
                     assert abs(got[char][0] - advance) <= 1
@@ -138,7 +138,7 @@ def test_vertical_tracking_survives_body_scaling(weight):
     vf = hb.Font(hb.Face(OUTPUT.read_bytes()))
     for size, full in ((14, 1911), (32, 1894)):
         for yaku in (50, 60, 66.5, 70, 83, 90, 100):
-            vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+            vf.set_variations({"wght": weight, "opsz": size, PUNCTUATION_AXIS: yaku})
             half_offsets = []
             for features in ({}, {"vhal": True}, {"ss09": True}, {"ss09": True, "vhal": True}):
                 buf = hb.Buffer()
@@ -183,7 +183,7 @@ def test_vertical_body_position():
                     reference[cluster] = pos.y_offset, value.YPlacement
             assert any(shift for _, shift in reference.values())
             for yaku in (50, 66.5, 83, 100):
-                vf.set_variations(dict(wght=weight, opsz=size, YAKU=yaku))
+                vf.set_variations({"wght": weight, "opsz": size, PUNCTUATION_AXIS: yaku})
                 positions = shape(vf)
                 for cluster, (origin, shift) in reference.items():
                     _, pos = positions[cluster]

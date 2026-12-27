@@ -10,7 +10,8 @@ from font.build import RUNTIME_PALT_BASE_SCALE, _vertical_body_glyphs
 from font.noto_master import MASTER
 from font.variable import GRID, VF, location, noto_positions
 from font.variable_micro import OUTPUT as MICRO
-from font.variable_yaku import OUTPUT as YAKU, position_values, substitution_tables
+from font.variable_yaku import (OUTPUT as PUNCTUATION_VF, PUNCTUATION_AXIS,
+                                position_values, substitution_tables)
 
 
 def shaped(font, chars, feature):
@@ -67,12 +68,12 @@ def verify_grid(source):
                     value = vhal[base]
                     ends[n] = height, height + value.YAdvance, value.YPlacement
                 endpoints[weight, family["interOpsz"]] = ends
-        axis = [a.axisTag for a in font["fvar"].axes].index("YAKU")
+        axis = [a.axisTag for a in font["fvar"].axes].index(PUNCTUATION_AXIS)
         for region in font["VVAR"].table.VarStore.VarRegionList.Region:
             assert region.VarRegionAxis[axis].PeakCoord == 0
         for name in names:
             for term in font["gvar"].variations[name]:
-                if "YAKU" in term.axes:
+                if PUNCTUATION_AXIS in term.axes:
                     assert not any(term.coordinates[-2:]), name
     vf = hb.Font(hb.Face(data.getvalue()))
     reference = hb.Font(hb.Face(VF.read_bytes()))
@@ -81,7 +82,7 @@ def verify_grid(source):
     locations = list(product((100, 400, 800), (8, 14, 32), (50, 60, 66.5, 70, 83, 90, 100)))
     for w, o, y in locations:
         reference.set_variations(dict(wght=w, opsz=o))
-        vf.set_variations(dict(wght=w, opsz=o, YAKU=y))
+        vf.set_variations({"wght": w, "opsz": o, PUNCTUATION_AXIS: y})
         for mode in ("vert", "vhal", "ss09", "ss09 vhal"):
             rows = shaped(vf, codes, mode)
             for n, gid, (target, dx, ay, dy) in zip(names, reference_ids, rows, strict=True):
@@ -103,7 +104,7 @@ def verify_grid(source):
                     assert -ay == half
                 if fraction == 0:
                     assert -ay == height
-    print(source, "max advance error by mode and YAKU", dict(advance_errors))
+    print(source, f"max advance error by mode and {PUNCTUATION_AXIS}", dict(advance_errors))
     print(source, len(names), "x", len(locations), dict(maxima))
 
 
@@ -113,7 +114,7 @@ def verify(source):
         copies = {vf.getGlyphID(dst): vf.getGlyphID(src)
                   for mapping in substitution_tables(vf, {"vert"})
                   for src, dst in mapping.items() if dst == src + ".vert" and dst not in names}
-        # Raw metrics always include the 83% base, even at YAKU 100.
+        # Raw metrics always include the 83% base, even at PNWD 100.
         cuts = {}
         if source != VF:
             with TTFont(VF) as base:
@@ -152,9 +153,9 @@ def verify(source):
         # At 100 the vertical advance is static. Compare horizontal
         # centering at 83, where horizontal spacing matches the static face.
         if source != VF:
-            variable.set_variations(dict(location(family, w), YAKU=100))
+            variable.set_variations({**location(family, w), PUNCTUATION_AXIS: 100})
             full = shaped(variable, chars, "vert")
-            variable.set_variations(dict(location(family, w), YAKU=83))
+            variable.set_variations({**location(family, w), PUNCTUATION_AXIS: 83})
         offsets = {}
         for feature in ("vert", "vhal", "ss09"):
             a = shaped(variable, chars, feature)
@@ -182,7 +183,7 @@ def verify(source):
 
 
 if __name__ == "__main__":
-    for source in (YAKU, MICRO):
+    for source in (PUNCTUATION_VF, MICRO):
         verify_grid(source)
-    if sum(verify(source) for source in (VF, YAKU, MICRO)):
+    if sum(verify(source) for source in (VF, PUNCTUATION_VF, MICRO)):
         raise SystemExit(1)

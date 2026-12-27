@@ -117,7 +117,7 @@ Normal の両端で輪郭が一致し、中間ウェイトと整数移動を使�
 uv sync --frozen --extra dev
 npm ci --prefix site
 make preview  # 静的版16本とサイトを生成
-make variable # 2軸版・YAKU・Micro の TTF と WOFF2 を生成
+make variable # 2軸版・PNWD・Micro の TTF と WOFF2 を生成
 make variable-webfont  # 可変版に加えて Micro の CSS と132分割版を生成
 make font     # dist/ttf/ にフォントを生成
 make site     # サイトをビルド (site/dist/)
