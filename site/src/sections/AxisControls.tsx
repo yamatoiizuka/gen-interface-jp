@@ -1,11 +1,11 @@
-import { HAS_VARIABLE, HAS_YAKU, MIN_OPSZ } from "../config";
+import { HAS_VARIABLE, HAS_PNWD, MIN_OPSZ } from "../config";
 import type { useAxes } from "../useAxes";
 import { DISPLAY, STOPS, WEIGHT_NAMES } from "../variable";
 import { Slider } from "./Slider";
 
 export function AxisControls({ controls }: { controls: ReturnType<typeof useAxes> }) {
   const { variable, setVariable, warmAlternative, values, display, change } = controls;
-  const { wght, opsz, yaku } = values;
+  const { wght, opsz, pnwd } = values;
   return (
     <>
       {HAS_VARIABLE && (
@@ -40,16 +40,16 @@ export function AxisControls({ controls }: { controls: ReturnType<typeof useAxes
         pillLabels={["Normal", "Display"]}
         onChange={(v) => change("opsz", v)}
       />
-      {HAS_VARIABLE && HAS_YAKU && (
+      {HAS_VARIABLE && HAS_PNWD && (
         <Slider
-          kind="YAKU"
+          kind="pnwd"
           min={50}
           max={100}
-          stops={STOPS.YAKU}
+          stops={STOPS.PNWD}
           variable={variable}
-          value={yaku}
-          label={variable ? String(yaku) : "Gen"}
-          onChange={(v) => change("yaku", v)}
+          value={pnwd}
+          label={variable ? String(pnwd) : "Gen"}
+          onChange={(v) => change("pnwd", v)}
         />
       )}
     </>

@@ -24,17 +24,17 @@ the [Micro preview](../docs/ARCHITECTURE.md#micro-subsets). Vite serves the gene
 and its referenced WOFF2 files to `site/dist/variable/`. Running Vite directly
 without these assets leaves the static CDN examples available.
 
-Reading and Web Fonts each start at wght 400, opsz 14 and YAKU 83.
+Reading and Web Fonts each start at wght 400, opsz 14 and PNWD 83.
 In static mode, use the arrow keys or drag to choose one of eight weights
-(100–800) and switch between Normal (14) and Display (32). YAKU stays at
+(100–800) and switch between Normal (14) and Display (32). PNWD stays at
 Gen (83). Check Variable for integer steps across wght 100–800, opsz 8–32
-and YAKU 50–100. Switching back to static preserves the precise values.
+and PNWD 50–100. Switching back to static preserves the precise values.
 Below opsz 14 only Japanese tracking expands. Open `/#variable` to start
 Reading in Variable mode. Web Fonts updates its sample and CSS together.
 Type Tester keeps its Normal/Display selector and continuous size slider.
 
 Without the variable assets, only the static weight and optical size
-controls appear. YAKU requires a font with that axis. Reload Vite after
+controls appear. PNWD requires a font with that axis. Reload Vite after
 regenerating the fonts.
 
 ## Development

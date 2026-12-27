@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { nearest } from "../variable";
 
 type Props = {
-  kind: "size" | "wght" | "opsz" | "YAKU";
+  kind: "size" | "wght" | "opsz" | "pnwd";
   value: number;
   min: number;
   max: number;
@@ -32,7 +32,7 @@ export function Slider({
 }: Props) {
   const axisLabel = {
     size: "Font size",
-    YAKU: "Punctuation width (YAKU)",
+    pnwd: "Punctuation width (PNWD)",
     wght: "Font weight",
     opsz: "Optical size",
   }[kind];

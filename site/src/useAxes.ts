@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { HAS_VARIABLE } from "./config";
 import { usePreviewFont } from "./usePreviewFont";
-import { DEFAULT_YAKU, DISPLAY, nearest, NORMAL, STOPS, variableStyle, VF_FAMILY } from "./variable";
+import { DEFAULT_PNWD, DISPLAY, nearest, NORMAL, STOPS, variableStyle, VF_FAMILY } from "./variable";
 
 export function useAxes(startVariable = false) {
   const [variable, setVariable] = useState(HAS_VARIABLE && startVariable);
-  const [axes, setAxes] = useState({ wght: 400, opsz: NORMAL, yaku: DEFAULT_YAKU });
+  const [axes, setAxes] = useState({ wght: 400, opsz: NORMAL, pnwd: DEFAULT_PNWD });
   // Snap only the displayed values, keeping precise settings across mode changes.
   const staticWeight = nearest(STOPS.wght, axes.wght);
   const staticOpsz = nearest(STOPS.opsz, axes.opsz);
   const display = staticOpsz === DISPLAY;
   const staticFamily = display ? "Gen Interface JP Display" : "Gen Interface JP";
   const family = variable ? VF_FAMILY : staticFamily;
-  const values = variable ? axes : { wght: staticWeight, opsz: staticOpsz, yaku: DEFAULT_YAKU };
+  const values = variable ? axes : { wght: staticWeight, opsz: staticOpsz, pnwd: DEFAULT_PNWD };
   const { ref, shown, warm } = usePreviewFont(family, values.wght);
   const previewStyle = shown.family === VF_FAMILY
     ? variableStyle(axes)

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { APP_VERSION, HAS_VARIABLE, HAS_YAKU } from "../config";
+import { APP_VERSION, HAS_VARIABLE, HAS_PNWD } from "../config";
 import { useAxes } from "../useAxes";
 import { STOPS, WEIGHT_NAMES } from "../variable";
 import { AxisControls } from "./AxisControls";
@@ -119,7 +119,7 @@ function CssRule({
   weight,
   weightName,
   opsz,
-  yaku,
+  pnwd,
 }: {
   selector: ReactNode;
   family: string;
@@ -129,7 +129,7 @@ function CssRule({
   // revealed while the slider is hovered or being dragged.
   weightName?: string;
   opsz?: number;
-  yaku?: number;
+  pnwd?: number;
 }) {
   return (
     <>
@@ -165,10 +165,10 @@ function CssRule({
             <Tok type="prop">font-variation-settings</Tok>
             <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
             <Tok type="value" hl="weight">{String(opsz)}</Tok>
-            {yaku !== undefined && (
+            {pnwd !== undefined && (
               <>
-                <Tok type="punct">, </Tok><Tok type="string">{'"YAKU"'}</Tok>{" "}
-                <Tok type="value" hl="weight">{String(yaku)}</Tok>
+                <Tok type="punct">, </Tok><Tok type="string">{'"PNWD"'}</Tok>{" "}
+                <Tok type="value" hl="weight">{String(pnwd)}</Tok>
               </>
             )}
             <Tok type="punct">;</Tok>
@@ -334,7 +334,7 @@ export function Variations() {
                 family={family}
                 weight={axes.wght}
                 opsz={axes.opsz}
-                yaku={HAS_YAKU ? axes.yaku : undefined}
+                pnwd={HAS_PNWD ? axes.pnwd : undefined}
               />
             )}
             {!variable && !display && (
