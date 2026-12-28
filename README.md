@@ -126,9 +126,9 @@ make serve    # Local dev server for the site
 ```
 
 `make site` and `make serve` build the [variable web fonts](docs/ARCHITECTURE.md#build-and-use) first.
-On the local site and GitHub Pages, Reading and Web Fonts switch between
-published static fonts from jsDelivr and bundled variable subsets.
-Use the sliders to adjust `wght`, `opsz` and `PNWD` in Variable mode.
+On the local site and GitHub Pages, Reading and Web Fonts offer three choices.
+Normal and Display use the published static fonts from jsDelivr.
+Choose Variable to adjust `wght`, `opsz` and `PNWD` in the bundled variable font.
 
 For webfont subsetting, release packaging, tests, npm publishing, and the full command list, see the "Commands" section in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

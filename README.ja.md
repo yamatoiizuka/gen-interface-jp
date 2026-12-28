@@ -125,8 +125,8 @@ make serve    # サイトのローカル開発サーバー
 ```
 
 `make site` と `make serve` は先に[可変版の Web フォント](docs/ARCHITECTURE.ja.md#生成と配信)を生成します。
-ローカルと GitHub Pages の Reading と Web Fonts では、jsDelivr で公開中の静的版とサイトに同梱した可変版を切り替えられます。
-Variable をオンにすると、スライダーで `wght`・`opsz`・`PNWD` を調整できます。
+ローカルと GitHub Pages の Reading と Web Fonts では、Normal・Display・Variable の3つから選べます。
+Normal と Display は jsDelivr で公開中の静的版を使います。Variable ではサイトに同梱した可変版の `wght`・`opsz`・`PNWD` をスライダーで調整できます。
 
 webfont サブセット化、リリース梱包、テスト、npm 公開などの全コマンドは [`docs/ARCHITECTURE.ja.md`](docs/ARCHITECTURE.ja.md) の「コマンド」を参照してください。
 

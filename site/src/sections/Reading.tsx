@@ -40,7 +40,7 @@ export function Reading() {
       <div className="reading__body">
         <div className="controls">
           <hr className="controls__rule" />
-          <AxisControls controls={controls} />
+          <AxisControls section="Reading" controls={controls} />
         </div>
 
         <div className="reading__rows" ref={ref}>

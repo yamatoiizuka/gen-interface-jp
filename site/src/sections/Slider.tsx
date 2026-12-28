@@ -1,4 +1,5 @@
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
+import type { FontMode } from "../useAxes";
 import { nearest } from "../variable";
 
 type Props = {
@@ -7,42 +8,106 @@ type Props = {
   min: number;
   max: number;
   stops?: number[];
-  variable?: boolean;
+  mode?: FontMode;
   onChange: (value: number) => void;
   label: string;
   pillLabels?: string[];
 };
 
-const POINT_COUNT = 144;
+// Keep the Normal → Display cruising speed and spend a little longer stopping.
+const MS_PER_PERCENT = 320 / 75;
+const EXTRA_STOP_MS = 60;
 
-// Each point travels between its nearest static stop and its own slot on the line.
+function slideThumb(thumb: HTMLSpanElement, from: number, to: number) {
+  const distance = Math.abs(to - from);
+  // Ease over the last 6% of the track, keeping a linear start even for short snaps.
+  const easeDistance = Math.min(6, distance * 0.6);
+  const cruiseMs = (distance - easeDistance) * MS_PER_PERCENT;
+  const easeMs = easeDistance * MS_PER_PERCENT + EXTRA_STOP_MS;
+  const duration = cruiseMs + easeMs;
+  // Match the curve's initial slope to the incoming speed, then ease to rest.
+  const x = 0.5 * easeDistance * MS_PER_PERCENT / easeMs;
+  return thumb.animate([
+    { left: `${from}%` },
+    {
+      left: `${to - Math.sign(to - from) * easeDistance}%`,
+      offset: cruiseMs / duration,
+      easing: `cubic-bezier(${x}, 0.5, 0.5, 1)`,
+    },
+    { left: `${to}%` },
+  ], duration);
+}
+
+function useThumbMotion(mode: FontMode | undefined, position: number, dragging: boolean) {
+  const thumb = useRef<HTMLSpanElement>(null);
+  const last = useRef<{
+    mode?: FontMode;
+    position: number;
+    animation?: Animation;
+  }>({ mode, position });
+
+  useLayoutEffect(() => {
+    const node = thumb.current!;
+    const { mode: previousMode, position: previous, animation } = last.current;
+    // On a second selection, resume from the visible position even during easing.
+    let start = previous;
+    if (animation?.effect?.getComputedTiming().progress != null) {
+      const width = node.parentElement!.getBoundingClientRect().width;
+      if (width) start = 100 * parseFloat(getComputedStyle(node).left) / width;
+    }
+    animation?.cancel();
+    last.current = { mode, position };
+    if (dragging || mode === previousMode || start === position ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    last.current.animation = slideThumb(node, start, position);
+  }, [mode, position, dragging]);
+
+  return thumb;
+}
+
+// Reach past each midpoint so adjacent ellipses meet before they flatten.
 const Points = memo(function Points({ min, max, stops, variable }: {
   min: number; max: number; stops: number[]; variable: boolean;
 }) {
-  return Array.from({ length: POINT_COUNT }, (_, i) => {
-    const ratio = (i + 0.5) / POINT_COUNT;
-    const home = nearest(stops, min + ratio * (max - min));
-    const position = variable ? ratio : (home - min) / (max - min);
-    return <span key={i} className="slider__point" style={{ left: `${position * 100}%` }} />;
+  const percent = (value: number) => 100 * (value - min) / (max - min);
+  return stops.map((stop, i) => {
+    const toward = (neighbor: number) => stop + (neighbor - stop) * 0.6;
+    const start = i === 0 ? min : toward(stops[i - 1]);
+    const end = i === stops.length - 1 ? max : toward(stops[i + 1]);
+    return (
+      <span
+        key={stop}
+        className="slider__point"
+        style={{
+          left: `${percent(variable ? start : stop)}%`,
+          right: `${100 - percent(variable ? end : stop)}%`,
+        }}
+      />
+    );
   });
 });
 
 export function Slider({
-  kind, value, min, max, stops, variable = false, onChange, label, pillLabels = [],
+  kind, value, min, max, stops, mode, onChange, label, pillLabels = [],
 }: Props) {
-  const axisLabel = {
-    size: "Font size",
-    pnwd: "Punctuation width (PNWD)",
-    wght: "Font weight",
-    opsz: "Optical size",
+  const { name, hint } = {
+    size: { name: "size", hint: "Font size" },
+    wght: { name: "Weight", hint: "Weight (wght)" },
+    opsz: {
+      name: "Optical Size",
+      hint: min < 14
+        ? "Optical Size (opsz) · Micro → Normal → Display"
+        : "Optical Size (opsz) · Normal → Display",
+    },
+    pnwd: { name: "Punctuation Width", hint: "Punctuation Width (PNWD)" },
   }[kind];
-  const opticalHint = min < 14
-    ? "Optical size (opsz) · Micro → Normal → Display"
-    : "Optical size (opsz) · Normal → Display";
   const [isDragging, setIsDragging] = useState(false);
+  const variable = mode === "variable";
   const activeStops = variable ? undefined : stops;
   const fixed = activeStops?.length === 1;
-  const ratio = (value - min) / (max - min);
+  const position = 100 * (value - min) / (max - min);
+  const thumb = useThumbMotion(mode, position, isDragging);
   const labels = pillLabels.includes(label) ? pillLabels : [...pillLabels, label];
 
   function update(event: React.PointerEvent<HTMLSpanElement>) {
@@ -73,8 +138,8 @@ export function Slider({
       className={`slider${activeStops ? " slider--static" : ""}${isDragging ? " slider--dragging" : ""}`}
       data-axis={kind}
     >
-      <span className="slider__name" title={kind === "opsz" ? opticalHint : axisLabel} aria-hidden="true">
-        {kind}
+      <span className="slider__name" title={hint} aria-hidden="true">
+        {name}
       </span>
       <span
         className="slider__track"
@@ -94,13 +159,13 @@ export function Slider({
         aria-valuemax={activeStops?.at(-1) ?? max}
         aria-valuenow={value}
         aria-valuetext={label}
-        aria-label={axisLabel}
+        aria-label={kind === "size" ? hint : name}
         aria-disabled={fixed}
-        onKeyDown={handleKey}
-        tabIndex={0}
+        onKeyDown={fixed ? undefined : handleKey}
+        tabIndex={fixed ? -1 : 0}
       >
         {stops && <Points min={min} max={max} stops={stops} variable={variable} />}
-        <span className="slider__thumb" style={{ left: `${ratio * 100}%` }} />
+        <span ref={thumb} className="slider__thumb" style={{ left: `${position}%` }} />
       </span>
       <span className="slider__pill">
         {labels.map((text) => (

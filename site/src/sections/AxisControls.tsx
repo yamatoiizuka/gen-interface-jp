@@ -3,27 +3,44 @@ import type { useAxes } from "../useAxes";
 import { DISPLAY, STOPS, WEIGHT_NAMES } from "../variable";
 import { Slider } from "./Slider";
 
-export function AxisControls({ controls }: { controls: ReturnType<typeof useAxes> }) {
-  const { variable, setVariable, warmAlternative, values, display, change } = controls;
+const MODES = ([
+  { value: "normal", label: "Normal" },
+  { value: "display", label: "Display" },
+  { value: "variable", label: "Variable" },
+] as const).filter(({ value }) => value !== "variable" || HAS_VARIABLE);
+
+type Props = {
+  section: string;
+  controls: ReturnType<typeof useAxes>;
+};
+
+export function AxisControls({ section, controls }: Props) {
+  const { mode, setMode, warmMode, variable, values, display, change } = controls;
   const { wght, opsz, pnwd } = values;
   return (
-    <>
-      {HAS_VARIABLE && (
-        <label className="axis-toggle" onPointerEnter={warmAlternative} onFocus={warmAlternative}>
-          <input
-            type="checkbox"
-            checked={variable}
-            onChange={(event) => setVariable(event.target.checked)}
-          />
-          Variable
-        </label>
-      )}
+    <div className="axis-controls">
+      <div className="axis-modes" role="radiogroup" aria-label={section}>
+        {MODES.map(({ value, label }) => (
+          <label key={value} className="radio" onPointerEnter={() => warmMode(value)}>
+            <input
+              className="radio__circle"
+              type="radio"
+              name={section}
+              value={value}
+              checked={mode === value}
+              onFocus={() => warmMode(value)}
+              onChange={() => setMode(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
       <Slider
         kind="wght"
         min={100}
         max={800}
         stops={STOPS.wght}
-        variable={variable}
+        mode={mode}
         value={wght}
         label={variable ? String(wght) : WEIGHT_NAMES[wght]}
         pillLabels={Object.values(WEIGHT_NAMES)}
@@ -34,7 +51,7 @@ export function AxisControls({ controls }: { controls: ReturnType<typeof useAxes
         min={MIN_OPSZ}
         max={DISPLAY}
         stops={STOPS.opsz}
-        variable={variable}
+        mode={mode}
         value={opsz}
         label={variable ? String(opsz) : display ? "Display" : "Normal"}
         pillLabels={["Normal", "Display"]}
@@ -46,12 +63,12 @@ export function AxisControls({ controls }: { controls: ReturnType<typeof useAxes
           min={50}
           max={100}
           stops={STOPS.PNWD}
-          variable={variable}
+          mode={mode}
           value={pnwd}
-          label={variable ? String(pnwd) : "Gen"}
+          label={String(pnwd)}
           onChange={(v) => change("pnwd", v)}
         />
       )}
-    </>
+    </div>
   );
 }
