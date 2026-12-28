@@ -189,26 +189,6 @@ The Normal and Display TTFs are written to `dist/ttf/`.
 | `make release` | Create the TTF zip, npm package, and web font distribution in `dist/release/` |
 | `uv run --frozen --extra dev pytest` | Run the Python tests |
 
-### Demo Site
-
-Use the Node.js version specified in [`.node-version`](.node-version).
-
-```sh
-npm ci --prefix site
-make serve
-```
-
-`make site` builds the site in `site/dist/`. Run `make preview` to build
-both the static TTFs and the site.
-
-### Repository
-
-- [Font generation](src/font/README.md)
-- [Web font subsetting and delivery](src/webfont/README.md)
-- [Release packaging and publishing](src/release/README.md)
-- [Demo site](site/README.md)
-- [Architecture](docs/ARCHITECTURE.md) · [Command reference](docs/ARCHITECTURE.md#commands)
-
 ## License
 
 The fonts are distributed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL)

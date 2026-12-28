@@ -182,25 +182,6 @@ make font
 | `make release` | `dist/release/` に配布用の ZIP と npm パッケージ、Web 配信用ファイルを生成 |
 | `uv run --frozen --extra dev pytest` | Python のテストを実行 |
 
-### Demo Site
-
-見本サイトの開発には、[`.node-version`](.node-version) で指定したバージョンの Node.js を使います。
-
-```sh
-npm ci --prefix site
-make serve
-```
-
-`make site` で `site/dist/` にサイトをビルドします。`make preview` は静的版の TTF とサイトをまとめて生成します。
-
-### Repository
-
-- [フォントの生成](src/font/README.md)
-- [Web フォントの分割と配信](src/webfont/README.md)
-- [リリースの梱包と公開](src/release/README.md)
-- [見本サイト](site/README.md)
-- [設計と内部仕様](docs/ARCHITECTURE.ja.md) ・ [コマンド一覧](docs/ARCHITECTURE.ja.md#コマンド)
-
 ## License
 
 フォントは [SIL Open Font License 1.1](https://scripts.sil.org/OFL)、ソースコードは [MIT License](LICENSE) で配布しています。
