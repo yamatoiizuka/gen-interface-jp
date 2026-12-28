@@ -67,7 +67,7 @@ function CodeLine({
      punct — each rendered via .webfont__code-<type> in styles.css.
    - `hl` tags a token as a focus point for control-hover dimming:
      - "url"    — the stylesheet URL (kept blue on radio and slider hover)
-     - "family" — the font-family name (kept blue on radio or static opsz hover)
+     - "family" — the font-family name (kept blue on radio hover)
      - "weight" — the font-weight number (kept blue on slider hover)
      CSS in styles.css decides which `hl-*` survives each hover state. */
 type HlKind = "url" | "family" | "weight";
@@ -295,7 +295,7 @@ export function Variations() {
         </div>
 
         <div className="variations__row">
-          <div className="webfont__controls">
+          <div className="webfont__controls controls">
             <AxisControls section="Web Fonts" controls={controls} />
           </div>
           <pre className="webfont__code">

@@ -11,9 +11,6 @@ export function Hero() {
     <section className="hero">
       <h1 className="hero__title">{HERO_TITLE}</h1>
 
-      {/* `hero__row` + `hero__descs` are no-op containers at desktop (children are
-          absolutely positioned), but at <=1100px they switch to flex layout so
-          download sits next to a stacked description column. */}
       <div className="hero__row">
         <a className="hero__download" href={DOWNLOAD_URL}>
           <Download />

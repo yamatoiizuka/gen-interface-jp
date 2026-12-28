@@ -16,7 +16,6 @@ export function Footer() {
           <a
             className="hero__download"
             href={DOWNLOAD_URL}
-            style={{ position: "static" }}
           >
             <Download />
           </a>

@@ -31,11 +31,6 @@ export function useAxes(startVariable = false) {
   }
 
   function change(axis: keyof typeof axes, value: number) {
-    // The two static opsz stops select the same faces as the radios.
-    if (!variable && axis === "opsz") {
-      setMode(value === DISPLAY ? "display" : "normal");
-      return;
-    }
     setAxes((previous) => ({ ...previous, [axis]: value }));
   }
 
