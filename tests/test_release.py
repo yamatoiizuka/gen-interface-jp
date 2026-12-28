@@ -233,10 +233,15 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert "README.md" in package["files"]
     assert "w" in package["files"]
     readme = (out_dir / "README.md").read_text(encoding="utf-8")
-    assert "cdn/400.css" in readme
-    assert "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/cdn/variable.css" in readme
-    assert 'import "gen-interface-jp/variable.css"' in readme
-    assert "400.css" in readme
+    for filename in ("400.css", "display-800.css", "variable.css"):
+        assert f'import "gen-interface-jp/{filename}"' in readme
+        assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/cdn/{filename}"' in readme
+    entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in entries.splitlines() if line.startswith("| `")]
+    assert [row.split("`")[1] for row in rows] == [
+        "400.css", "display-400.css", "variable.css", "all.css"
+    ]
+    assert "`cdn/all.css`" in rows[-1] and "Deprecated" in rows[-1]
     assert (
         "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/w/normal/400/000.woff2"
         in readme

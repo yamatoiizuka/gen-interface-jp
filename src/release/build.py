@@ -216,21 +216,108 @@ def write_cdn_css_files(out_dir: Path, version: str) -> list[Path]:
 
 def write_npm_readme(out_dir: Path, version: str) -> None:
     base_url = cdn_base_url(version)
+    weights = "\n".join(f"- {weight}: {name}" for weight, name, _ in WEIGHTS)
     content = f"""# Gen Interface JP
 
-Gen Interface JP is a Japanese/Latin UI typeface built from Inter and
-Noto Sans JP. This package contains unicode-range WOFF2 subsets for web
-use.
+Gen Interface JP pairs Inter with Noto Sans JP for Japanese and Latin text
+in digital interfaces. This package includes CSS and WOFF2 subsets for the web.
 
-## Variable font
+## Overview
 
-For all three axes, load one stylesheet from jsDelivr.
+### 2 Families + Variable
+
+| Font | Use |
+| --- | --- |
+| **Gen Interface JP** (Normal) | Body text and UI |
+| **Gen Interface JP Display** | Headings and display text |
+| **{VARIABLE_FAMILY}** | Includes Normal and Display, plus an axis for Japanese typesetting |
+
+### 8 Static Weights
+
+{weights}
+
+### 3 Variable Axes
+
+- wght: Weight (100–800)
+- opsz: Optical Size (8–32)
+- PNWD: Punctuation Width (50–100)
+
+## Web Fonts
+
+For Normal and Display, load only the weights you use. For Variable,
+a single stylesheet covers all three axes.
+
+### npm
+
+```sh
+npm install {NPM_PACKAGE_NAME}
+```
+
+If your bundler supports CSS imports, you can load Normal at 400 and
+Display at 800 together.
+
+```js
+import "{NPM_PACKAGE_NAME}/400.css";
+import "{NPM_PACKAGE_NAME}/display-800.css";
+```
+
+For Variable, import just one file.
+
+```js
+import "{NPM_PACKAGE_NAME}/variable.css";
+```
+
+### jsDelivr
+
+Use the `cdn/*.css` files when linking directly from jsDelivr. To load
+Normal at 400 and Display at 800, add these links to the `<head>` of your page.
+
+```html
+<link rel="stylesheet" href="{base_url}cdn/400.css">
+<link rel="stylesheet" href="{base_url}cdn/display-800.css">
+```
+
+For Variable, use this link on its own.
 
 ```html
 <link rel="stylesheet" href="{base_url}cdn/variable.css">
 ```
 
-With npm, use `import "gen-interface-jp/variable.css";`.
+### Self-hosting
+
+Copy the plain CSS files you need and keep the `w/` directory alongside them.
+For example, `400.css` loads `./w/normal/400/000.woff2` relative to the stylesheet.
+The jsDelivr version, `cdn/400.css`, uses the absolute URL
+`{base_url}w/normal/400/000.woff2`.
+
+## CSS Examples
+
+### Gen Interface JP
+
+```css
+body {{
+  font-family: "Gen Interface JP", sans-serif;
+  font-weight: 400;
+}}
+```
+
+### Gen Interface JP Display
+
+```css
+h1,
+h2 {{
+  font-family: "Gen Interface JP Display", sans-serif;
+  font-weight: 800;
+}}
+```
+
+### {VARIABLE_FAMILY}
+
+- **Weight** `font-weight` (100–800)
+- **Optical size** `opsz` (8–32)
+- **Punctuation width** uppercase `PNWD` (50–100)
+
+Set `opsz` and `PNWD` with `font-variation-settings`.
 
 ```css
 body {{
@@ -241,68 +328,19 @@ body {{
 }}
 ```
 
-Weight ranges from 100 to 800, optical size from 8 to 32 and
-punctuation width from 50 to 100. Use uppercase `PNWD`.
-
-## Which CSS Should I Use?
-
-For static fonts, load only the weights you use. For the variable font,
-load `variable.css` on its own. We keep `all.css` and `cdn/all.css` for
-existing sites. They are **not recommended for new projects**.
-
-Use the `cdn/*.css` files when linking directly from jsDelivr:
-
-```html
-<link rel="stylesheet" href="{base_url}cdn/400.css">
-<link rel="stylesheet" href="{base_url}cdn/display-800.css">
-```
-
-The CDN CSS files contain absolute WOFF2 URLs such as:
-
-```css
-src: url("{base_url}w/normal/400/000.woff2") format("woff2");
-```
-
-Use the plain `.css` files when installing from npm or self-hosting:
-
-```js
-import "gen-interface-jp/400.css";
-import "gen-interface-jp/display-800.css";
-```
-
-Plain CSS files keep relative WOFF2 URLs:
-
-```css
-src: url("./w/normal/400/000.woff2") format("woff2");
-```
-
-That relative form is correct for browsers and lets bundlers, local
-servers, and self-hosted deployments keep the CSS and `w/` directory
-together without depending on jsDelivr.
-
 ## Entry Points
 
-- `variable.css`: self-host Gen Interface JP Variable.
-- `all.css`: self-host all 16 static faces.
-- `100.css` ... `800.css`: self-host Gen Interface JP.
-- `display-100.css` ... `display-800.css`: self-host Gen Interface JP Display.
+For static fonts, replace `400` in either filename with any of the
+[eight static weights](#8-static-weights).
 
-- `cdn/variable.css`: jsDelivr Gen Interface JP Variable.
-- `cdn/all.css`: jsDelivr all 16 static faces.
-- `cdn/100.css` ... `cdn/800.css`: jsDelivr Gen Interface JP.
-- `cdn/display-100.css` ... `cdn/display-800.css`: jsDelivr Gen Interface JP Display.
+| npm / self-hosting | jsDelivr | Fonts |
+| --- | --- | --- |
+| `400.css` | `cdn/400.css` | Gen Interface JP Regular (400) |
+| `display-400.css` | `cdn/display-400.css` | Gen Interface JP Display Regular (400) |
+| `variable.css` | `cdn/variable.css` | {VARIABLE_FAMILY} (three axes) |
+| `all.css` (**Deprecated**) | `cdn/all.css` (**Deprecated**) | All 16 static faces across both families |
 
-## Font Families
-
-```css
-body {{
-  font-family: "Gen Interface JP", sans-serif;
-}}
-
-h1 {{
-  font-family: "Gen Interface JP Display", sans-serif;
-}}
-```
+We keep `all.css` and `cdn/all.css` available for existing sites.
 
 ## License
 
