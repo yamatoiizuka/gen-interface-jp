@@ -21,9 +21,11 @@ SVG shape data. HarfBuzz/WASM is not loaded by the browser.
 ## Variable preview
 
 Reading and Web Fonts each have their own Normal, Display and Variable
-radio buttons. Both start in Normal at weight 400. The static opsz slider
-also selects Normal (14) or Display (32). Both use eight weights (100–800)
-and keep PNWD fixed at 83. Choose Variable for integer steps across
+radio buttons. Like Type Tester, they stack on desktop and sit side by side
+in the single-column layout. Both sections start in Normal at weight 400.
+Normal and Display have eight weight stops (100–800). The other rows show
+the fixed Optical Size (14 for Normal, 32 for Display) and Punctuation
+Width (83). Choose Variable for integer steps across
 wght 100–800, opsz 8–32 and PNWD 50–100. Switching modes preserves the
 precise values until you adjust a slider.
 Below opsz 14 only Japanese tracking expands. Open `/#variable` to start

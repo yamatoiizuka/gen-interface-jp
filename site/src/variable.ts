@@ -18,8 +18,6 @@ export const WEIGHT_NAMES: Record<number, string> = {
 
 export const STOPS = {
   wght: Object.keys(WEIGHT_NAMES).map(Number),
-  opsz: [NORMAL, DISPLAY],
-  PNWD: [DEFAULT_PNWD],
 };
 
 export function nearest(stops: number[], value: number) {

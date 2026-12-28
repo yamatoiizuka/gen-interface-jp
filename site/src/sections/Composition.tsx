@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SectionHead } from "./SectionHead";
 import { CompositionGlyphText } from "./CompositionGlyphText";
 
-// Lines positioned within the 128px-tall group, in px (converted to rem inline)
+// Lines positioned within the 128px-tall group, in px (scaled with the glyphs in em)
 const GROUP_LINES_TOP = [29, 46, 99];
 const GROUP_LINES_BOTTOM = [29, 47, 99];
 
@@ -361,7 +361,7 @@ export function Composition() {
                 <hr
                   key={y}
                   className="composition__group-line"
-                  style={{ top: `${y / 16}rem` }}
+                  style={{ top: `${y / 16}em` }}
                 />
               ))}
               <CompositionGlyphText
@@ -392,7 +392,7 @@ export function Composition() {
                 <hr
                   key={`la${y}`}
                   className="composition__group-line"
-                  style={{ top: `${y / 16}rem` }}
+                  style={{ top: `${y / 16}em` }}
                 />
               ))}
               <CompositionGlyphText
@@ -420,7 +420,7 @@ export function Composition() {
                 <hr
                   key={`b${y}`}
                   className="composition__group-line"
-                  style={{ top: `${y / 16}rem` }}
+                  style={{ top: `${y / 16}em` }}
                 />
               ))}
               <CompositionGlyphText
@@ -451,7 +451,7 @@ export function Composition() {
                 <hr
                   key={`lb${y}`}
                   className="composition__group-line"
-                  style={{ top: `${y / 16}rem` }}
+                  style={{ top: `${y / 16}em` }}
                 />
               ))}
               <CompositionGlyphText

@@ -14,11 +14,11 @@ type Props = {
 };
 
 export function AxisControls({ section, controls }: Props) {
-  const { mode, setMode, warmMode, variable, values, display, change } = controls;
+  const { mode, setMode, warmMode, variable, values, change } = controls;
   const { wght, opsz, pnwd } = values;
   return (
-    <div className="axis-controls">
-      <div className="axis-modes" role="radiogroup" aria-label={section}>
+    <>
+      <div className="radio-group" role="radiogroup" aria-label={section}>
         {MODES.map(({ value, label }) => (
           <label key={value} className="radio" onPointerEnter={() => warmMode(value)}>
             <input
@@ -34,38 +34,37 @@ export function AxisControls({ section, controls }: Props) {
           </label>
         ))}
       </div>
-      <Slider
-        kind="wght"
-        min={100}
-        max={800}
-        stops={STOPS.wght}
-        mode={mode}
-        value={wght}
-        label={variable ? String(wght) : WEIGHT_NAMES[wght]}
-        pillLabels={Object.values(WEIGHT_NAMES)}
-        onChange={(v) => change("wght", v)}
-      />
-      <Slider
-        kind="opsz"
-        min={MICRO}
-        max={DISPLAY}
-        stops={STOPS.opsz}
-        mode={mode}
-        value={opsz}
-        label={variable ? String(opsz) : display ? "Display" : "Normal"}
-        pillLabels={["Normal", "Display"]}
-        onChange={(v) => change("opsz", v)}
-      />
-      <Slider
-        kind="pnwd"
-        min={50}
-        max={100}
-        stops={STOPS.PNWD}
-        mode={mode}
-        value={pnwd}
-        label={String(pnwd)}
-        onChange={(v) => change("pnwd", v)}
-      />
-    </div>
+      <div className="axis-controls">
+        <Slider
+          kind="wght"
+          min={100}
+          max={800}
+          stops={STOPS.wght}
+          mode={mode}
+          value={wght}
+          label={variable ? String(wght) : WEIGHT_NAMES[wght]}
+          pillLabels={Object.values(WEIGHT_NAMES)}
+          onChange={(v) => change("wght", v)}
+        />
+        <Slider
+          kind="opsz"
+          min={MICRO}
+          max={DISPLAY}
+          mode={mode}
+          value={opsz}
+          label={String(opsz)}
+          onChange={(v) => change("opsz", v)}
+        />
+        <Slider
+          kind="pnwd"
+          min={50}
+          max={100}
+          mode={mode}
+          value={pnwd}
+          label={String(pnwd)}
+          onChange={(v) => change("pnwd", v)}
+        />
+      </div>
+    </>
   );
 }

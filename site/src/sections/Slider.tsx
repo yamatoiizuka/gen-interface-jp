@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FontMode } from "../useAxes";
 import { nearest } from "../variable";
 
@@ -14,7 +14,7 @@ type Props = {
   pillLabels?: string[];
 };
 
-// Keep the Normal → Display cruising speed and spend a little longer stopping.
+// Keep the same cruising speed across mode changes and ease into each stop.
 const MS_PER_PERCENT = 320 / 75;
 const EXTRA_STOP_MS = 60;
 
@@ -66,28 +66,6 @@ function useThumbMotion(mode: FontMode | undefined, position: number, dragging: 
   return thumb;
 }
 
-// Reach past each midpoint so adjacent ellipses meet before they flatten.
-const Points = memo(function Points({ min, max, stops, variable }: {
-  min: number; max: number; stops: number[]; variable: boolean;
-}) {
-  const percent = (value: number) => 100 * (value - min) / (max - min);
-  return stops.map((stop, i) => {
-    const toward = (neighbor: number) => stop + (neighbor - stop) * 0.6;
-    const start = i === 0 ? min : toward(stops[i - 1]);
-    const end = i === stops.length - 1 ? max : toward(stops[i + 1]);
-    return (
-      <span
-        key={stop}
-        className="slider__point"
-        style={{
-          left: `${percent(variable ? start : stop)}%`,
-          right: `${100 - percent(variable ? end : stop)}%`,
-        }}
-      />
-    );
-  });
-});
-
 export function Slider({
   kind, value, min, max, stops, mode, onChange, label, pillLabels = [],
 }: Props) {
@@ -105,7 +83,7 @@ export function Slider({
   const [isDragging, setIsDragging] = useState(false);
   const variable = mode === "variable";
   const activeStops = variable ? undefined : stops;
-  const fixed = activeStops?.length === 1;
+  const fixed = !variable && (kind === "opsz" || kind === "pnwd");
   const position = 100 * (value - min) / (max - min);
   const thumb = useThumbMotion(mode, position, isDragging);
   const labels = pillLabels.includes(label) ? pillLabels : [...pillLabels, label];
@@ -133,25 +111,23 @@ export function Slider({
     if (next !== index) onChange(activeStops ? activeStops[next] : next);
   }
 
+  const variant = fixed ? " slider--fixed" : activeStops ? " slider--static" : "";
   return (
-    <div
-      className={`slider${activeStops ? " slider--static" : ""}${isDragging ? " slider--dragging" : ""}`}
-      data-axis={kind}
-    >
-      <span className="slider__name" title={hint} aria-hidden="true">
+    <div className={`slider${variant}${isDragging ? " slider--dragging" : ""}`} data-axis={kind}>
+      <span className="slider__name" title={hint} aria-hidden={!fixed}>
         {name}
       </span>
       <span
         className="slider__track"
+        inert={fixed}
         onPointerDown={(event) => {
-          if (fixed) return;
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           setIsDragging(true);
           update(event);
         }}
         onPointerMove={(event) => {
-          if (!fixed && event.currentTarget.hasPointerCapture(event.pointerId)) update(event);
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) update(event);
         }}
         onLostPointerCapture={() => setIsDragging(false)}
         role="slider"
@@ -160,11 +136,9 @@ export function Slider({
         aria-valuenow={value}
         aria-valuetext={label}
         aria-label={kind === "size" ? hint : name}
-        aria-disabled={fixed}
-        onKeyDown={fixed ? undefined : handleKey}
-        tabIndex={fixed ? -1 : 0}
+        onKeyDown={handleKey}
+        tabIndex={0}
       >
-        {stops && <Points min={min} max={max} stops={stops} variable={variable} />}
         <span ref={thumb} className="slider__thumb" style={{ left: `${position}%` }} />
       </span>
       <span className="slider__pill">
