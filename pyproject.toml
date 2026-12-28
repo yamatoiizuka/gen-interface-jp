@@ -1,6 +1,6 @@
 [project]
 name = "gen-interface-jp"
-version = "0.8.1"
+version = "0.9.0"
 description = "Typeface harmonizing Latin and Japanese for digital interfaces."
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,12 +9,12 @@ dependencies = [
     "ofl-font-baker>=0.4.12",
     "fonttools>=4.67.0",
     "brotli>=1.2.1",
+    "uharfbuzz>=0.57.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=9.1.1",
-    "uharfbuzz>=0.57.0",
 ]
 
 [tool.pytest.ini_options]

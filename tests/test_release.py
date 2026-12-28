@@ -12,8 +12,13 @@ bug would show up the first time anyone tags a release, and the cost of
 the test outweighs the protection.
 """
 
+import argparse
 import json
+from zipfile import ZipFile
 
+import pytest
+
+from release import build as release
 from release.build import (
     copy_webfont_package,
     github_asset_urls,
@@ -24,12 +29,11 @@ from release.build import (
 
 
 # ---------------------------------------------------------------------------
-# GitHub Release asset URLs
+# GitHub Release assets
 # ---------------------------------------------------------------------------
 
 def test_github_asset_urls_are_stable_for_site_downloads():
-    """The site's download buttons and `.github/workflows/release.yml` both
-    bind to these URL shapes by literal string. Any rename of the zip
+    """The site's download buttons use this exact URL. Any rename of the zip
     asset or change to GitHub's URL pattern would silently break those
     callers. Pinning the strings here surfaces the break in CI.
 
@@ -47,6 +51,105 @@ def test_github_asset_urls_are_stable_for_site_downloads():
     # No latestBundle: a versioned filename can't reliably resolve via
     # `latest/download/`, so the surface is intentionally tag-only.
     assert "latestBundle" not in urls
+
+
+@pytest.fixture
+def release_inputs(tmp_path, monkeypatch):
+    ttf = tmp_path / "ttf"
+    variable = tmp_path / "micro" / "GenInterfaceJP-VF.ttf"
+    monkeypatch.setattr(release, "DIST_TTF_PATH", ttf)
+    monkeypatch.setattr(release, "VARIABLE_TTF", variable)
+    root = "GenInterfaceJP-1.2.3"
+    expected = {
+        f"{root}/Gen Interface JP Variable/GenInterfaceJP-Variable.ttf": b"variable",
+        f"{root}/OFL.txt": release.ofl_text().encode(),
+    }
+    weights = "Thin ExtraLight Light Regular Medium SemiBold Bold ExtraBold".split()
+    for family in ("Gen Interface JP", "Gen Interface JP Display"):
+        (ttf / family).mkdir(parents=True)
+        for weight in weights:
+            filename = f"{family.replace(' ', '')}-{weight}.ttf"
+            (ttf / family / filename).write_bytes(filename.encode())
+            expected[f"{root}/{family}/{filename}"] = filename.encode()
+
+    variable.parent.mkdir()
+    variable.write_bytes(b"variable")
+    web = variable.parent / "webfont"
+    web.mkdir()
+    # Deliberately overlap ranges in non-numeric order to test CSS priority.
+    slices = [
+        {"index": 119, "unicodeRange": "U+41,U+3001", "codepoints": 2},
+        {"index": 3, "unicodeRange": "U+41", "codepoints": 1},
+    ]
+    (web / "subsets.json").write_text(json.dumps(slices))
+    (web / "119.woff2").write_bytes(b"first")
+    (web / "003.woff2").write_bytes(b"last")
+    (web / "007.woff2").write_bytes(b"stale")
+
+    source = tmp_path / "webfont"
+    (source / "w").mkdir(parents=True)
+    (source / "nam").mkdir()
+    (source / "all.css").write_text('src:url("./w/normal/400/000.woff2")')
+    (source / "manifest.json").write_text("{}")
+    args = argparse.Namespace(
+        version="1.2.3",
+        output=tmp_path / "release",
+        webfont_source=source,
+        repository="owner/repo",
+    )
+    return args, expected
+
+
+def test_github_zip_groups_all_three_families_in_separate_folders(release_inputs):
+    args, expected = release_inputs
+    release.build_release(args)
+    archive = args.output / "github" / "GenInterfaceJP-1.2.3.zip"
+    with ZipFile(archive) as bundle:
+        assert sorted(bundle.namelist()) == sorted(expected)
+        for name, contents in expected.items():
+            assert bundle.read(name) == contents
+
+
+def test_github_zip_requires_the_variable_font(release_inputs):
+    args, _ = release_inputs
+    release.VARIABLE_TTF.unlink()
+    with pytest.raises(FileNotFoundError, match="GenInterfaceJP-VF.ttf"):
+        release.build_release(args)
+    assert not (args.output / "github").exists()
+
+
+def test_variable_webfonts_keep_order_and_share_version_pinned_subsets(release_inputs):
+    args, _ = release_inputs
+    manifest = release.build_release(args)["webfonts"]
+    base = "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/"
+    for key in ("npm", "static"):
+        css_path = args.output / manifest[f"{key}VariableCss"]
+        cdn_path = args.output / manifest[f"{key}VariableCdnCss"]
+        root = css_path.parent
+        assert css_path.name == "variable.css"
+        assert cdn_path == root / "cdn/variable.css"
+        css = css_path.read_text()
+        assert css.count('font-family:"Gen Interface JP Variable"') == 2
+        assert css.count("font-weight:100 800;") == 2
+        assert css.index('url("./w/variable/119.woff2")') < css.index("unicode-range:U+41,U+3001;")
+        assert css.index("unicode-range:U+41,U+3001;") < css.index('url("./w/variable/003.woff2")')
+        assert css.endswith("unicode-range:U+41;}")
+        assert cdn_path.read_text() == css.replace('url("./', f'url("{base}')
+        assert (root / "all.css").read_bytes() == (args.webfont_source / "all.css").read_bytes()
+        files = root / "w/variable"
+        assert {p.name: p.read_bytes() for p in files.iterdir()} == {
+            "119.woff2": b"first", "003.woff2": b"last",
+        }
+        variable = json.loads((root / "manifest.json").read_text())["variable"]
+        assert variable["css"]["path"] == "variable.css"
+        assert [s["path"] for s in variable["subsets"]] == ["w/variable/119.woff2", "w/variable/003.woff2"]
+
+
+def test_variable_webfonts_require_every_listed_subset(release_inputs):
+    args, _ = release_inputs
+    (release.VARIABLE_TTF.parent / "webfont/003.woff2").unlink()
+    with pytest.raises(FileNotFoundError, match="003.woff2"):
+        release.build_release(args)
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +192,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     out_dir = tmp_path / "npm"
     copy_webfont_package(source, out_dir, include_nam=False)
     write_cdn_css_files(out_dir, "1.2.3")
-    write_npm_readme(out_dir, "1.2.3")
+    write_npm_readme(out_dir)
     write_npm_package(out_dir, "1.2.3", "owner/repo")
 
     # Public CSS entrypoints stay at package root.
@@ -130,12 +233,17 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert "README.md" in package["files"]
     assert "w" in package["files"]
     readme = (out_dir / "README.md").read_text(encoding="utf-8")
-    assert "cdn/400.css" in readme
-    assert "400.css" in readme
-    assert (
-        "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/w/normal/400/000.woff2"
-        in readme
-    )
+    for filename in ("400.css", "display-800.css", "variable.css"):
+        assert f'import "gen-interface-jp/{filename}"' in readme
+        assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/{filename}"' in readme
+    entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in entries.splitlines() if line.startswith("| `")]
+    assert [row.split("`")[1] for row in rows] == [
+        "400.css", "display-400.css", "variable.css", "all.css"
+    ]
+    assert "`cdn/all.css`" in rows[-1] and "Deprecated" in rows[-1]
+    assert "./w/normal/400/000.woff2" in readme
+    assert "gen-interface-jp@latest/w/" not in readme
     # OFL.txt rides alongside the package as part of the OFL §2
     # "include this license" requirement for redistribution.
     assert "OFL.txt" in package["files"]

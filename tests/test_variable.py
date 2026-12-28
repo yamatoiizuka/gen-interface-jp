@@ -1,7 +1,23 @@
 """Regression tests for the direct VF grid."""
 from fontTools.misc.fixedTools import floatToFixedToFloat
+from fontTools.ttLib import TTFont, newTable
 
-from font.variable import GRID, grid_model, location
+from font.variable import GRID, _setup_axes_and_instances, grid_model, location
+
+
+def test_regular_has_a_dedicated_instance_name():
+    font = TTFont()
+    names = font["name"] = newTable("name")
+    names.setName("Regular", 2, 3, 1, 0x409)
+    names.setName("Thin", 17, 3, 1, 0x409)
+    _setup_axes_and_instances(font, GRID, default=0)
+    ids = {(i.coordinates["wght"], i.coordinates["opsz"]): i.subfamilyNameID
+           for i in font["fvar"].instances}
+    assert len(set(ids.values())) == len(GRID)
+    assert ids[100, 14] == 17
+    assert 256 <= ids[400, 14] <= 32767
+    assert names.getDebugName(ids[400, 14]) == names.getDebugName(2) == "Regular"
+    assert names.getDebugName(ids[400, 32]) == "Display Regular"
 
 
 def test_named_locations_survive_f2dot14_rounding():

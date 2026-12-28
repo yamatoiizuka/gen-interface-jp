@@ -14,7 +14,8 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/
+                           ├─ GenInterfaceJP-VF.ttf → release.build
+                           └─ webfont.variable → micro/webfont/ → release.build
 ```
 
 ### 1. Build masters and combine scripts
@@ -42,9 +43,9 @@ Noto Sans JP Variable
 For each weight in WEIGHTS:
   → font-baker bake: variable Noto → static TTF
                     (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
-                    inheritBase passes designer/OFL/version
-                    through; only weight is stamped. The bake does not
-                    depend on the family, so both families reuse it.
+                    inheritBase preserves designer/OFL/version.
+                    Set the family to Noto Sans JP and stamp the weight.
+                    Both families reuse the same intermediate.
 For each family in FAMILIES at that weight:
   → choose Inter source:
       - ExtraLight through Bold use vendor static Inter/InterDisplay TTFs
@@ -120,8 +121,8 @@ Read dist/ttf/{family}/{family}-{weight}.ttf
 ### 3. Package & Publish (`release.build`)
 
 ```
-require dist/ttf/ + dist/webfont/gen-interface-jp/
-  → zip GenInterfaceJP-<version>.zip (TTF, all weights × both families)
+require dist/ttf/ + dist/variable/micro/ (TTF and webfont/) + dist/webfont/gen-interface-jp/
+  → zip GenInterfaceJP-<version>.zip (one variable TTF and 16 static TTFs)
   → copy webfont package → npm/      (with package.json + README.md)
   → copy webfont package → webfonts/ (Pages-hosted mirror)
   → add cdn/*.css entrypoints with version-pinned jsDelivr WOFF2 URLs
@@ -136,9 +137,10 @@ font-baker runs in base-only mode against Noto Variable. The wght axis is
 pinned to the family's per-weight value (off-grid: e.g. `465` for Regular,
 `690` for SemiBold — Noto's axis is non-linear and stems read lighter than
 Inter at the round positions). `output.metadataMode = "inheritBase"` keeps
-Noto's identity records (designer, OFL, manufacturer, version) intact, so
-the inst TTF carries clean source metadata into Stage 2 without manual
-save/restore.
+Noto's designer, OFL, manufacturer and version records intact. The merge
+uses the source family (name ID 1) in the final description (ID 10).
+Set `output.familyName` to `Noto Sans JP` at bake time so every weight
+credits the family without the vendor font's default style suffix `Thin`.
 
 `output.upm = 2048` is set at this first stage. Noto's source is 1000 UPM,
 but Inter / Inter Display are native 2048 UPM; moving the Noto intermediate
@@ -517,6 +519,9 @@ version-pinned jsDelivr URLs:
 dist/release/npm/
   all.css
   cdn/all.css
+  variable.css
+  cdn/variable.css
+  w/variable/000.woff2 ... 131.woff2
   400.css
   cdn/400.css
   display-400.css
@@ -535,8 +540,11 @@ artifact set.
 Three downstream consumers, three outputs:
 
 - **GitHub Releases** (`dist/release/github/`) — single
-  `GenInterfaceJP-<version>.zip` containing all 16 TTFs (both families ×
-  8 weights). The asset filename embeds the version so each release is
+  `GenInterfaceJP-<version>.zip` with three family folders and `OFL.txt`
+  at the top of the extracted folder. `Gen Interface JP/` and
+  `Gen Interface JP Display/` each retain their eight static TTFs.
+  `Gen Interface JP Variable/` contains the three-axis `GenInterfaceJP-Variable.ttf`.
+  The asset filename embeds the version so each release is
   linkable unambiguously even after a newer "latest" lands. Full
   single-file WOFF2 is intentionally not redistributed — web delivery
   flows through the npm subset package below; self-hosters can convert
@@ -562,28 +570,35 @@ records release URLs for downstream tooling.
 
 Run `uv sync --frozen --extra dev` at the repository root. `make variable`
 builds all three profiles as `GenInterfaceJP-VF.ttf` and `.woff2` under
-`dist/variable/`. `make variable-webfont` also writes `micro/webfont/vf.css`
-and 132 Micro slices. To regenerate just the slices and CSS from Micro, run
+`dist/variable/`. `make variable-webfont` writes the preview stylesheet
+`vf.css`, 132 Micro slices and their ordered ranges in `subsets.json` to
+`micro/webfont/`. To regenerate just the slices and CSS from Micro, run
 `PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6`.
 
-Local sizes in bytes (2026-12-26). The last row totals all 132 slices, excluding
-CSS (103,351 bytes, 30,688 with gzip level 9). Compressed sizes can vary.
+Local sizes in bytes for v0.9.0. The last row totals all 132 slices, excluding
+the public `variable.css` (105,823 bytes, 30,873 with gzip level 9).
+Compressed sizes can vary between builds.
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,401,436 | 5,646,628 |
-| PNWD | 13,571,592 | 5,652,596 |
-| micro | 13,755,780 | 5,679,440 |
-| micro/webfont | — | 8,861,168 |
+| two-axis | 13,401,492 | 5,648,140 |
+| yaku (PNWD) | 13,572,652 | 5,654,720 |
+| micro | 13,756,840 | 5,682,756 |
+| micro/webfont | — | 8,893,524 |
 
-Serve `vf.css` and all slices together at `./variable/` relative to the importing
-stylesheet. The browser requests only the slices it needs.
+`make release` preserves the slice order in `variable.css` and
+`cdn/variable.css`. Both reference the same files under `w/variable/`.
+The browser requests only the slices it needs. The preview stylesheet
+`vf.css` retains the local alias `Gen Interface JP VF`. The public CSS
+uses the TTF family name `Gen Interface JP Variable`. The package
+manifest records the variable files under `variable` and keeps
+`all.css` and its existing totals scoped to the static families.
 
 ```css
-@import "./variable/vf.css";
+@import "./variable.css";
 
 body {
-  font-family: "Gen Interface JP VF", sans-serif;
+  font-family: "Gen Interface JP Variable", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
   font-variation-settings: "opsz" 14, "PNWD" 83;
@@ -606,6 +621,8 @@ Optical size / オプティカルサイズ and Punctuation Width / 約物幅. Ap
 that show localized axis names (Illustrator does) pick the one for their UI language.
 
 At 2048 UPM the file opens at Thin. STAT marks Regular (400) as standard.
+In `fvar`, Thin uses name ID 17. Regular has a dedicated instance name ID
+above 255, leaving ID 2 for the legacy subfamily and STAT fallback.
 The eight named weights use HarfBuzz’s normalized `fvar` coordinates as
 `avar` inputs and Noto’s normalized weights as outputs. The direct Inter
 grid uses these same peaks in gvar, HVAR, VVAR, GDEF (GPOS) and BASE.
@@ -769,10 +786,10 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 118 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_font_build.py` | 119 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
-| `test_release.py` | 2 | GitHub asset URL contract, npm package layout (files glob, license, README, self-host/CDN CSS entrypoints at root) |
+| `test_release.py` | 6 | GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
 | `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
 
 ## Commands
@@ -786,7 +803,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |
-| `make release` | Build GitHub zips + npm + Pages package (depends on `webfont`) |
+| `make release` | Build GitHub ZIP + npm + Pages package (depends on `webfont` and `variable-webfont`) |
 | `make webfont-benchmark` | Throttled fetch benchmark of slicing strategy (builds only normal Regular) |
 | `make npm-pack` | Dry-run npm package inspection |
 | `make npm-publish` | Publish to npm |
@@ -826,7 +843,7 @@ flow.
   table editing.
 - `brotli` (>= 1.2.1) — Explicit WOFF2 compression dependency.
 - `pytest` (>= 9.1.1) — Test runner.
-- `uharfbuzz` (>= 0.57.0) — Development dependency so shaping tests run rather than skip.
+- `uharfbuzz` (>= 0.57.0) — Variable font generation and shaping tests.
 
 Version 0.4.12 combines features with the same tag per language system,
 so both Noto and Inter `ccmp` lookups run. It preserves Inter's GDEF

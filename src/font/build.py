@@ -1427,10 +1427,10 @@ def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int, *, in
     """Bake Noto Sans JP variable → static TTF (font-baker, base-only).
 
     The bake depends only on the weight, so both families share it.
-    `metadataMode: inheritBase` keeps Noto's name/OS2 records intact so
-    designer/OFL/version metadata survives into the inst TTF (no manual
-    save/restore needed). Only `weight` is overridden to stamp the static
-    instance — family/italic/width inherit from the Noto base. `output.upm`
+    `metadataMode: inheritBase` preserves the designer, OFL and version
+    records. Override the weight and use Noto's typographic family name
+    because the final merge credits the source by its legacy family name
+    (name ID 1), which includes "Thin" in the vendor VF. `output.upm`
     moves every Noto glyph, including unmapped vertical alternates, onto
     Inter's 2048 UPM grid before the in-house spacing passes run.
     """
@@ -1445,6 +1445,7 @@ def _bake_noto_instance(weight_num: int, weight_name: str, noto_wght: int, *, in
             "axes": [{"tag": "wght", "currentValue": noto_wght}],
         },
         "output": {
+            "familyName": "Noto Sans JP",
             "weight": weight_num,
             "metadataMode": "inheritBase",
             "upm": TARGET_UPM,

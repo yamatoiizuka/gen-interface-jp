@@ -13,15 +13,9 @@ font on the web via CSS + unicode-range subset WOFF2.
 make release
 ```
 
-This target runs:
-
-```bash
-PYTHONPATH=src python3 -m font.build
-PYTHONPATH=src python3 -m webfont.build --all --clean --strategy google-japanese
-PYTHONPATH=src python3 -m release.build
-```
-
-Direct module execution:
+This target runs `make webfont` and `make variable-webfont` to build the
+static and variable TTFs and their web subsets. With those files in place,
+you can repeat just the packaging step.
 
 ```bash
 PYTHONPATH=src python3 -m release.build
@@ -61,12 +55,20 @@ make npm-pack NPM_CACHE=/tmp/gen-interface-jp-npm-cache
 
 ## GitHub Release Assets
 
-GitHub Release assets are written to:
+`dist/release/github/GenInterfaceJP-<version>.zip` expands to a single folder.
 
 ```text
-dist/release/github/
-  GenInterfaceJP-<version>.zip   # TTF, all weights × both families
+GenInterfaceJP-<version>/
+  Gen Interface JP/           # 8 TTFs
+  Gen Interface JP Display/   # 8 TTFs
+  Gen Interface JP Variable/
+    GenInterfaceJP-Variable.ttf
+  OFL.txt
 ```
+
+The Variable folder contains the three-axis build from
+`dist/variable/micro/GenInterfaceJP-VF.ttf`. Both static families retain
+their existing paths.
 
 The asset filename embeds the version so each release can be linked
 unambiguously even after a newer "latest" lands.
@@ -118,41 +120,46 @@ dist/release/npm/
   package.json
   README.md
   OFL.txt
+  variable.css
   all.css
   100.css ... 800.css
   display-100.css ... display-800.css
   cdn/all.css
+  cdn/variable.css
   cdn/100.css ... cdn/800.css
   cdn/display-100.css ... cdn/display-800.css
   w/normal/.../*.woff2
   w/display/.../*.woff2
+  w/variable/*.woff2
 
 dist/release/webfonts/
   gen-interface-jp/
+    variable.css
     all.css
     100.css ... 800.css
     display-100.css ... display-800.css
     cdn/all.css
+    cdn/variable.css
     cdn/100.css ... cdn/800.css
     cdn/display-100.css ... cdn/display-800.css
     w/normal/.../*.woff2
     w/display/.../*.woff2
+    w/variable/*.woff2
 ```
 
-For non-npm static hosting, copy `dist/release/webfonts/gen-interface-jp/` to
-the public directory. Example CSS path:
+The variable entry points share 132 subsets under `w/variable/`.
+The package manifest lists them in `variable.subsets` in CSS order.
+`all.css` and the original manifest totals still cover only the static fonts.
+We keep `all.css` and `cdn/all.css` for existing sites. For new projects,
+load only the static weights you need or use `variable.css` on its own.
 
-```text
-/webfonts/gen-interface-jp/all.css
-```
+For static hosting, copy `dist/release/webfonts/gen-interface-jp/` to the
+public directory. For example, load Regular from `/webfonts/gen-interface-jp/400.css`.
 
-Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
+After publishing `dist/release/npm/` to npm, you can load individual static
+weights from jsDelivr.
 
 ```html
-<link
-  rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css"
-/>
 <link
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css"
@@ -160,6 +167,15 @@ Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
 <link
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-400.css"
+/>
+```
+
+For the variable font, use a single stylesheet.
+
+```html
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css"
 />
 ```
 
