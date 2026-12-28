@@ -8,12 +8,15 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 
 ## Overview
 
-### 2 Families
+### 3 Families
 
-- **Gen Interface JP**: Body & UI
-- **Gen Interface JP Display**: Headings & display
+| Family | Use |
+| --- | --- |
+| **Gen Interface JP** | Body text and UI |
+| **Gen Interface JP Display** | Headings and display text |
+| **Gen Interface JP Variable** | Continuous control of weight, optical size and punctuation width |
 
-### 8 Weights
+### 8 Static Weights
 
 - 100: Thin
 - 200: ExtraLight
@@ -78,11 +81,34 @@ h2 {
 }
 ```
 
+#### Gen Interface JP Variable
+
+Starting with v0.9.0, one stylesheet covers all three axes. Set `font-weight`
+from 100 to 800, `opsz` from 8 to 32 and uppercase `PNWD` from 50 to 100.
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />
+```
+
+```css
+body {
+  font-family: "Gen Interface JP Variable", sans-serif;
+  font-weight: 450;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
+}
+```
+
+When using npm, load it with `import "gen-interface-jp/variable.css";`.
+
 ### CSS List
 
-- `all.css`: All 16 weights
-- `400.css`: Gen Interface JP Regular (400)
-- `display-400.css`: Gen Interface JP Display Regular (400)
+| CSS | Fonts |
+| --- | --- |
+| `variable.css` | Gen Interface JP Variable (three axes) |
+| `all.css` | All 16 static faces across both families |
+| `400.css` | Gen Interface JP Regular (400) |
+| `display-400.css` | Gen Interface JP Display Regular (400) |
 
 Use `cdn/*.css` files when linking directly from jsDelivr. Use plain `.css`
 files after npm install or when self-hosting so they keep relative `./w/...`

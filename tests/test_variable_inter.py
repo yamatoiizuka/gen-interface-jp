@@ -1,5 +1,6 @@
 """Guard the delivery profile and the priority of overlapping CSS ranges."""
 
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -188,6 +189,10 @@ def test_variable_webfont_output():
     rules = plan(set(original.getBestCmap()), kana_pairs(original), spacing)
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
+    assert json.loads((DEST / "subsets.json").read_text()) == [
+        {"index": i, "unicodeRange": text, "codepoints": len(points)}
+        for i, (text, points) in enumerate(rules)
+    ]
     winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
     assert set(map(ord, "、。（）「」・　：；")) <= spacing
     owner = winner[ord("。")]
@@ -245,16 +250,23 @@ def test_no_optical_weight_outline_cross_terms():
 
 @pytest.mark.parametrize("row", GRID)
 def test_static_equivalence(row):
-    from font.build import DIST_TTF
+    from font.build import DIST_TTF, _project_version
 
     path = row[-1]
-    old = path.parents[3] / "dist-baseline/ttf-0.8.1" / path.relative_to(DIST_TTF)
+    baseline = "0.8.1"
+    old = path.parents[3] / f"dist-baseline/ttf-{baseline}" / path.relative_to(DIST_TTF)
     if not (path.exists() and old.exists() and MASTER.exists()):
         pytest.skip("Build static fonts and save the previous release first")
     with TTFont(old) as a, TTFont(path) as b, TTFont(MASTER) as master:
         assert a.getGlyphOrder() == b.getGlyphOrder()
-        for tag in ("BASE", "name", "cmap"):
+        for tag in ("BASE", "cmap"):
             assert a.reader[tag] == b.reader[tag]
+        # Only the unique ID and version string should change between releases.
+        version = _project_version()
+        for record in a["name"].names:
+            if record.nameID in (3, 5):
+                record.string = record.toUnicode().replace(baseline, version, 1)
+        assert a["name"].compile(a) == b.reader["name"]
         # Baker combines feature references but preserves the original lookups.
         for tag in ("GSUB", "GPOS"):
             assert a[tag].table.LookupList == b[tag].table.LookupList

@@ -1,7 +1,7 @@
 # Web Font Delivery
 
-This is a derived pipeline built from the baked Gen Interface JP and Gen
-Interface JP Display weights.
+This pipeline uses Gen Interface JP, Gen Interface JP Display and the
+three-axis Gen Interface JP Variable TTF.
 
 It generates a CSS file with `unicode-range` guarded `@font-face` rules and the
 corresponding WOFF2 subset files for Japanese web font delivery. The default
@@ -9,7 +9,15 @@ Japanese slicing strategy uses the vendored `googlefonts/nam-files` data in
 `vendor/nam-files/slices/japanese_default.txt`; it does not inspect Google
 Fonts live CSS.
 
-## Build
+## Variable font
+
+`make variable-webfont` generates 132 slices, the local preview stylesheet
+`vf.css` and an ordered `subsets.json` in `dist/variable/micro/webfont/`.
+`make release` uses the same ranges in the same order for the public
+`Gen Interface JP Variable` family. Load `variable.css` from npm or
+`cdn/variable.css` from jsDelivr. Both use the files in `w/variable/`.
+
+## Static fonts
 
 ```bash
 make webfont

@@ -9,12 +9,15 @@ Gen Interface JP は、デジタルインターフェースのために設計さ
 
 ## Overview
 
-### 2 Families
+### 3 Families
 
-- **Gen Interface JP**: 汎用／本文用
-- **Gen Interface JP Display**: 見出し用
+| ファミリー | 用途・特徴 |
+| --- | --- |
+| **Gen Interface JP** | UI・本文用 |
+| **Gen Interface JP Display** | 見出し用 |
+| **Gen Interface JP Variable** | 太さ・オプティカルサイズ・約物幅を連続的に調整可能 |
 
-### 8 Weights
+### 8 Static Weights
 
 - 100: Thin
 - 200: ExtraLight
@@ -79,11 +82,34 @@ h2 {
 }
 ```
 
+#### Gen Interface JP Variable
+
+v0.9.0 から、1つのスタイルシートで3軸を使えます。太さは `font-weight`（100–800）、
+オプティカルサイズは `opsz`（8–32）、約物幅は大文字の `PNWD`（50–100）で指定します。
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />
+```
+
+```css
+body {
+  font-family: "Gen Interface JP Variable", sans-serif;
+  font-weight: 450;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 14, "PNWD" 83;
+}
+```
+
+npm からは `import "gen-interface-jp/variable.css";` で読み込めます。
+
 ### CSS List
 
-- `all.css`: 全 16 ウェイトの CSS
-- `400.css`: Gen Interface JP Regular (400) の CSS
-- `display-400.css`: Gen Interface JP Display Regular (400) の CSS
+| CSS | 読み込むフォント |
+| --- | --- |
+| `variable.css` | Gen Interface JP Variable（3軸） |
+| `all.css` | 静的版2ファミリーの全16書体 |
+| `400.css` | Gen Interface JP Regular (400) |
+| `display-400.css` | Gen Interface JP Display Regular (400) |
 
 jsDelivr から直接読む場合は `cdn/*.css`、npm install 後やセルフホストでは
 相対 `./w/...` の WOFF2 参照を保つ通常の `.css` を使用してください。

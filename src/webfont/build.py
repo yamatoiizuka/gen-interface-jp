@@ -494,7 +494,7 @@ def font_face_css(src: str, unicode_range: str | None = None) -> str:
     return "\n".join(lines)
 
 
-def font_face_css_minified(family: str, weight: int, src: str, unicode_range: str) -> str:
+def font_face_css_minified(family: str, weight: int | str, src: str, unicode_range: str) -> str:
     return (
         f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weight};'
         f'font-display:{DISPLAY};src:url("{src}") format("woff2");unicode-range:{unicode_range};}}'

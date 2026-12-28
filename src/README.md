@@ -27,11 +27,10 @@ make release
 make site
 ```
 
-Direct module execution is also possible when `src/` is on `PYTHONPATH`:
+To run the packaging step separately, first build the web fonts and the variable TTF.
 
 ```bash
-PYTHONPATH=src python3 -m font.build
-PYTHONPATH=src python3 -m webfont.build --all
+make webfont variable-webfont
 PYTHONPATH=src python3 -m release.build
 ```
 
