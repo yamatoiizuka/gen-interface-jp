@@ -639,7 +639,7 @@ h2 {
     ui-monospace, "SFMono-Regular", Menlo, Consolas, "Gen Interface JP",
     monospace;
   font-size: 1.1rem; /* 17.6 */
-  line-height: 1.8;
+  line-height: 1.6;
   color: var(--color-code-symbol); /* fallback for any orphan whitespace */
 }
 
@@ -755,7 +755,7 @@ h2 {
   padding: 1.25rem 1.875rem; /* 20 / 30 */
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 1.1rem; /* 17.6 */
-  line-height: 1.8;
+  line-height: 1.6;
   color: var(--color-code-label); /* command text default */
 }
 
