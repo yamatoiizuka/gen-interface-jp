@@ -214,8 +214,8 @@ def write_cdn_css_files(out_dir: Path, version: str) -> list[Path]:
     return written
 
 
-def write_npm_readme(out_dir: Path, version: str) -> None:
-    base_url = cdn_base_url(version)
+def write_npm_readme(out_dir: Path) -> None:
+    base_url = cdn_base_url("latest")
     weights = "\n".join(f"- {weight}: {name}" for weight, name, _ in WEIGHTS)
     content = f"""# Gen Interface JP
 
@@ -287,8 +287,8 @@ For Variable, use this link on its own.
 
 Copy the plain CSS files you need and keep the `w/` directory alongside them.
 For example, `400.css` loads `./w/normal/400/000.woff2` relative to the stylesheet.
-The jsDelivr version, `cdn/400.css`, uses the absolute URL
-`{base_url}w/normal/400/000.woff2`.
+The `cdn/*.css` files use absolute jsDelivr URLs for the WOFF2 files
+from the same release.
 
 ## CSS Examples
 
@@ -433,7 +433,7 @@ def build_release(args: argparse.Namespace) -> dict:
         add_variable_webfont(VARIABLE_TTF.parent / "webfont", out_dir)
         write_cdn_css_files(out_dir, version)
     write_npm_license_files(npm_dir)
-    write_npm_readme(npm_dir, version)
+    write_npm_readme(npm_dir)
     write_npm_package(npm_dir, version, args.repository)
 
     manifest = {

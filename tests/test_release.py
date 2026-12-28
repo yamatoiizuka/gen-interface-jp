@@ -192,7 +192,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     out_dir = tmp_path / "npm"
     copy_webfont_package(source, out_dir, include_nam=False)
     write_cdn_css_files(out_dir, "1.2.3")
-    write_npm_readme(out_dir, "1.2.3")
+    write_npm_readme(out_dir)
     write_npm_package(out_dir, "1.2.3", "owner/repo")
 
     # Public CSS entrypoints stay at package root.
@@ -235,17 +235,15 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     readme = (out_dir / "README.md").read_text(encoding="utf-8")
     for filename in ("400.css", "display-800.css", "variable.css"):
         assert f'import "gen-interface-jp/{filename}"' in readme
-        assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/cdn/{filename}"' in readme
+        assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/{filename}"' in readme
     entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in entries.splitlines() if line.startswith("| `")]
     assert [row.split("`")[1] for row in rows] == [
         "400.css", "display-400.css", "variable.css", "all.css"
     ]
     assert "`cdn/all.css`" in rows[-1] and "Deprecated" in rows[-1]
-    assert (
-        "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/w/normal/400/000.woff2"
-        in readme
-    )
+    assert "./w/normal/400/000.woff2" in readme
+    assert "gen-interface-jp@latest/w/" not in readme
     # OFL.txt rides alongside the package as part of the OFL §2
     # "include this license" requirement for redistribution.
     assert "OFL.txt" in package["files"]
