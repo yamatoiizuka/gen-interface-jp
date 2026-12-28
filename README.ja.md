@@ -9,9 +9,9 @@ Gen Interface JP は、デジタルインターフェースのために設計さ
 
 ## Overview
 
-### 3 Families
+### 2 Static Families + 1 Variable Font
 
-| ファミリー | 用途・特徴 |
+| フォント | 用途・特徴 |
 | --- | --- |
 | **Gen Interface JP** | UI・本文用 |
 | **Gen Interface JP Display** | 見出し用 |

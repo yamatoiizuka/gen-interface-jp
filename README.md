@@ -8,9 +8,9 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 
 ## Overview
 
-### 3 Families
+### 2 Static Families + 1 Variable Font
 
-| Family | Use |
+| Font | Use |
 | --- | --- |
 | **Gen Interface JP** | Body text and UI |
 | **Gen Interface JP Display** | Headings and display text |
