@@ -6,25 +6,24 @@ from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.ttLib.tables._f_v_a_r import Axis
-from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.otlLib.builder import buildLookup, buildSinglePos, buildValue
-from fontTools.varLib.builder import (buildVarData, buildVarDevTable, buildVarRegion,
-                                      buildVarRegionAxis)
+from fontTools.varLib.builder import buildVarData, buildVarDevTable, buildVarRegionAxis
 
 from .build import PALT_FEATURE_CHARS, RUNTIME_PALT_BASE_SCALE
+from .noto_master import STORES
 from .proportional import (_clear_conflicting_metrics, _install_contextual_spacing,
                            _scale_position_adjustment, substitution_tables)
-from .variable import encode
-from .noto_master import STORES
-from .variable_inter import OUTPUT as SOURCE
+from .variable import VF as SOURCE, YAKU_VF as OUTPUT, save_and_encode
+from .variation_tables import (append_var_data, horizontal_phantoms, optical_only,
+                               position_values, region_indices, replace_single_pos)
 
-OUTPUT = SOURCE.parent.parent / "yaku" / SOURCE.name
 PUNCTUATION_AXIS = "PNWD"
 DEFAULT = round(100 - 50 * RUNTIME_PALT_BASE_SCALE)
 # Fullwidth symbols outside the half-em punctuation group keep Gen spacing.
 PUNCTUATION = tuple(c for c in PALT_FEATURE_CHARS if c not in "〒＃＄＆＊￥")
 LOW = (-1, -1, 0)
 HIGH = (0, 1, 1)
+HALT_FIELDS = (("XPlacement", "XPlaDevice", 1), ("XAdvance", "XAdvDevice", -1))
 
 
 def alternates(font):
@@ -61,34 +60,32 @@ def add_axis(font):
         regions.RegionAxisCount += 1
 
 
-def position_values(font, tag):
-    gpos = font["GPOS"].table
-    index, = {i for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == tag
-              for i in r.Feature.LookupListIndex}
-    lookup = gpos.LookupList.Lookup[index]
-    values = {}
-    for table in lookup.SubTable:
-        table = getattr(table, "ExtSubTable", table)
-        for i, name in enumerate(table.Coverage.glyphs):
-            values[name] = table.Value if table.Format == 1 else table.Value[i]
-    return lookup, values
+def _add_halt_devices(store, added, values, moves):
+    # First pass. Give every glyph its own record and device pair.
+    outer = len(store.VarData)
+    rows = []
+    for name, pairs in moves.items():
+        old = values[name]
+        record = {}
+        for i, (field, device, sign) in enumerate(HALT_FIELDS):
+            record[field] = getattr(old, field, 0)
+            record[device] = buildVarDevTable((outer << 16) | len(rows))
+            rows.append([sign * pair[i] for pair in pairs])
+        values[name] = buildValue(record)
+    append_var_data(store, added, rows, optimize=False)
 
 
-def region_indices(font, store, supports):
-    """Return store-local indices in delta order, sharing identical axis supports."""
-    tags = [axis.axisTag for axis in font["fvar"].axes]
-    regions = store.VarRegionList
-    indices = []
-    for support in supports:
-        region = buildVarRegion(support, tags)
-        try:
-            index = regions.Region.index(region)
-        except ValueError:
-            index = len(regions.Region)
-            regions.Region.append(region)
-        indices.append(index)
-    regions.RegionCount = len(regions.Region)
-    return indices
+def _extend_halt_devices(store, added, values, moves):
+    # Later passes extend the rows of the existing devices in place.
+    outer, = {getattr(values[name], device).StartSize
+              for name in moves for _, device, _ in HALT_FIELDS}
+    data = store.VarData[outer]
+    rows = [row + [0] * len(added) for row in data.Item]
+    for name, pairs in moves.items():
+        for i, (_, device, sign) in enumerate(HALT_FIELDS):
+            row = rows[getattr(values[name], device).EndSize]
+            row[-len(added):] = [sign * pair[i] for pair in pairs]
+    store.VarData[outer] = buildVarData(data.VarRegionIndex + added, rows, optimize=False)
 
 
 def vary_halt(font, supports, moves):
@@ -99,43 +96,13 @@ def vary_halt(font, supports, moves):
     lookup, values = position_values(font, "halt")
     store = font["GDEF"].table.VarStore
     added = region_indices(font, store, supports)
-    fields = (("XPlacement", "XPlaDevice", 1), ("XAdvance", "XAdvDevice", -1))
-    if not any(hasattr(values[name], device) for name in moves for _, device, _ in fields):
-        # First pass. Give every glyph its own record and device pair.
-        outer = len(store.VarData)
-        rows = []
-        for name, pairs in moves.items():
-            old = values[name]
-            record = {}
-            for i, (field, device, sign) in enumerate(fields):
-                record[field] = getattr(old, field, 0)
-                record[device] = buildVarDevTable((outer << 16) | len(rows))
-                rows.append([sign * pair[i] for pair in pairs])
-            values[name] = buildValue(record)
-        store.VarData.append(buildVarData(added, rows, optimize=False))
-        store.VarDataCount = len(store.VarData)
-        if lookup.LookupType != 1:
-            raise ValueError("Expected a plain single adjustment lookup for halt")
-        lookup.SubTable = buildSinglePos(values, font.getReverseGlyphMap())
-        lookup.SubTableCount = len(lookup.SubTable)
+    if any(hasattr(values[name], device) for name in moves for _, device, _ in HALT_FIELDS):
+        _extend_halt_devices(store, added, values, moves)
         return
-    # Later passes extend the rows of the existing devices in place.
-    outer, = {getattr(values[name], device).StartSize
-              for name in moves for _, device, _ in fields}
-    data = store.VarData[outer]
-    rows = [row + [0] * len(added) for row in data.Item]
-    for name, pairs in moves.items():
-        for i, (_, device, sign) in enumerate(fields):
-            row = rows[getattr(values[name], device).EndSize]
-            row[-len(added):] = [sign * pair[i] for pair in pairs]
-    store.VarData[outer] = buildVarData(data.VarRegionIndex + added, rows, optimize=False)
-
-
-def optical_only(regions, data):
-    """HVAR region indices depend on the order in which stores are built."""
-    return len(data.VarRegionIndex) == 1 and [
-        a.PeakCoord for a in regions.Region[data.VarRegionIndex[0]].VarRegionAxis
-    ] == [0, 1, 0]
+    _add_halt_devices(store, added, values, moves)
+    if lookup.LookupType != 1:
+        raise ValueError("Expected a plain single adjustment lookup for halt")
+    replace_single_pos(lookup, values, font.getReverseGlyphMap())
 
 
 def spacing_deltas(default, half, full):
@@ -143,12 +110,33 @@ def spacing_deltas(default, half, full):
     return half - default, full - default
 
 
+def _punctuation_moves(font, char, name, alternate):
+    """Return the left phantom and advance deltas for half and full width."""
+    metrics = font["hmtx"].metrics
+    width, left = metrics[name]
+    narrow, bearing = metrics[alternate]
+    em = font["head"].unitsPerEm
+    minimum = em // 2
+    # Follow ss09's asymmetric placement for opening/closing brackets.
+    # Extrapolate its bearing slope in the opposite direction at full width.
+    slope = (left - bearing) / (width - narrow)
+    shifts = [round((target - width) * slope) for target in (minimum, em)]
+    if char == "？":
+        # Its ss09 alternate is wider than half an em. Center Regular
+        # there: centering the Thin default overhangs at ExtraBold.
+        glyphs = font.getGlyphSet(location={"wght": 400})
+        pen = ControlBoundsPen(glyphs)
+        glyphs[name].draw(pen)
+        left, _, right, _ = pen.bounds
+        shifts[0] = round((minimum - left - right) / 2)
+    low, high = spacing_deltas(width, minimum, em)
+    return (-shifts[0], low), (-shifts[1], high)
+
+
 def add_spacing(font):
     add_axis(font)
     cmap = font.getBestCmap()
-    metrics = font["hmtx"].metrics
     ss09 = alternates(font)
-    em = font["head"].unitsPerEm
     hvar = font["HVAR"].table
     store = hvar.VarStore
     regions = store.VarRegionList
@@ -161,21 +149,7 @@ def add_spacing(font):
     moves = {}
     for char in PUNCTUATION:
         name = cmap[ord(char)]
-        width, left = metrics[name]
-        narrow, bearing = metrics[ss09[name]]
-        minimum = em // 2
-        # Follow ss09's asymmetric placement for opening/closing brackets.
-        # Extrapolate its bearing slope in the opposite direction at full width.
-        slope = (left - bearing) / (width - narrow)
-        shifts = [round((target - width) * slope) for target in (minimum, em)]
-        if char == "？":
-            # Its ss09 alternate is wider than half an em. Center Regular
-            # there: centering the Thin default overhangs at ExtraBold.
-            glyphs = font.getGlyphSet(location={"wght": 400})
-            pen = ControlBoundsPen(glyphs)
-            glyphs[name].draw(pen)
-            left, _, right, _ = pen.bounds
-            shifts[0] = round((minimum - left - right) / 2)
+        half, full = _punctuation_moves(font, char, name, ss09[name])
         tuples = font["gvar"].variations[name]
         optical, = (v for v in tuples if v.axes == {"opsz": HIGH})
         # Display moves the outline itself. Cancel this translation at
@@ -187,22 +161,15 @@ def add_spacing(font):
         if not optical_only(regions, data) or data.Item[index & 65535] != [dw]:
             raise ValueError(f"Unexpected advance model for {char}")
         row = [dw]
-        low, high = spacing_deltas(width, minimum, em)
-        moves[name] = [
-            (-shifts[0], low), (-shifts[1], high),
-            (translation, -dw), (translation, -dw),
-        ]
+        moves[name] = [half, full, (translation, -dw), (translation, -dw)]
         for support, (dx, dw) in zip(supports[1:], moves[name]):
             # Only the horizontal phantom points move. Leave the outline,
             # vertical metrics and ss09 alternate untouched.
-            points = [None] * (len(optical.coordinates) - 4)
-            points.extend([(dx, 0), (dx + dw, 0), None, None])
-            tuples.append(TupleVariation(support, points))
+            tuples.append(horizontal_phantoms(support, optical.coordinates, dx, dx + dw))
             row.append(dw)
         hvar.AdvWidthMap.mapping[name] = (len(store.VarData) << 16) | len(rows)
         rows.append(row)
-    store.VarData.append(buildVarData(indices, rows))
-    store.VarDataCount = len(store.VarData)
+    append_var_data(store, indices, rows)
     vary_halt(font, supports[1:], moves)
     add_vertical_forms(font, moves)
     add_vertical_spacing(font, supports[1:3])
@@ -228,9 +195,7 @@ def add_vertical_forms(font, moves):
     hvar = font["HVAR"].table
     heights = font["VVAR"].table.AdvHeightMap.mapping
     store = hvar.VarStore
-    zero = len(store.VarData) << 16
-    store.VarData.append(buildVarData([0], [[0]]))
-    store.VarDataCount = len(store.VarData)
+    zero = append_var_data(store, [0], [[0]]) << 16
     glyf = font["glyf"]
     metrics = font["hmtx"], font["vmtx"]
     variations = font["gvar"].variations
@@ -251,8 +216,7 @@ def add_vertical_forms(font, moves):
     for tag in ("halt", "vhal"):
         lookup, values = position_values(font, tag)
         values.update({dst: values[src] for src, dst in copies.items() if src in values})
-        lookup.SubTable = buildSinglePos(values, font.getReverseGlyphMap())
-        lookup.SubTableCount = len(lookup.SubTable)
+        replace_single_pos(lookup, values, font.getReverseGlyphMap())
 
 
 def add_vertical_spacing(font, supports):
@@ -296,11 +260,9 @@ def add_vertical_spacing(font, supports):
         remaining[name] = adjustment(half, default, residual=True)
 
     indices = region_indices(font, store, supports)
-    store.VarData.append(buildVarData(indices, rows))
-    store.VarDataCount = len(store.VarData)
+    append_var_data(store, indices, rows)
     glyphs = font.getReverseGlyphMap()
-    lookup.SubTable = buildSinglePos(remaining, glyphs)
-    lookup.SubTableCount = len(lookup.SubTable)
+    replace_single_pos(lookup, remaining, glyphs)
     gpos = font["GPOS"].table
     vert, = (r.Feature for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "vert")
     vert.LookupListIndex.append(len(gpos.LookupList.Lookup))
@@ -310,11 +272,9 @@ def add_vertical_spacing(font, supports):
 
 
 def build():
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with TTFont(SOURCE) as font:
         add_spacing(font)
-        font.save(OUTPUT)
-    encode(OUTPUT)
+        save_and_encode(font, OUTPUT)
 
 
 if __name__ == "__main__":

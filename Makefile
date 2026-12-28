@@ -79,7 +79,7 @@ webfont-benchmark:
 # src/release  —  GitHub Release zips, npm package, Pages-hosted mirror
 # ---------------------------------------------------------------------------
 
-release: webfont
+release: webfont variable-webfont
 	$(PY) -m release.build
 
 # Inspect the npm package that will be published (no upload, no tarball).

@@ -26,6 +26,7 @@ two builds differ by at most one unit per coordinate. Thin is the default and ST
 
 See [architecture](../../docs/ARCHITECTURE.md) and
 [variable delivery](../../docs/ARCHITECTURE.md#build-and-use).
+`variation_tables.py` shares OpenType lookup, variation store and phantom point helpers across stages.
 
 Run `PYTHONPATH=src python3 -m font.build` for both families. Generated files under `dist/` are untracked.
 
@@ -44,8 +45,7 @@ instances supply layout and metrics. No separately built masters are required.
 To check all 16 TTFs, retain `dist/intermediate/` from the same build and
 pass the main dd28a38 (#44) TTF directory containing both family folders. Use the same
 baker and development dependencies for both builds so layout tables and
-Inter metrics match. The
-verification script uses the development dependency `uharfbuzz`.
+Inter metrics match. The variable font build and this verification script both use `uharfbuzz`.
 
 ```bash
 make font FONT_JOBS=6

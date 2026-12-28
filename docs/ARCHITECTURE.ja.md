@@ -14,7 +14,8 @@ Noto Sans JP Variable
             └─ font.variable_inter → dist/variable/two-axis/
                  └─ font.variable_yaku → dist/variable/yaku/
                       └─ font.variable_micro → dist/variable/micro/
-                           └─ webfont.variable → micro/webfont/
+                           ├─ GenInterfaceJP-VF.ttf → release.build
+                           └─ webfont.variable → micro/webfont/ → release.build
 ```
 
 ### 1. マスター生成と合成
@@ -39,8 +40,8 @@ WEIGHTS の各ウェイトに対して:
   → font-baker bake: variable Noto → static TTF
                     (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
                     inheritBase で designer/OFL/version を継承
-                    weight だけを上書き。bake はファミリーに依存しない
-                    ため、両ファミリーで再利用する
+                    familyName を Noto Sans JP に設定し、weight を指定
+                    両ファミリーで同じ中間ファイルを再利用する
 そのウェイトの FAMILIES 各ファミリーに対して:
   → Inter source を選択:
       - ExtraLight から Bold は vendor の static Inter/InterDisplay TTF
@@ -116,8 +117,8 @@ dist/ttf/{family}/{family}-{weight}.ttf を読み込み
 ### 3. パッケージング & 公開 (`release.build`)
 
 ```
-dist/ttf/ + dist/webfont/gen-interface-jp/ を要求
-  → GenInterfaceJP-<version>.zip (TTF、全ウェイト × 両ファミリー)
+dist/ttf/ + dist/variable/micro/（TTF と webfont/）+ dist/webfont/gen-interface-jp/ を使用
+  → GenInterfaceJP-<version>.zip (可変版1本と静的版16本)
   → webfont package を npm/      にコピー (package.json + README.md 同梱)
   → webfont package を webfonts/ にコピー (Pages 配信用ミラー)
   → バージョン固定の jsDelivr WOFF2 URL を持つ cdn/*.css を追加
@@ -131,10 +132,10 @@ dist/ttf/ + dist/webfont/gen-interface-jp/ を要求
 font-baker を Noto Variable に対して base-only で実行。wght 軸はファミリー
 ごとのウェイト値に固定 (`Regular = 465`、`SemiBold = 690` のように非整数:
 Noto の軸は非線形で、整数位置の太さでは Inter より細く見えるため目視で
-合わせ込んだ値)。`output.metadataMode = "inheritBase"` で Noto の identity
-レコード (designer / OFL / manufacturer / version) をそのまま通すので、
-inst TTF は手動 save/restore なしにクリーンな出元メタデータを持って
-Stage 2 に渡る。
+合わせ込んだ値)。`output.metadataMode = "inheritBase"` で Noto の
+designer / OFL / manufacturer / version を継承する。最終合成時の説明文
+（name ID 10）には元のファミリー名（ID 1）が入る。全ウェイトで既定スタイルの
+「Thin」が付かないよう、中間ファイルの `output.familyName` を `Noto Sans JP` に指定する。
 
 この最初の段階で `output.upm = 2048` を指定する。Noto のソースは 1000 UPM
 だが、Inter / Inter Display は 2048 UPM がネイティブなので、プロジェクト側の
@@ -490,6 +491,9 @@ dist/webfont/gen-interface-jp/
 dist/release/npm/
   all.css
   cdn/all.css
+  variable.css
+  cdn/variable.css
+  w/variable/000.woff2 ... 131.woff2
   400.css
   cdn/400.css
   display-400.css
@@ -507,8 +511,10 @@ dist/release/npm/
 下流のコンシューマーが 3 種類、出力も 3 種類:
 
 - **GitHub Releases** (`dist/release/github/`) —
-  `GenInterfaceJP-<version>.zip` 1 本に TTF 全 16 本 (両ファミリー × 8
-  ウェイト) を同梱。アセット名にバージョンが埋め込まれているので、より
+  `GenInterfaceJP-<version>.zip` の展開先直下に3つのファミリーフォルダと `OFL.txt` を配置する。
+  `Gen Interface JP/` と `Gen Interface JP Display/` には各8ウェイトの TTF を、
+  `Gen Interface JP Variable/` には3軸の `GenInterfaceJP-Variable.ttf` を収録する。
+  アセット名にバージョンが埋め込まれているので、より
   新しいリリースが「latest」になった後でも各リリースを一意にリンクできる。
   フル WOFF2 単一ファイルは意図的に再配布しない — Web 配信は下記 npm
   サブセット経由が本道、自前ホスティングする場合も TTF→WOFF2 変換は
@@ -533,28 +539,33 @@ version record を刻印するため、フォント本体とリリース成果�
 
 リポジトリ直下で `uv sync --frozen --extra dev` を実行する。`make variable` は
 `dist/variable/` 以下の3版にそれぞれ `GenInterfaceJP-VF.ttf` と `.woff2` を生成する。
-`make variable-webfont` はさらに `micro/webfont/vf.css` と Micro の分割版132本を生成する。
+`make variable-webfont` は `micro/webfont/` にプレビュー用の `vf.css`、分割版132本、
+適用順と文字範囲を記録した `subsets.json` を生成する。
 既存の Micro から分割版と CSS だけを再生成するには
 `PYTHONPATH=src .venv/bin/python -m webfont.variable --jobs 6` を実行する。
 
-2026-12-26 のローカル実測値（バイト）。最終行は分割版132本の合計で、
-CSS（103,351バイト、gzip レベル9で30,688バイト）は別。圧縮後のサイズはビルドごとに変わり得る。
+v0.9.0 のローカル実測値（バイト）。最終行は分割版132本の合計で、
+配布用の `variable.css`（105,823バイト、gzip レベル9で30,873バイト）は別。
+圧縮後のサイズはビルドごとに変わり得る。
 
 | ディレクトリ | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,401,436 | 5,646,628 |
-| PNWD | 13,571,592 | 5,652,596 |
-| micro | 13,755,780 | 5,679,440 |
-| micro/webfont | — | 8,861,168 |
+| two-axis | 13,401,492 | 5,648,140 |
+| yaku (PNWD) | 13,572,652 | 5,654,720 |
+| micro | 13,756,840 | 5,682,756 |
+| micro/webfont | — | 8,893,524 |
 
-次の例では、読み込み元の CSS から見て `./variable/` に `vf.css` と全分割ファイルを置く。
-ブラウザが必要な分だけ取得する。
+`make release` はこの順序で `variable.css` と `cdn/variable.css` を生成する。
+両方とも `w/variable/` の同じ分割ファイルを参照し、ブラウザが必要な分だけ取得する。
+プレビューの `vf.css` は従来の `Gen Interface JP VF` を使い、配布用の CSS は
+TTF と同じ `Gen Interface JP Variable` を使う。npm パッケージの `manifest.json` の
+`variable` に可変版の情報をまとめ、`all.css` と従来の集計値は静的版に限定する。
 
 ```css
-@import "./variable/vf.css";
+@import "./variable.css";
 
 body {
-  font-family: "Gen Interface JP VF", sans-serif;
+  font-family: "Gen Interface JP Variable", sans-serif;
   font-weight: 400;
   font-optical-sizing: none;
   font-variation-settings: "opsz" 14, "PNWD" 83;
@@ -577,6 +588,8 @@ Punctuation Width / 約物幅）。軸名を言語別に出すアプリ（Illust
 UI の言語に合う方が表示される。
 
 2048 UPM で、ファイルの既定は Thin。STAT では Regular（400）を標準とする。
+`fvar` では既定の Thin に name ID 17、Regular に256以上の専用IDを使う。
+従来のサブファミリー名と STAT の省略時の名称には ID 2 を引き続き使う。
 名前付き8ウェイトの `avar` は、HarfBuzz が `fvar` だけで正規化した値を入力、
 Noto の正規化後の値を出力とする。direct の欧文も gvar、HVAR、VVAR、GDEF（GPOS）、
 BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧とも両端に固定する。
@@ -614,9 +627,6 @@ PNWD の変形を加えない。`vhal` は静的版との差だけを詰める�
 縦の対象は静的版の `vhal` に従う。横だけに効くのは「！？；＂＇＾｀」の7字。
 縦だけに効くのは U+2027、U+2329/U+232A、U+FF5C と U+FE10〜FE48 の対象縦字形。
 `vert` を切った素の「・」の縦送りは opsz 14 で PNWD によらず1589。
-
-`palt` / `vpal` は `halt` / `vhal` の lookup を共有するので同じ PNWD の変分を持ち、
-どの位置でもそれらの tag と同じ結果になる。
 
 PNWD 版と Micro の `vhal` は GPOS `vert` 適用後の残りを詰めるため、単独では既定83以外で半角にならない。
 両者は GDEF の負側・正側の PNWD 領域を共有するが、丸めは別々に行う。
@@ -731,10 +741,10 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 118 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 119 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
-| `test_release.py` | 2 | GitHub アセット URL 契約、npm パッケージレイアウト (files glob、license、README、self-host/CDN CSS root 配置) |
+| `test_release.py` | 6 | GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |
 | `test_webfont_build.py` | 43 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、ストラテジーパーサーのエッジケース |
 
 ## コマンド
@@ -748,7 +758,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `make font` | `FONT_JOBS ?= 4` (ウェイトごとに 1 job) で全ファミリー × 全ウェイトの TTF を生成 |
 | `make verify-edge-instances` | Thin / ExtraBold をビルドし、InterVariable edge instance と final TTF metadata を検証 |
 | `make webfont` | unicode-range サブセットを生成 (`font` 依存) |
-| `make release` | GitHub zip + npm + Pages パッケージ生成 (`webfont` 依存) |
+| `make release` | GitHub ZIP + npm + Pages パッケージ生成 (`webfont` と `variable-webfont` に依存) |
 | `make webfont-benchmark` | スライス方式の throttled fetch ベンチ (normal Regular のみビルド) |
 | `make npm-pack` | npm パッケージのドライラン検査 |
 | `make npm-publish` | npm に publish |
@@ -786,7 +796,7 @@ CI: `.github/workflows/pages.yml` は pull request と `main` への push の
   GPOS / GSUB の編集。
 - `brotli` (>= 1.2.1) — WOFF2 圧縮の明示的な依存。
 - `pytest` (>= 9.1.1) — テストランナー。
-- `uharfbuzz` (>= 0.57.0) — shaping テストを skip せず実行するための開発依存。
+- `uharfbuzz` (>= 0.57.0) — 可変版の生成とシェーピングテストに使用。
 
 0.4.12 は言語系ごとに同じタグの機能を統合するため、Noto と Inter の
 両方の `ccmp` が働く。Inter の GDEF 分類とマーク集合も引き継ぎ、

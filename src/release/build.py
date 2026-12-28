@@ -3,15 +3,14 @@
 
 Outputs:
 
-- dist/release/github/GenInterfaceJP-<version>.zip
-                                              (TTF, both families × all weights)
+- dist/release/github/GenInterfaceJP-<version>.zip (Variable + 16 static TTFs)
 - dist/release/npm/                        (subset webfont package for npm)
 - dist/release/webfonts/gen-interface-jp/  (Pages-hosted mirror of the package)
 
 The GitHub zip is the downloadable asset for users who want the TTFs to
 install or to feed into other tools (Illustrator / Figma desktop /
 bitmap converters). The npm directory is laid out so jsDelivr can serve
-/all.css and weight-specific CSS entrypoints directly from the package
+/all.css, /variable.css and weight-specific CSS directly from the package
 root, plus cdn/*.css variants whose WOFF2 URLs are absolute jsDelivr
 URLs for direct CDN linking. Full single-file WOFF2 is intentionally
 not redistributed — web delivery flows through the subset package, and
@@ -30,10 +29,13 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from font.build import DIST_TTF, FAMILIES, ROOT, WEIGHTS
+from font.variable_micro import OUTPUT as VARIABLE_TTF
 from project_metadata import project_version as read_project_version
+from webfont.build import write_minified_css
 
 ROOT_PATH = Path(ROOT)
 DIST_TTF_PATH = Path(DIST_TTF)
+VARIABLE_FAMILY = "Gen Interface JP Variable"
 
 DEFAULT_WEBFONT_SOURCE = ROOT_PATH / "dist" / "webfont" / "gen-interface-jp"
 DEFAULT_RELEASE_DIR = ROOT_PATH / "dist" / "release"
@@ -62,13 +64,7 @@ def release_tag(version: str) -> str:
 
 
 def family_files(version: str) -> list[ReleaseFile]:
-    """Collect every TTF expected at dist/ttf/ for the GitHub Release zip.
-
-    Archive paths are nested under a version-stamped root folder
-    (``GenInterfaceJP-<version>/``) so that unzipping cleanly drops the
-    files into a single labelled directory rather than spilling
-    family folders into whatever the user's working directory is.
-    """
+    """Group the release TTFs by family under the versioned folder."""
     root = f"GenInterfaceJP-{version}"
     files: list[ReleaseFile] = []
     for family in FAMILIES.values():
@@ -78,6 +74,9 @@ def family_files(version: str) -> list[ReleaseFile]:
             filename = f"{folder_prefix}-{weight_name}.ttf"
             path = DIST_TTF_PATH / family_name / filename
             files.append(ReleaseFile(path=path, archive_name=f"{root}/{family_name}/{filename}"))
+    files.append(
+        ReleaseFile(VARIABLE_TTF, f"{root}/{VARIABLE_FAMILY}/GenInterfaceJP-Variable.ttf")
+    )
     return files
 
 
@@ -85,7 +84,7 @@ def require_files(files: list[ReleaseFile]) -> None:
     missing = [str(file.path) for file in files if not file.path.is_file()]
     if missing:
         lines = "\n".join(f"  - {path}" for path in missing)
-        raise FileNotFoundError(f"Missing release input files:\n{lines}\nRun: make font")
+        raise FileNotFoundError(f"Missing release input files:\n{lines}\nRun: make font variable")
 
 
 def write_zip(
@@ -130,6 +129,43 @@ def copy_webfont_package(source: Path, out_dir: Path, *, include_nam: bool = Tru
     if not include_nam:
         shutil.rmtree(out_dir / "nam", ignore_errors=True)
     print(f"Wrote {out_dir}")
+
+
+def add_variable_webfont(source: Path, out_dir: Path) -> None:
+    """Package the ordered Micro subsets without changing the static all.css."""
+    index = source / "subsets.json"
+    if not index.is_file():
+        raise FileNotFoundError(f"Missing {index}\nRun: make variable-webfont")
+    slices = json.loads(index.read_text(encoding="utf-8"))
+    if not slices:
+        raise ValueError(f"Empty subset list in {index}")
+
+    target = out_dir / "w" / "variable"
+    target.mkdir(parents=True)
+    entries = []
+    for item in slices:
+        name = f"{item['index']:03d}.woff2"
+        path = target / name
+        shutil.copyfile(source / name, path)
+        entries.append({
+            "family": VARIABLE_FAMILY,
+            "weight": "100 800",
+            "path": path.relative_to(out_dir).as_posix(),
+            "unicodeRange": item["unicodeRange"],
+            "codepoints": item["codepoints"],
+            "bytes": path.stat().st_size,
+        })
+
+    # The variable font has its own slicing plan. Keep the existing static
+    # file counts and per-weight metadata scoped to all.css.
+    manifest_path = out_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["variable"] = {
+        "family": VARIABLE_FAMILY,
+        "css": write_minified_css(out_dir / "variable.css", entries),
+        "subsets": entries,
+    }
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def ofl_text() -> str:
@@ -178,67 +214,123 @@ def write_cdn_css_files(out_dir: Path, version: str) -> list[Path]:
     return written
 
 
-def write_npm_readme(out_dir: Path, version: str) -> None:
-    base_url = cdn_base_url(version)
+def write_npm_readme(out_dir: Path) -> None:
+    base_url = cdn_base_url("latest")
+    weights = "\n".join(f"- {weight}: {name}" for weight, name, _ in WEIGHTS)
     content = f"""# Gen Interface JP
 
-Gen Interface JP is a Japanese/Latin UI typeface built from Inter and
-Noto Sans JP. This package contains unicode-range WOFF2 subsets for web
-use.
+Gen Interface JP pairs Inter with Noto Sans JP for Japanese and Latin text
+in digital interfaces. This package includes CSS and WOFF2 subsets for the web.
 
-## Which CSS Should I Use?
+## Overview
 
-Use the `cdn/*.css` files when linking directly from jsDelivr:
+### 2 Families + Variable
+
+| Font | Use |
+| --- | --- |
+| **Gen Interface JP** (Normal) | Body text and UI |
+| **Gen Interface JP Display** | Headings and display text |
+| **{VARIABLE_FAMILY}** | Includes Normal and Display, plus an axis for Japanese typesetting |
+
+### 8 Static Weights
+
+{weights}
+
+### 3 Variable Axes
+
+- wght: Weight (100–800)
+- opsz: Optical Size (8–32)
+- PNWD: Punctuation Width (50–100)
+
+## Web Fonts
+
+For Normal and Display, load only the weights you use. For Variable,
+a single stylesheet covers all three axes.
+
+### npm
+
+```sh
+npm install {NPM_PACKAGE_NAME}
+```
+
+If your bundler supports CSS imports, include only the lines for the fonts you use.
+
+```js
+import "{NPM_PACKAGE_NAME}/400.css";          // Normal (400)
+import "{NPM_PACKAGE_NAME}/display-800.css";  // Display (800)
+import "{NPM_PACKAGE_NAME}/variable.css";     // Variable
+```
+
+### jsDelivr
+
+Use the `cdn/*.css` files when linking directly from jsDelivr. To load
+Normal at 400 and Display at 800, add these links to the `<head>` of your page.
 
 ```html
 <link rel="stylesheet" href="{base_url}cdn/400.css">
 <link rel="stylesheet" href="{base_url}cdn/display-800.css">
 ```
 
-The CDN CSS files contain absolute WOFF2 URLs such as:
+For Variable, use this link on its own.
 
-```css
-src: url("{base_url}w/normal/400/000.woff2") format("woff2");
+```html
+<link rel="stylesheet" href="{base_url}cdn/variable.css">
 ```
 
-Use the plain `.css` files when installing from npm or self-hosting:
+### Self-hosting
 
-```js
-import "gen-interface-jp/400.css";
-import "gen-interface-jp/display-800.css";
-```
+Copy the plain CSS files you need and keep the `w/` directory alongside them.
+For example, `400.css` loads `./w/normal/400/000.woff2` relative to the stylesheet.
+The `cdn/*.css` files use absolute jsDelivr URLs for the WOFF2 files
+from the same release.
 
-Plain CSS files keep relative WOFF2 URLs:
+## CSS Examples
 
-```css
-src: url("./w/normal/400/000.woff2") format("woff2");
-```
-
-That relative form is correct for browsers and lets bundlers, local
-servers, and self-hosted deployments keep the CSS and `w/` directory
-together without depending on jsDelivr.
-
-## Entry Points
-
-- `all.css`: self-host all weights and both families.
-- `100.css` ... `800.css`: self-host Gen Interface JP.
-- `display-100.css` ... `display-800.css`: self-host Gen Interface JP Display.
-
-- `cdn/all.css`: jsDelivr all weights and both families.
-- `cdn/100.css` ... `cdn/800.css`: jsDelivr Gen Interface JP.
-- `cdn/display-100.css` ... `cdn/display-800.css`: jsDelivr Gen Interface JP Display.
-
-## Font Families
+### Gen Interface JP
 
 ```css
 body {{
   font-family: "Gen Interface JP", sans-serif;
-}}
-
-h1 {{
-  font-family: "Gen Interface JP Display", sans-serif;
+  font-weight: 400;
 }}
 ```
+
+### Gen Interface JP Display
+
+```css
+h1,
+h2 {{
+  font-family: "Gen Interface JP Display", sans-serif;
+  font-weight: 800;
+}}
+```
+
+### {VARIABLE_FAMILY}
+
+```css
+body {{
+  font-family: "{VARIABLE_FAMILY}", sans-serif;
+  font-weight: 450; /* Weight (100–800) */
+  font-optical-sizing: none;
+  font-variation-settings:
+    "opsz" 14, /* Optical size (8–32) */
+    "PNWD" 83; /* Punctuation width (50–100, uppercase PNWD) */
+}}
+```
+
+## Entry Points
+
+For static fonts, replace `400` in either filename with any of the
+[eight static weights](#8-static-weights).
+
+| npm / self-hosting | jsDelivr | Fonts |
+| --- | --- | --- |
+| `400.css` | `cdn/400.css` | Gen Interface JP Regular (400) |
+| `display-400.css` | `cdn/display-400.css` | Gen Interface JP Display Regular (400) |
+| `variable.css` | `cdn/variable.css` | {VARIABLE_FAMILY} (three axes) |
+| `all.css` (**Deprecated**) | `cdn/all.css` (**Deprecated**) | All 16 static faces across both families |
+
+We keep `all.css` and `cdn/all.css` available for existing sites.
 
 ## License
 
@@ -315,7 +407,7 @@ def build_release(args: argparse.Namespace) -> dict:
     # self-hosting can convert TTF→WOFF2 trivially, and the subset
     # delivery is the recommended path on the web).
     #
-    # OFL.txt is added inline alongside the TTFs at the version-rooted
+    # OFL.txt is added inline alongside the family folders at the version-rooted
     # archive directory so anyone unzipping the bundle has the license
     # immediately at hand (matches OFL §2's "include this license"
     # requirement for redistribution).
@@ -326,13 +418,13 @@ def build_release(args: argparse.Namespace) -> dict:
         inline={f"{archive_root}/OFL.txt": ofl_text()},
     )
     source = args.webfont_source.resolve()
-    copy_webfont_package(source, npm_dir, include_nam=False)
-    write_cdn_css_files(npm_dir, version)
+    for out_dir in (npm_dir, webfont_out):
+        copy_webfont_package(source, out_dir, include_nam=out_dir == webfont_out)
+        add_variable_webfont(VARIABLE_TTF.parent / "webfont", out_dir)
+        write_cdn_css_files(out_dir, version)
     write_npm_license_files(npm_dir)
-    write_npm_readme(npm_dir, version)
+    write_npm_readme(npm_dir)
     write_npm_package(npm_dir, version, args.repository)
-    copy_webfont_package(source, webfont_out)
-    write_cdn_css_files(webfont_out, version)
 
     manifest = {
         "version": version,
@@ -343,8 +435,12 @@ def build_release(args: argparse.Namespace) -> dict:
             "npmPackage": "npm",
             "npmAllCss": "npm/all.css",
             "npmAllCdnCss": "npm/cdn/all.css",
+            "npmVariableCss": "npm/variable.css",
+            "npmVariableCdnCss": "npm/cdn/variable.css",
             "staticAllCss": "webfonts/gen-interface-jp/all.css",
             "staticAllCdnCss": "webfonts/gen-interface-jp/cdn/all.css",
+            "staticVariableCss": "webfonts/gen-interface-jp/variable.css",
+            "staticVariableCdnCss": "webfonts/gen-interface-jp/cdn/variable.css",
         },
     }
     manifest_path = release_dir / "manifest.json"
@@ -358,7 +454,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--version", help="Release version. Defaults to GITHUB_REF_NAME or pyproject.toml.")
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", DEFAULT_REPOSITORY), help="GitHub owner/repo for release URLs.")
     parser.add_argument("--output", type=Path, default=DEFAULT_RELEASE_DIR, help="Release output directory.")
-    parser.add_argument("--webfont-source", type=Path, default=DEFAULT_WEBFONT_SOURCE, help="Built Gen Interface JP Regular webfont directory.")
+    parser.add_argument("--webfont-source", type=Path, default=DEFAULT_WEBFONT_SOURCE, help="Built static webfont directory.")
     return parser.parse_args()
 
 

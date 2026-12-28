@@ -1,5 +1,6 @@
 """Guard the delivery profile and the priority of overlapping CSS ranges."""
 
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -188,6 +189,10 @@ def test_variable_webfont_output():
     rules = plan(set(original.getBestCmap()), kana_pairs(original), spacing)
     css = (DEST / "vf.css").read_text().splitlines()
     assert len(css) == len(rules) == 132
+    assert json.loads((DEST / "subsets.json").read_text()) == [
+        {"index": i, "unicodeRange": text, "codepoints": len(points)}
+        for i, (text, points) in enumerate(rules)
+    ]
     winner = {cp: i for i, (_, points) in enumerate(rules) for cp in points}
     assert set(map(ord, "、。（）「」・　：；")) <= spacing
     owner = winner[ord("。")]
@@ -200,6 +205,10 @@ def test_variable_webfont_output():
         with TTFont(DEST / f"{i:03}.woff2") as t:
             check_marks(t, points)
             assert t["name"].getDebugName(25) == "GenInterfaceJPVariable"
+            assert t.reader["fvar"] == original.reader["fvar"]
+            for instance in t["fvar"].instances:
+                name_id = instance.subfamilyNameID
+                assert t["name"].getDebugName(name_id) == original["name"].getDebugName(name_id)
             assert points <= set(t.getBestCmap())
             if ord("東") in points:
                 assert_endpoint_weight_spans(t)
@@ -245,16 +254,26 @@ def test_no_optical_weight_outline_cross_terms():
 
 @pytest.mark.parametrize("row", GRID)
 def test_static_equivalence(row):
-    from font.build import DIST_TTF
+    from font.build import DIST_TTF, _project_version
 
     path = row[-1]
-    old = path.parents[3] / "dist-baseline/ttf-0.8.1" / path.relative_to(DIST_TTF)
+    baseline = "0.8.1"
+    old = path.parents[3] / f"dist-baseline/ttf-{baseline}" / path.relative_to(DIST_TTF)
     if not (path.exists() and old.exists() and MASTER.exists()):
         pytest.skip("Build static fonts and save the previous release first")
     with TTFont(old) as a, TTFont(path) as b, TTFont(MASTER) as master:
         assert a.getGlyphOrder() == b.getGlyphOrder()
-        for tag in ("BASE", "name", "cmap"):
+        for tag in ("BASE", "cmap"):
             assert a.reader[tag] == b.reader[tag]
+        # Expect only the new version and the corrected Noto attribution.
+        version = _project_version()
+        for record in a["name"].names:
+            if record.nameID in (3, 5):
+                record.string = record.toUnicode().replace(baseline, version, 1)
+            elif record.nameID == 10:
+                record.string = record.toUnicode().replace("Noto Sans JP Thin", "Noto Sans JP", 1)
+        assert b["name"].getDebugName(10).startswith("Based on Noto Sans JP by ")
+        assert a["name"].compile(a) == b.reader["name"]
         # Baker combines feature references but preserves the original lookups.
         for tag in ("GSUB", "GPOS"):
             assert a[tag].table.LookupList == b[tag].table.LookupList
@@ -283,6 +302,12 @@ def test_axis_metadata(path):
         assert [a.axisTag for a in axes] == expected
         assert [r.AxisTag for r in records] == expected
         assert list(font["avar"].segments) == expected
+        defaults = {axis.axisTag: axis.defaultValue for axis in axes}
+        assert defaults["wght"] == 100
+        assert font["name"].getDebugName(4) == "Gen Interface JP Variable Thin"
+        for instance in font["fvar"].instances:
+            if instance.coordinates != defaults:
+                assert 256 <= instance.subfamilyNameID <= 32767
         if path != OUTPUT:
             assert (axes[-1].minValue, axes[-1].defaultValue, axes[-1].maxValue) == (50, 83, 100)
         names = [("Weight", "太さ"), ("Optical size", "オプティカルサイズ"), ("Punctuation Width", "約物幅")]

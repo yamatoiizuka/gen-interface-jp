@@ -25,6 +25,7 @@ from font.build import (
     _apply_horizontal_spacing,
     _apply_tracking,
     _apply_vertical_tracking,
+    _bake_noto_instance,
     _feature_adjustments_for_codepoints,
     _final_ttf_path,
     _install_final_ss09_features,
@@ -218,6 +219,15 @@ def test_design_units_scale_from_1000_to_target_upm():
 
 class TestProjectVersionMetadata:
     """Final TTF metadata is stamped from the canonical project version."""
+
+    def test_noto_bake_credits_the_family_without_the_default_style(self, tmp_path, monkeypatch):
+        calls = []
+        monkeypatch.setattr("font.build.merge_fonts", calls.append)
+        _bake_noto_instance(400, "Regular", 465, inst_path=str(tmp_path / "Regular.ttf"))
+        output = calls[0]["output"]
+        assert output["metadataMode"] == "inheritBase"
+        with TTFont(NOTO_VARIABLE, lazy=True) as noto:
+            assert output["familyName"] == noto["name"].getDebugName(16) == "Noto Sans JP"
 
     def test_project_version_matches_pyproject(self):
         pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"

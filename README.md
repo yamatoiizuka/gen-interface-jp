@@ -1,19 +1,24 @@
 # Gen Interface JP
 
-<p>English | <strong><a href="https://github.com/yamatoiizuka/gen-interface-jp/blob/main/README.ja.md">日本語</a></strong></p>
+English | [日本語](README.ja.md)
 
-[![](https://data.jsdelivr.com/v1/package/npm/gen-interface-jp/badge)](https://www.jsdelivr.com/package/npm/gen-interface-jp)
+Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending [Inter](https://github.com/rsms/inter) with [Noto Sans JP](https://github.com/notofonts/noto-cjk), it ensures consistent readability across multiple languages.
 
-Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending Inter with Noto Sans JP, it ensures consistent readability across multiple languages.
+[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)
 
 ## Overview
 
-### 2 Families
+### 2 Families + Variable
 
-- **Gen Interface JP**: Body & UI
-- **Gen Interface JP Display**: Headings & display
+| Font | Use |
+| --- | --- |
+| **Gen Interface JP** (Normal) | Buttons, menus, and body text |
+| **Gen Interface JP Display** | Headings and titles |
+| **Gen Interface JP Variable** | Includes Normal and Display, plus an axis for Japanese typesetting |
 
-### 8 Weights
+### 8 Static Weights
+
+Normal and Display each come in eight weights.
 
 - 100: Thin
 - 200: ExtraLight
@@ -24,121 +29,188 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 - 700: Bold
 - 800: ExtraBold
 
-### Web Fonts
+### 3 Variable Axes
 
-In web projects, you can use web fonts simply by loading a stylesheet within the head.  
-With [subsetting similar to Google Fonts](https://developers.googleblog.com/google-fonts-launches-japanese-support/), we achieve faster display than a single bundled font file.
+Variable lets you adjust punctuation width and vary the weight continuously.
 
-#### Gen Interface JP
+- wght: Weight (100–800)
+- opsz: Optical Size (8–32)
+- PNWD: Punctuation Width (50–100)
+
+Optical size 14 corresponds to Normal and 32 to Display.
+In horizontal text, both static families match a punctuation width of 83.
+
+## Desktop Fonts
+
+1. Download the ZIP file from **Assets** on the [latest release](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) page and unzip it.
+2. Open the folder named after the font you want and install the `.ttf` files you need.
+3. Select the font in your app’s font menu.
+
+For example, to use Normal Regular for body text and Display ExtraBold for
+headings, install these two files.
+
+- `Gen Interface JP/GenInterfaceJP-Regular.ttf`
+- `Gen Interface JP Display/GenInterfaceJPDisplay-ExtraBold.ttf`
+
+In apps that support variable fonts, one file gives you control over
+[all three axes](#3-variable-axes).
+
+- `Gen Interface JP Variable/GenInterfaceJP-Variable.ttf`
+
+## Web Fonts
+
+Add the `<link>` tags for your chosen fonts to the `<head>` of your page.
+
+### Gen Interface JP
 
 ```html
-<!-- 
- index.html 
- 100.css ... 800.css
- -->
-<head>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link
-    rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css"
-  />
-</head>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css">
 ```
 
 ```css
-/* style.css */
 body {
   font-family: "Gen Interface JP", sans-serif;
-  font-weight: 400; /* 100–800 */
+  font-weight: 400;
 }
 ```
 
-#### Gen Interface JP Display
+### Gen Interface JP Display
 
 ```html
-<!-- 
- index.html 
- display-100.css ... display-800.css
- -->
-<head>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link
-    rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-800.css"
-  />
-</head>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-800.css">
 ```
 
 ```css
-/* style.css */
 h1,
 h2 {
   font-family: "Gen Interface JP Display", sans-serif;
-  font-weight: 800; /* 100–800 */
+  font-weight: 800;
 }
 ```
 
-### CSS List
+### Gen Interface JP Variable
 
-- `all.css`: All 16 weights
-- `400.css`: Gen Interface JP Regular (400)
-- `display-400.css`: Gen Interface JP Display Regular (400)
+```html
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css">
+```
 
-Use `cdn/*.css` files when linking directly from jsDelivr. Use plain `.css`
-files after npm install or when self-hosting so they keep relative `./w/...`
-WOFF2 references.
+```css
+body {
+  font-family: "Gen Interface JP Variable", sans-serif;
+  font-weight: 450; /* Weight (100–800) */
+  font-optical-sizing: none;
+  font-variation-settings:
+    "opsz" 14, /* Optical size (8–32) */
+    "PNWD" 83; /* Punctuation width (50–100, uppercase PNWD) */
+}
+```
 
-## Repository
+## npm and Self-hosting
+
+### npm
+
+```sh
+npm install gen-interface-jp
+```
+
+If your bundler supports CSS imports, include only the lines for the fonts you use.
+
+```js
+import "gen-interface-jp/400.css";          // Normal (400)
+import "gen-interface-jp/display-800.css";  // Display (800)
+import "gen-interface-jp/variable.css";     // Variable
+```
+
+### Self-hosting
+
+After [installing with npm](#npm), open `node_modules/gen-interface-jp/`.
+Copy the CSS files you need from the package root and the matching fonts
+under `w/`. Keep their relative paths intact. The CSS files under `cdn/`
+point to jsDelivr.
+
+For example, to serve Variable from `/fonts/gen-interface-jp/`, copy
+`variable.css`, the entire `w/variable/` directory, and `OFL.txt` into
+your web root as shown below.
 
 ```text
-src/
-  font/       # Core font generation
-  webfont/    # Web font CSS + subset WOFF2
-  release/    # GitHub Release / npm packaging
-site/         # Landing page and font preview site
-vendor/
-  fonts/      # Inter and Noto Sans JP source fonts
-  nam-files/  # googlefonts/nam-files data for subsetting
-docs/
-  ARCHITECTURE.md  # Full build pipeline spec
+fonts/gen-interface-jp/
+  variable.css
+  w/
+    variable/
+      000.woff2
+      001.woff2
+      ...
+  OFL.txt
 ```
 
-The repository's primary artifact is the font families generated by `src/font/`. `src/webfont/` and `src/release/` are downstream packaging stages. Build outputs go under `dist/` and are not committed.
+```html
+<link rel="stylesheet" href="/fonts/gen-interface-jp/variable.css">
+```
 
-Static fonts round Japanese outlines once per weight (maximum error 0.5 units).
-The variable build interpolates the rounded endpoints (maximum shape error
-0.9826 units). Normal matches both static endpoints. Intermediate weights
-and the integer translation for Display can differ by one unit.
+### Entry Points
 
-Build pipeline and internal-spec details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+For static fonts, replace `400` in either filename with any of the
+[eight static weights](#8-static-weights).
 
-## Quick Start
+| npm / self-hosting | jsDelivr | Fonts |
+| --- | --- | --- |
+| `400.css` | `cdn/400.css` | Gen Interface JP Regular (400) |
+| `display-400.css` | `cdn/display-400.css` | Gen Interface JP Display Regular (400) |
+| `variable.css` | `cdn/variable.css` | Gen Interface JP Variable (three axes) |
+| `all.css` (**Deprecated**) | `cdn/all.css` (**Deprecated**) | All 16 static faces across both families |
 
-```bash
+We keep `all.css` and `cdn/all.css` available for existing sites.
+
+## Development
+
+### Quick Start
+
+Use [uv](https://github.com/astral-sh/uv) and Make to build the fonts.
+Run these commands from the repository root.
+
+```sh
 uv sync --frozen --extra dev
-npm ci --prefix site
-make preview  # Build 16 static fonts and the site with variable subsets
-make variable # Build two-axis, PNWD and Micro TTFs and WOFF2s
-make variable-webfont  # Also build Micro CSS and 132 subsets
-make font     # Generate fonts under dist/ttf/
-make site     # Build the site (site/dist/)
-make serve    # Local dev server for the site
+make font
 ```
 
-`make site` and `make serve` build the [variable web fonts](docs/ARCHITECTURE.md#build-and-use) first.
-On the local site and GitHub Pages, Reading and Web Fonts offer three choices.
-Normal and Display use the published static fonts from jsDelivr.
-Choose Variable to adjust `wght`, `opsz` and `PNWD` in the bundled variable font.
+The Normal and Display TTFs are written to `dist/ttf/`.
 
-For webfont subsetting, release packaging, tests, npm publishing, and the full command list, see the "Commands" section in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+### Build and Test
+
+| Command | Result |
+| --- | --- |
+| `make font` | Build the static TTFs |
+| `make variable` | Build the variable TTFs and WOFF2 files |
+| `make webfont` | Build the static web fonts and CSS |
+| `make variable-webfont` | Build the variable web fonts and CSS |
+| `make release` | Create the TTF zip, npm package, and web font distribution in `dist/release/` |
+| `uv run --frozen --extra dev pytest` | Run the Python tests |
+
+### Demo Site
+
+Use the Node.js version specified in [`.node-version`](.node-version).
+
+```sh
+npm ci --prefix site
+make serve
+```
+
+`make site` builds the site in `site/dist/`. Run `make preview` to build
+both the static TTFs and the site.
+
+### Repository
+
+- [Font generation](src/font/README.md)
+- [Web font subsetting and delivery](src/webfont/README.md)
+- [Release packaging and publishing](src/release/README.md)
+- [Demo site](site/README.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Command reference](docs/ARCHITECTURE.md#commands)
 
 ## License
 
-Source code in this repository is [MIT License](LICENSE); the generated fonts are licensed under [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
-
-Items under `vendor/` follow their bundled licenses.
-
-## References
-
-- [Noto Sans JP](https://github.com/notofonts/noto-cjk)
-- [Inter](https://github.com/rsms/inter)
+The fonts are distributed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL)
+and the source code under the [MIT License](LICENSE).
+Files under `vendor/` follow their bundled licenses.
