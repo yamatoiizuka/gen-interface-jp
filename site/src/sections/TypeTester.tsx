@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { usePreviewFont } from "../usePreviewFont";
 import { SectionHead } from "./SectionHead";
 import { Slider } from "./Slider";
 
@@ -42,36 +43,32 @@ function useMediaQuery(query: string): boolean {
   );
 }
 
-const FAMILY_NORMAL = "'Gen Interface JP', sans-serif";
-const FAMILY_DISPLAY = "'Gen Interface JP Display', sans-serif";
+const FAMILIES = { normal: "Gen Interface JP", display: "Gen Interface JP Display" };
 
 const SIZE_MIN = 16;
 const SIZE_MAX = 128;
 const SIZE_DEFAULT = 48;
 
 type TesterRowsProps = {
-  activeStyle: "normal" | "display";
+  ref: React.Ref<HTMLDivElement>;
+  family: string;
   size: number;
   sep: string;
 };
 
-function createInitialValues(sep: string): Record<string, string> {
-  return Object.fromEntries(
-    ROWS.map(({ label, en, jp }) => [label, `${en}${sep}${jp}`]),
-  );
-}
+function TesterRows({ ref, family, size, sep }: TesterRowsProps) {
+  const [values, setValues] = useState<Record<string, string>>({});
 
-function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
-  const [values, setValues] = useState(() => createInitialValues(sep));
+  const fontSize = `${size / 16}rem`;
 
   const updateValue = (label: string, value: string) => {
     setValues((prev) => ({ ...prev, [label]: value }));
   };
 
   return (
-    <div className="tester__rows" style={{ fontSize: `${size / 16}rem` }}>
-      {ROWS.map(({ weight, label }) => {
-        const value = values[label] ?? "";
+    <div ref={ref} className="tester__rows" style={{ fontSize }}>
+      {ROWS.map(({ weight, label, en, jp }) => {
+        const value = values[label] ?? `${en}${sep}${jp}`;
 
         return (
           <div key={label} className="tester__row">
@@ -79,32 +76,16 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
               <hr className="tester__row-rule" />
               <span className="tester__row-label">{label}</span>
             </div>
-            <div className="tester__phrase-stack">
-              {(
-                [
-                  ["normal", FAMILY_NORMAL],
-                  ["display", FAMILY_DISPLAY],
-                ] as const
-              ).map(([familyKey, fontFamily]) => {
-                const active = activeStyle === familyKey;
-
-                return (
-                  <textarea
-                    key={familyKey}
-                    className={`tester__row-phrase${active ? " is-active" : ""}`}
-                    value={value}
-                    spellCheck={false}
-                    autoComplete="off"
-                    rows={1}
-                    readOnly={!active}
-                    tabIndex={active ? 0 : -1}
-                    aria-hidden={!active}
-                    onChange={(event) => updateValue(label, event.target.value)}
-                    style={{ fontFamily, fontWeight: weight }}
-                  />
-                );
-              })}
-            </div>
+            <textarea
+              aria-label={`${family} ${label}`}
+              className="tester__row-phrase"
+              value={value}
+              spellCheck={false}
+              autoComplete="off"
+              rows={1}
+              onChange={(event) => updateValue(label, event.target.value)}
+              style={{ fontFamily: `"${family}", sans-serif`, fontWeight: weight }}
+            />
           </div>
         );
       })}
@@ -114,7 +95,8 @@ function TesterRows({ activeStyle, size, sep }: TesterRowsProps) {
 }
 
 export function TypeTester() {
-  const [style, setStyle] = useState<"normal" | "display">("normal");
+  const [style, setStyle] = useState<keyof typeof FAMILIES>("normal");
+  const { ref, shown, warm } = usePreviewFont(FAMILIES[style]);
   const [size, setSize] = useState(SIZE_DEFAULT);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const sep = isMobile ? "\n" : " ";
@@ -128,22 +110,20 @@ export function TypeTester() {
           <hr className="controls__rule" />
 
           <div className="radio-group">
-            <button
-              type="button"
-              className={`radio${style === "normal" ? " radio--active" : ""}`}
-              onClick={() => setStyle("normal")}
-            >
-              <span className="radio__circle" />
-              Normal
-            </button>
-            <button
-              type="button"
-              className={`radio${style === "display" ? " radio--active" : ""}`}
-              onClick={() => setStyle("display")}
-            >
-              <span className="radio__circle" />
-              Display
-            </button>
+            {(["normal", "display"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`radio${style === key ? " radio--active" : ""}`}
+                aria-pressed={style === key}
+                onPointerEnter={() => warm(FAMILIES[key])}
+                onFocus={() => warm(FAMILIES[key])}
+                onClick={() => setStyle(key)}
+              >
+                <span className="radio__circle" />
+                {key === "normal" ? "Normal" : "Display"}
+              </button>
+            ))}
           </div>
 
           <Slider
@@ -160,8 +140,8 @@ export function TypeTester() {
         </div>
 
         <TesterRows
-          key={sep}
-          activeStyle={style}
+          ref={ref}
+          family={shown.family}
           size={size}
           sep={sep}
         />

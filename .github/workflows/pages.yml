@@ -43,9 +43,9 @@ jobs:
       - name: Run Python tests
         run: uv run --frozen --extra dev pytest
 
-      - name: Install site dependencies
+      - name: Install site dependencies and lint
         working-directory: site
-        run: npm ci
+        run: npm ci && npm run lint
 
       - name: Build Pages artifact
         run: make site

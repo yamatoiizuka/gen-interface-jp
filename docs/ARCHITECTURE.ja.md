@@ -524,8 +524,9 @@ dist/release/npm/
   `README.md`。通常の `all.css` / ウェイト別 CSS は npm install 後や
   セルフホスト向けに相対 WOFF2 URL を使う。`cdn/*.css` は jsDelivr
   直読み用に、バージョン固定の絶対 WOFF2 URL を使う。
-- **GitHub Pages ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
-  webfont CSS / WOFF2 レイアウトの静的ミラーを、デモサイトの隣で配信。
+- **Webfont ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
+  セルフホスト用に CSS と WOFF2 の構成をローカルに複製する。
+  Pages のワークフローがアップロードするのは `site/dist/` のみ。
 
 バージョンは `pyproject.toml` (CI では `GITHUB_REF_NAME`) から読む。
 font build も同じ共有 metadata helper で `pyproject.toml` を読み、final TTF の
@@ -676,7 +677,16 @@ export PYTHONPATH=src
 
 ## デモサイト
 
-サイトは公開済みの静的版を jsDelivr から読み込む。Pages は pytest、npm ci、make site の順に実行し、可変版を生成・配信しない。
+`make serve` と `make site` はどちらも Vite が `pyproject.toml` からバージョンを取得する。
+`site/index.html` はそのバージョンの静的版 (`cdn/all.css`) と
+Gen Interface JP Variable (`cdn/variable.css`) を jsDelivr から読み込む。
+ローカルでのフォント生成は不要。
+
+Web Fonts と Reading では Normal、Display、Variable を個別に選べる。
+静的版のウェイトは8段階で、opsz は Normal が 14、Display が 32、PNWD は 83 に固定する。
+Variable では wght 100〜800、opsz 8〜32、PNWD 50〜100 を調整できる。
+Web Fonts は選択に応じて CDN のリンクと CSS の例を更新する。
+`/#variable` を開くと Reading は Variable で始まる。
 
 `site/index.html` には `https://gen.typesetting.jp/` の Google Search Console
 所有権確認用メタタグを含む。URL 検査と再インデックス申請を引き続き利用できる
@@ -765,8 +775,9 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `python3 -m font.verify_edge_instances` | ビルド済み Thin / ExtraBold edge output を検証 |
 | `python3 -m pytest` | テスト実行 |
 
-CI: `.github/workflows/pages.yml` は pull request と `main` への push の
-たびに Python テストとデモサイトのビルドを実行し、`main` への push (または
+`.github/workflows/pages.yml` は pull request と `main` への push の
+たびに pytest、サイトの `npm ci`、`npm run lint`、`make site` の順に実行する。
+`main` への push (または
 手動実行) のときだけ artifact をアップロードして GitHub Pages にデプロイする。リリースパッケージングはローカル実行に統一 —
 詳細は `src/release/README.md` の `make release` + `gh release upload`
 の手順を参照。
