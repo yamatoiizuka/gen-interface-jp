@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { HAS_VARIABLE } from "./config";
 import { usePreviewFont } from "./usePreviewFont";
 import { DEFAULT_PNWD, DISPLAY, nearest, NORMAL, STOPS, variableStyle, VF_FAMILY } from "./variable";
 
@@ -11,7 +10,7 @@ const FAMILIES = {
 export type FontMode = keyof typeof FAMILIES;
 
 export function useAxes(startVariable = false) {
-  const [mode, setMode] = useState<FontMode>(HAS_VARIABLE && startVariable ? "variable" : "normal");
+  const [mode, setMode] = useState<FontMode>(startVariable ? "variable" : "normal");
   const [axes, setAxes] = useState({ wght: 400, opsz: NORMAL, pnwd: DEFAULT_PNWD });
   const variable = mode === "variable";
   const display = mode === "display";

@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { HAS_VARIABLE } from "../config";
 import { useAxes } from "../useAxes";
 import { AxisControls } from "./AxisControls";
 import { SectionHead } from "./SectionHead";
@@ -28,13 +27,13 @@ export function Reading() {
   const { ref, previewStyle: sampleStyle } = controls;
 
   useEffect(() => {
-    if (HAS_VARIABLE && location.hash === "#variable") {
+    if (location.hash === "#variable") {
       document.getElementById("variable")?.scrollIntoView();
     }
   }, []);
 
   return (
-    <section className="reading" id={HAS_VARIABLE ? "variable" : undefined}>
+    <section className="reading" id="variable">
       <SectionHead name="Reading" />
 
       <div className="reading__body">

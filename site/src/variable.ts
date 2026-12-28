@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
-import { HAS_PNWD } from "./config";
 
-export const VF_FAMILY = "Gen Interface JP VF";
+export const VF_FAMILY = "Gen Interface JP Variable";
+export const MICRO = 8;
 export const NORMAL = 14;
 export const DISPLAY = 32;
 export const DEFAULT_PNWD = 83;
@@ -33,8 +33,6 @@ export function variableStyle({ wght, opsz, pnwd }: Axes): CSSProperties {
     fontFamily: `"${VF_FAMILY}", sans-serif`,
     fontWeight: wght,
     fontOpticalSizing: "none",
-    fontVariationSettings: HAS_PNWD
-      ? `"opsz" ${opsz}, "PNWD" ${pnwd}`
-      : `"opsz" ${opsz}`,
+    fontVariationSettings: `"opsz" ${opsz}, "PNWD" ${pnwd}`,
   };
 }

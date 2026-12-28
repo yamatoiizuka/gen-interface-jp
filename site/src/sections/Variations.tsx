@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
-import { APP_VERSION, HAS_VARIABLE, HAS_PNWD } from "../config";
+import { APP_VERSION } from "../config";
 import { useAxes } from "../useAxes";
-import { STOPS, WEIGHT_NAMES } from "../variable";
+import { type Axes, STOPS, WEIGHT_NAMES } from "../variable";
 import { AxisControls } from "./AxisControls";
 import { SectionHead } from "./SectionHead";
 
@@ -118,8 +118,7 @@ function CssRule({
   family,
   weight,
   weightName,
-  opsz,
-  pnwd,
+  axes,
 }: {
   selector: ReactNode;
   family: string;
@@ -128,8 +127,7 @@ function CssRule({
   // after the font-weight value. Hidden at rest via .webfont__code--hover-only,
   // revealed while the slider is hovered or being dragged.
   weightName?: string;
-  opsz?: number;
-  pnwd?: number;
+  axes?: Axes;
 }) {
   return (
     <>
@@ -155,7 +153,7 @@ function CssRule({
           </span>
         ) : null}
       </CodeLine>
-      {opsz !== undefined && (
+      {axes && (
         <>
           <CodeLine className="webfont__code-line--indent-2">
             <Tok type="prop">font-optical-sizing</Tok>
@@ -164,13 +162,9 @@ function CssRule({
           <CodeLine className="webfont__code-line--indent-2">
             <Tok type="prop">font-variation-settings</Tok>
             <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
-            <Tok type="value" hl="weight">{String(opsz)}</Tok>
-            {pnwd !== undefined && (
-              <>
-                <Tok type="punct">, </Tok><Tok type="string">{'"PNWD"'}</Tok>{" "}
-                <Tok type="value" hl="weight">{String(pnwd)}</Tok>
-              </>
-            )}
+            <Tok type="value" hl="weight">{String(axes.opsz)}</Tok>
+            <Tok type="punct">, </Tok><Tok type="string">{'"PNWD"'}</Tok>{" "}
+            <Tok type="value" hl="weight">{String(axes.pnwd)}</Tok>
             <Tok type="punct">;</Tok>
           </CodeLine>
         </>
@@ -186,7 +180,7 @@ export function Variations() {
   const controls = useAxes();
   const { ref, previewStyle, family, display, variable, values: axes } = controls;
   const weight = axes.wght;
-  const linkFile = display ? `cdn/display-${weight}.css` : `cdn/${weight}.css`;
+  const linkFile = variable ? "variable.css" : `${display ? "display-" : ""}${weight}.css`;
 
   // Selection-aware underline: hide the underline on `.bitmap-tool__cmd-link`
   // while it (or any part of it) is part of a non-collapsed selection so the
@@ -270,7 +264,6 @@ export function Variations() {
 
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
-          {HAS_VARIABLE && <link rel="stylesheet" href="./variable/vf.css" />}
           <div className="webfont__copy" ref={ref} style={previewStyle}>
             <p>
               Web プロジェクトにおいて、head 内のスタイルシートの読み込みのみで
@@ -307,18 +300,15 @@ export function Variations() {
           </div>
           <pre className="webfont__code">
             <CodeLine>
-              <Tok type="comment">{variable ? "<!-- Local preview · index.html -->" : "<!-- index.html -->"}</Tok>
+              <Tok type="comment">{"<!-- index.html -->"}</Tok>
             </CodeLine>
             <CodeLine>
               <Tok type="tag-punct">{"<"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
               <Tok type="tag-punct">{">"}</Tok>
             </CodeLine>
-            {!variable && <PreconnectLine />}
-            <LinkLine url={variable
-              ? "./variable/vf.css"
-              : `https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/${linkFile}`}
-            />
+            <PreconnectLine />
+            <LinkLine url={`https://cdn.jsdelivr.net/npm/gen-interface-jp@${APP_VERSION}/cdn/${linkFile}`} />
             <CodeLine>
               <Tok type="tag-punct">{"</"}</Tok>
               <Tok type="tag-name">{"head"}</Tok>
@@ -328,37 +318,19 @@ export function Variations() {
             <CodeLine>
               <Tok type="comment">{"/* style.css */"}</Tok>
             </CodeLine>
-            {variable && (
-              <CssRule
-                selector={<Tok type="selector">body</Tok>}
-                family={family}
-                weight={axes.wght}
-                opsz={axes.opsz}
-                pnwd={HAS_PNWD ? axes.pnwd : undefined}
-              />
-            )}
-            {!variable && !display && (
-              <CssRule
-                selector={<Tok type="selector">body</Tok>}
-                family={family}
-                weight={weight}
-                weightName={WEIGHT_NAMES[weight]}
-              />
-            )}
-            {!variable && display && (
-              <CssRule
-                selector={
-                  <>
-                    <Tok type="selector">{"h1"}</Tok>
-                    <Tok type="punct">{","}</Tok>{" "}
-                    <Tok type="selector">{"h2"}</Tok>
-                  </>
-                }
-                family={family}
-                weight={weight}
-                weightName={WEIGHT_NAMES[weight]}
-              />
-            )}
+            <CssRule
+              selector={display ? (
+                <>
+                  <Tok type="selector">{"h1"}</Tok>
+                  <Tok type="punct">{","}</Tok>{" "}
+                  <Tok type="selector">{"h2"}</Tok>
+                </>
+              ) : <Tok type="selector">body</Tok>}
+              family={family}
+              weight={weight}
+              weightName={variable ? undefined : WEIGHT_NAMES[weight]}
+              axes={variable ? axes : undefined}
+            />
           </pre>
         </div>
 

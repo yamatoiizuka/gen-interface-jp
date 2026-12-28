@@ -1,13 +1,12 @@
-import { HAS_VARIABLE, HAS_PNWD, MIN_OPSZ } from "../config";
 import type { useAxes } from "../useAxes";
-import { DISPLAY, STOPS, WEIGHT_NAMES } from "../variable";
+import { DISPLAY, MICRO, STOPS, WEIGHT_NAMES } from "../variable";
 import { Slider } from "./Slider";
 
-const MODES = ([
+const MODES = [
   { value: "normal", label: "Normal" },
   { value: "display", label: "Display" },
   { value: "variable", label: "Variable" },
-] as const).filter(({ value }) => value !== "variable" || HAS_VARIABLE);
+] as const;
 
 type Props = {
   section: string;
@@ -48,7 +47,7 @@ export function AxisControls({ section, controls }: Props) {
       />
       <Slider
         kind="opsz"
-        min={MIN_OPSZ}
+        min={MICRO}
         max={DISPLAY}
         stops={STOPS.opsz}
         mode={mode}
@@ -57,18 +56,16 @@ export function AxisControls({ section, controls }: Props) {
         pillLabels={["Normal", "Display"]}
         onChange={(v) => change("opsz", v)}
       />
-      {HAS_VARIABLE && HAS_PNWD && (
-        <Slider
-          kind="pnwd"
-          min={50}
-          max={100}
-          stops={STOPS.PNWD}
-          mode={mode}
-          value={pnwd}
-          label={String(pnwd)}
-          onChange={(v) => change("pnwd", v)}
-        />
-      )}
+      <Slider
+        kind="pnwd"
+        min={50}
+        max={100}
+        stops={STOPS.PNWD}
+        mode={mode}
+        value={pnwd}
+        label={String(pnwd)}
+        onChange={(v) => change("pnwd", v)}
+      />
     </div>
   );
 }

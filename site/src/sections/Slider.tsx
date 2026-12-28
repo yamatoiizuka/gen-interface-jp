@@ -96,7 +96,7 @@ export function Slider({
     wght: { name: "Weight", hint: "Weight (wght)" },
     opsz: {
       name: "Optical Size",
-      hint: min < 14
+      hint: mode === "variable"
         ? "Optical Size (opsz) · Micro → Normal → Display"
         : "Optical Size (opsz) · Normal → Display",
     },

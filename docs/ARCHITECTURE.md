@@ -2,7 +2,7 @@
 
 ## Static and variable builds
 
-`make preview` builds 16 static fonts, variable web fonts and the local demo site.
+`make preview` builds 16 static fonts and the local demo site.
 Both paths use the same Japanese geometry functions in `font.build`. Each can run independently.
 
 ```text
@@ -554,9 +554,9 @@ Three downstream consumers, three outputs:
   Plain `all.css` / per-weight CSS use relative WOFF2 URLs for npm
   installs and self-hosting. The `cdn/*.css` files use absolute,
   version-pinned jsDelivr WOFF2 URLs for direct CDN linking.
-- **GitHub Pages mirror** (`dist/release/webfonts/gen-interface-jp/`) —
-  static mirror of the webfont CSS / WOFF2 layout, served alongside the
-  demo site.
+- **Webfont mirror** (`dist/release/webfonts/gen-interface-jp/`) —
+  a local copy of the CSS and WOFF2 layout for self-hosting. The Pages
+  workflow uploads only `site/dist/`.
 
 Version is read from `pyproject.toml` (or `GITHUB_REF_NAME` in CI). The
 font build also reads `pyproject.toml` through the same shared metadata helper
@@ -723,13 +723,16 @@ export PYTHONPATH=src
 
 ## Demo site
 
-`make variable-webfont` writes CSS and 132 WOFF2 files to `dist/variable/micro/webfont/`.
-Both `make site` and `make serve` depend on `variable-webfont`. Vite serves the
-CSS and referenced subsets at `./variable/` during development and copies them
-to `site/dist/variable/` for production. Reading and Web Fonts switch between
-these files and the published static fonts on jsDelivr.
-Pages installs dependencies, lints the site, runs `make preview` and then
-runs pytest against the generated files.
+Vite reads the version in `pyproject.toml` for both `make serve` and `make site`.
+`site/index.html` loads the published static faces (`cdn/all.css`) and
+Gen Interface JP Variable (`cdn/variable.css`) from that version on jsDelivr.
+Neither command requires a local font build.
+
+Web Fonts and Reading have independent Normal, Display and Variable controls.
+Normal and Display snap to eight weights with optical sizes 14 and 32 respectively
+and PNWD fixed at 83. Variable exposes wght 100–800, opsz 8–32 and PNWD 50–100.
+Web Fonts shows the corresponding CDN link and CSS. Opening `/#variable` starts
+Reading in Variable mode.
 
 `site/index.html` includes the Google Search Console ownership verification
 meta tag for `https://gen.typesetting.jp/`. Keep it in the deployed HTML
@@ -804,7 +807,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `make masters` | Build direct and adjusted Japanese masters |
 | `make variable` | Build through Micro from the direct masters |
 | `make variable-webfont` | Generate Micro subsets and CSS |
-| `make preview` | Build static fonts, variable web fonts and the demo site |
+| `make preview` | Build the 16 static fonts and the demo site |
 | `make font` | Build TTF for both families × all weights with `FONT_JOBS ?= 4` (one job per weight) |
 | `make verify-edge-instances` | Build Thin / ExtraBold and verify InterVariable edge instance + final TTF metadata |
 | `make webfont` | Build unicode-range subsets (depends on `font`) |
@@ -819,9 +822,10 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `python3 -m font.verify_edge_instances` | Verify built Thin / ExtraBold edge outputs |
 | `python3 -m pytest` | Run the test suite |
 
-CI: `.github/workflows/pages.yml` runs the Python tests and builds the demo
-site on every pull request and push to `main`; only pushes to `main` (or a
-manual dispatch) upload the artifact and deploy it to GitHub Pages. Release packaging is run locally — see
+On every pull request and push to `main`, `.github/workflows/pages.yml`
+runs pytest, installs site dependencies with `npm ci`, runs `npm run lint`
+and builds the demo with `make site`. Only pushes to `main` and manual
+runs upload the artifact and deploy it to GitHub Pages. Release packaging is run locally — see
 `src/release/README.md` for the `make release` + `gh release upload`
 flow.
 
@@ -867,8 +871,8 @@ Version 0.4.9 adds guarded package export destinations and staged replacement wi
 ### Node.js (site only)
 
 - `vite` — Build tool / dev server.
-- Running Vite directly without the generated Micro CSS enables only the
-  static examples from jsDelivr.
+- The site has no dependency on the webfont source — it loads the
+  published npm package via jsDelivr.
 
 ### Reproducible development environment
 
