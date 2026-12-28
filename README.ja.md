@@ -9,13 +9,13 @@ Gen Interface JP は、デジタルインターフェースのために設計さ
 
 ## Overview
 
-### 2 Static Families + 1 Variable Font
+### 2 Families + Variable
 
 | フォント | 用途・特徴 |
 | --- | --- |
-| **Gen Interface JP** | UI・本文用 |
+| **Gen Interface JP**（Normal） | UI・本文用 |
 | **Gen Interface JP Display** | 見出し用 |
-| **Gen Interface JP Variable** | 太さ・オプティカルサイズ・約物幅を連続的に調整可能 |
+| **Gen Interface JP Variable** | Normal と Display を含み、文字組み用の軸を備える |
 
 ### 8 Static Weights
 
@@ -27,6 +27,14 @@ Gen Interface JP は、デジタルインターフェースのために設計さ
 - 600: SemiBold
 - 700: Bold
 - 800: ExtraBold
+
+### 3 Variable Axes
+
+| 軸 | タグ | 範囲 |
+| --- | --- | --- |
+| 太さ | `wght` | 100–800 |
+| オプティカルサイズ | `opsz` | 8–32 |
+| 約物幅 | `PNWD` | 50–100 |
 
 ### Web Fonts
 
@@ -84,8 +92,8 @@ h2 {
 
 #### Gen Interface JP Variable
 
-v0.9.0 から、1つのスタイルシートで3軸を使えます。太さは `font-weight`（100–800）、
-オプティカルサイズは `opsz`（8–32）、約物幅は大文字の `PNWD`（50–100）で指定します。
+v0.9.0 から、1つのスタイルシートで[3軸](#3-variable-axes)を使えます。
+`wght` は `font-weight` で、`opsz` と `PNWD` は `font-variation-settings` で指定します。
 
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />

@@ -8,13 +8,13 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 
 ## Overview
 
-### 2 Static Families + 1 Variable Font
+### 2 Families + Variable
 
 | Font | Use |
 | --- | --- |
-| **Gen Interface JP** | Body text and UI |
+| **Gen Interface JP** (Normal) | Body text and UI |
 | **Gen Interface JP Display** | Headings and display text |
-| **Gen Interface JP Variable** | Continuous control of weight, optical size and punctuation width |
+| **Gen Interface JP Variable** | Includes Normal and Display, plus an axis for Japanese typesetting |
 
 ### 8 Static Weights
 
@@ -26,6 +26,14 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 - 600: SemiBold
 - 700: Bold
 - 800: ExtraBold
+
+### 3 Variable Axes
+
+| Axis | Tag | Range |
+| --- | --- | --- |
+| Weight | `wght` | 100–800 |
+| Optical Size | `opsz` | 8–32 |
+| Punctuation Width | `PNWD` | 50–100 |
 
 ### Web Fonts
 
@@ -83,8 +91,8 @@ h2 {
 
 #### Gen Interface JP Variable
 
-Starting with v0.9.0, one stylesheet covers all three axes. Set `font-weight`
-from 100 to 800, `opsz` from 8 to 32 and uppercase `PNWD` from 50 to 100.
+Starting with v0.9.0, one stylesheet covers all [three axes](#3-variable-axes).
+Use `font-weight` for `wght` and `font-variation-settings` for `opsz` and `PNWD`.
 
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />
