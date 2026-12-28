@@ -591,7 +591,8 @@ h2 {
   scroll-margin-top: 3.75rem;
 }
 
-.slider__track:focus-visible {
+.slider__track:focus-visible,
+.webfont__copy p:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 4px;
 }
@@ -606,6 +607,8 @@ h2 {
 .webfont__copy p {
   flex: 1;
   min-width: 0; /* allow flex item to shrink below content size */
+  min-height: 1lh;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 1.5rem; /* 24 */
   line-height: 1.667; /* 40/24 */
@@ -635,8 +638,8 @@ h2 {
   font-family:
     ui-monospace, "SFMono-Regular", Menlo, Consolas, "Gen Interface JP",
     monospace;
-  font-size: 1.25rem; /* 20 */
-  line-height: 1.8; /* 36/20 */
+  font-size: 1.1rem; /* 17.6 */
+  line-height: 1.8;
   color: var(--color-code-symbol); /* fallback for any orphan whitespace */
 }
 
@@ -751,8 +754,8 @@ h2 {
   border-radius: 0.5rem; /* 8 */
   padding: 1.25rem 1.875rem; /* 20 / 30 */
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 1.25rem; /* 20 */
-  line-height: 1.8; /* 36/20 */
+  font-size: 1.1rem; /* 17.6 */
+  line-height: 1.8;
   color: var(--color-code-label); /* command text default */
 }
 

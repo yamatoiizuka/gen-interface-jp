@@ -7,6 +7,15 @@ import { SectionHead } from "./SectionHead";
 
 const WEIGHT_SAMPLES = ["あA1", "いB2", "うC3", "えD4", "おE5", "かF6", "きG7", "くH8"];
 
+// The browser owns edits so changing axes keeps the text and caret in place.
+const EDITABLE_SAMPLE_PROPS = {
+  contentEditable: "plaintext-only",
+  suppressContentEditableWarning: true,
+  spellCheck: false,
+  role: "textbox",
+  "aria-multiline": true,
+} as const;
+
 type CommandToken = string | { text: string; href: string };
 
 type ToolBlock = {
@@ -265,11 +274,12 @@ export function Variations() {
         <div className="variations__row">
           <span className="variations__caption">Web Fonts</span>
           <div className="webfont__copy" ref={ref} style={previewStyle}>
-            <p>
+            <p {...EDITABLE_SAMPLE_PROPS} lang="ja" aria-label="Web Fonts 日本語見本">
               Web プロジェクトにおいて、head 内のスタイルシートの読み込みのみで
               Web フォントを使用できます。
               <a
                 className="webfont__copy-link"
+                contentEditable={false}
                 href="https://developers.googleblog.com/google-fonts-launches-japanese-support/"
                 target="_blank"
                 rel="noreferrer"
@@ -278,11 +288,12 @@ export function Variations() {
               </a>
               により、単一フォントデータと比べ高速な表示を実現しています。
             </p>
-            <p>
+            <p {...EDITABLE_SAMPLE_PROPS} lang="en" aria-label="Web Fonts English sample">
               You can use web fonts simply by loading a stylesheet within the
               head. With{" "}
               <a
                 className="webfont__copy-link"
+                contentEditable={false}
                 href="https://developers.googleblog.com/google-fonts-launches-japanese-support/"
                 target="_blank"
                 rel="noreferrer"

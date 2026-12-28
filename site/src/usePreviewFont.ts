@@ -17,7 +17,7 @@ async function loadPreview(root: HTMLDivElement, face: Face) {
       if (!text) return;
       const fonts = await document.fonts.load(`${weight} 16px "${face.family}"`, text);
       // An edited row can contain only unsupported characters (e.g. emoji).
-      if (!fields.length && !fonts.length) {
+      if (!fonts.length && !root.querySelector("textarea, [contenteditable]")) {
         throw new Error(`No matching font for ${face.family}`);
       }
     }),
