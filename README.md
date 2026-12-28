@@ -125,10 +125,10 @@ body {
 
 | CSS | Fonts |
 | --- | --- |
-| `all.css` | All 16 static faces across both families (**not recommended for new projects**) |
 | `400.css` | Gen Interface JP Regular (400) |
 | `display-400.css` | Gen Interface JP Display Regular (400) |
 | `variable.css` | Gen Interface JP Variable (three axes) |
+| `all.css` (**Deprecated**) | All 16 static faces across both families |
 
 We keep `all.css` available for existing sites. For static fonts, load only the
 weights you use. For the variable font, load `variable.css` on its own.

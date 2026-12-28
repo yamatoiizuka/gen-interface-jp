@@ -126,10 +126,10 @@ body {
 
 | CSS | 読み込むフォント |
 | --- | --- |
-| `all.css` | 静的版2ファミリーの全16書体（**新規利用は非推奨**） |
 | `400.css` | Gen Interface JP Regular (400) |
 | `display-400.css` | Gen Interface JP Display Regular (400) |
 | `variable.css` | Gen Interface JP Variable（3軸） |
+| `all.css`（**非推奨**） | 静的版2ファミリーの全16書体 |
 
 `all.css` は既存サイトとの互換性のために提供しています。
 静的版なら必要なウェイトの CSS だけを、可変版なら `variable.css` を読み込んでください。
