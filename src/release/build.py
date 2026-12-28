@@ -253,18 +253,12 @@ a single stylesheet covers all three axes.
 npm install {NPM_PACKAGE_NAME}
 ```
 
-If your bundler supports CSS imports, you can load Normal at 400 and
-Display at 800 together.
+If your bundler supports CSS imports, include only the lines for the fonts you use.
 
 ```js
-import "{NPM_PACKAGE_NAME}/400.css";
-import "{NPM_PACKAGE_NAME}/display-800.css";
-```
-
-For Variable, import just one file.
-
-```js
-import "{NPM_PACKAGE_NAME}/variable.css";
+import "{NPM_PACKAGE_NAME}/400.css";          // Normal (400)
+import "{NPM_PACKAGE_NAME}/display-800.css";  // Display (800)
+import "{NPM_PACKAGE_NAME}/variable.css";     // Variable
 ```
 
 ### jsDelivr
@@ -313,18 +307,14 @@ h2 {{
 
 ### {VARIABLE_FAMILY}
 
-- **Weight** `font-weight` (100–800)
-- **Optical size** `opsz` (8–32)
-- **Punctuation width** uppercase `PNWD` (50–100)
-
-Set `opsz` and `PNWD` with `font-variation-settings`.
-
 ```css
 body {{
   font-family: "{VARIABLE_FAMILY}", sans-serif;
-  font-weight: 450;
+  font-weight: 450; /* Weight (100–800) */
   font-optical-sizing: none;
-  font-variation-settings: "opsz" 14, "PNWD" 83;
+  font-variation-settings:
+    "opsz" 14, /* Optical size (8–32) */
+    "PNWD" 83; /* Punctuation width (50–100, uppercase PNWD) */
 }}
 ```
 
