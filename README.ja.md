@@ -93,13 +93,29 @@ h2 {
 #### Gen Interface JP Variable
 
 v0.9.0 から、1つのスタイルシートで[3軸](#3-variable-axes)を使えます。
-`wght` は `font-weight` で、`opsz` と `PNWD` は `font-variation-settings` で指定します。
+
+- **太さ** `font-weight`（100–800）
+- **オプティカルサイズ** `opsz`（8–32）
+- **約物幅** 大文字の `PNWD`（50–100）
+
+`opsz` と `PNWD` は `font-variation-settings` で指定します。
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />
+<!--
+ index.html
+ variable.css
+ -->
+<head>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css"
+  />
+</head>
 ```
 
 ```css
+/* style.css */
 body {
   font-family: "Gen Interface JP Variable", sans-serif;
   font-weight: 450;
@@ -114,10 +130,10 @@ npm からは `import "gen-interface-jp/variable.css";` で読み込めます。
 
 | CSS | 読み込むフォント |
 | --- | --- |
-| `variable.css` | Gen Interface JP Variable（3軸） |
 | `all.css` | 静的版2ファミリーの全16書体 |
 | `400.css` | Gen Interface JP Regular (400) |
 | `display-400.css` | Gen Interface JP Display Regular (400) |
+| `variable.css` | Gen Interface JP Variable（3軸） |
 
 jsDelivr から直接読む場合は `cdn/*.css`、npm install 後やセルフホストでは
 相対 `./w/...` の WOFF2 参照を保つ通常の `.css` を使用してください。

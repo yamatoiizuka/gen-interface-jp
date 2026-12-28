@@ -163,10 +163,6 @@ Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css"
-/>
-<link
-  rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css"
 />
 <link
@@ -176,6 +172,10 @@ Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
 <link
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-400.css"
+/>
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css"
 />
 ```
 

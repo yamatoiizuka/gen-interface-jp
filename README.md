@@ -92,13 +92,29 @@ h2 {
 #### Gen Interface JP Variable
 
 Starting with v0.9.0, one stylesheet covers all [three axes](#3-variable-axes).
-Use `font-weight` for `wght` and `font-variation-settings` for `opsz` and `PNWD`.
+
+- **Weight** `font-weight` (100–800)
+- **Optical size** `opsz` (8–32)
+- **Punctuation width** uppercase `PNWD` (50–100)
+
+Set `opsz` and `PNWD` with `font-variation-settings`.
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.9.0/cdn/variable.css" />
+<!--
+ index.html
+ variable.css
+ -->
+<head>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css"
+  />
+</head>
 ```
 
 ```css
+/* style.css */
 body {
   font-family: "Gen Interface JP Variable", sans-serif;
   font-weight: 450;
@@ -113,10 +129,10 @@ When using npm, load it with `import "gen-interface-jp/variable.css";`.
 
 | CSS | Fonts |
 | --- | --- |
-| `variable.css` | Gen Interface JP Variable (three axes) |
 | `all.css` | All 16 static faces across both families |
 | `400.css` | Gen Interface JP Regular (400) |
 | `display-400.css` | Gen Interface JP Display Regular (400) |
+| `variable.css` | Gen Interface JP Variable (three axes) |
 
 Use `cdn/*.css` files when linking directly from jsDelivr. Use plain `.css`
 files after npm install or when self-hosting so they keep relative `./w/...`
