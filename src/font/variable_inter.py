@@ -2,11 +2,7 @@
 
 from fontTools.ttLib import TTFont
 
-from .noto_master import MASTER
-from .variable import VF, encode
-from .variable_direct import DIRECT
-
-OUTPUT = VF
+from .variable import DIRECT_VF as SOURCE, MASTER, VF as OUTPUT, save_and_encode
 
 
 def replace_japanese(font):
@@ -19,15 +15,13 @@ def replace_japanese(font):
 
 
 def build():
-    font = TTFont(DIRECT / VF.name)
+    font = TTFont(SOURCE)
     replace_japanese(font)
 
     for record in font["name"].names:
         if record.nameID == 10:
             record.string = record.toUnicode().replace("Inter Thin", "Inter")
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    font.save(OUTPUT)
-    encode(OUTPUT)
+    save_and_encode(font, OUTPUT)
 
 
 if __name__ == "__main__":

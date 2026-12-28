@@ -26,6 +26,7 @@ two builds differ by at most one unit per coordinate. Thin is the default and ST
 
 See [architecture](../../docs/ARCHITECTURE.md) and
 [variable delivery](../../docs/ARCHITECTURE.md#build-and-use).
+`variation_tables.py` shares OpenType lookup, variation store and phantom point helpers across stages.
 
 Run `PYTHONPATH=src python3 -m font.build` for both families. Generated files under `dist/` are untracked.
 
