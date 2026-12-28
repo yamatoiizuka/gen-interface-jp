@@ -30,11 +30,9 @@ Gen Interface JP は、デジタルインターフェースのために設計さ
 
 ### 3 Variable Axes
 
-| 軸 | タグ | 範囲 |
-| --- | --- | --- |
-| 太さ | `wght` | 100–800 |
-| オプティカルサイズ | `opsz` | 8–32 |
-| 約物幅 | `PNWD` | 50–100 |
+- wght: 太さ（100–800）
+- opsz: オプティカルサイズ（8–32）
+- PNWD: 約物幅（50–100）
 
 ### Web Fonts
 
@@ -123,8 +121,6 @@ body {
   font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
-
-npm からは `import "gen-interface-jp/variable.css";` で読み込めます。
 
 ### CSS List
 

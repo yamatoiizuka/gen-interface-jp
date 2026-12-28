@@ -29,11 +29,9 @@ Gen Interface JP is a typeface designed for digital interfaces that aims to harm
 
 ### 3 Variable Axes
 
-| Axis | Tag | Range |
-| --- | --- | --- |
-| Weight | `wght` | 100–800 |
-| Optical Size | `opsz` | 8–32 |
-| Punctuation Width | `PNWD` | 50–100 |
+- wght: Weight (100–800)
+- opsz: Optical Size (8–32)
+- PNWD: Punctuation Width (50–100)
 
 ### Web Fonts
 
@@ -122,8 +120,6 @@ body {
   font-variation-settings: "opsz" 14, "PNWD" 83;
 }
 ```
-
-When using npm, load it with `import "gen-interface-jp/variable.css";`.
 
 ### CSS List
 
