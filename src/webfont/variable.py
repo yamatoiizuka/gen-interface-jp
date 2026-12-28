@@ -8,11 +8,11 @@ from concurrent.futures import ProcessPoolExecutor
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-from font.variable_micro import OUTPUT, kana_pairs
+from font.variable import MICRO_VF as OUTPUT, MICRO_WEBFONT as DEST
+from font.variable_micro import kana_pairs
+from font.variation_tables import feature_subtables
 
 from . import build as web
-
-DEST = OUTPUT.parent / "webfont"
 
 # Noto Sans JP v57, following the 120 Japanese ranges in the CSS response.
 # Keep the overlaps. Later rules have priority, notably Latin for ASCII.
@@ -38,15 +38,11 @@ def parse_range(text):
 
 def spacing_codepoints(font):
     """Collect codepoints for the input and context of our format 3 rules."""
-    gpos = font["GPOS"].table
     glyphs = set()
-    for record in gpos.FeatureList.FeatureRecord:
-        if record.FeatureTag in {"chws", "vchw"}:
-            for index in record.Feature.LookupListIndex:
-                for rule in gpos.LookupList.Lookup[index].SubTable:
-                    contexts = rule.BacktrackCoverage + rule.InputCoverage + rule.LookAheadCoverage
-                    for coverage in contexts:
-                        glyphs.update(coverage.glyphs)
+    for rule in feature_subtables(font, "GPOS", {"chws", "vchw"}):
+        contexts = rule.BacktrackCoverage + rule.InputCoverage + rule.LookAheadCoverage
+        for coverage in contexts:
+            glyphs.update(coverage.glyphs)
     # Private-use alternates follow their base via GSUB subsetting.
     return {cp for cp, name in font.getBestCmap().items()
             if name in glyphs and unicodedata.category(chr(cp)) != "Co"}
@@ -106,7 +102,7 @@ def write_subset(task):
 
 
 def build(jobs=4, source=OUTPUT):
-    dest = source.parent / "webfont"
+    dest = source.parent / DEST.name
     with TTFont(source) as font:
         rules = plan(set(font.getBestCmap()), kana_pairs(font), spacing_codepoints(font))
         selectors = {

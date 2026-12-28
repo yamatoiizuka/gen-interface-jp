@@ -4,38 +4,37 @@ from copy import deepcopy
 import unicodedata
 
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.unicodedata import script
-from fontTools.varLib.builder import buildVarData
 
 from .build import _is_cjk_codepoint, _is_kana_or_punct_codepoint
-from .variable import encode
-from .variable_yaku import (HIGH, LOW, OUTPUT as SOURCE, PUNCTUATION, PUNCTUATION_AXIS,
-                            alternates, optical_only, region_indices, vary_halt)
+from .variable import MICRO_VF as OUTPUT, YAKU_VF as SOURCE, save_and_encode
+from .variable_yaku import HIGH, LOW, PUNCTUATION, PUNCTUATION_AXIS, alternates, vary_halt
+from .variation_tables import (append_var_data, feature_subtables, horizontal_phantoms,
+                               optical_only, region_indices)
 
-OUTPUT = SOURCE.parent.parent / "micro" / SOURCE.name
 MICRO = 8
+KANA_MARKS = {0x3099, 0x309A}
+# Rounded Display advance deltas identify the base and kana tracking classes.
+# Micro adds 27 or 40 units to the Normal advance, respectively.
+BASE_DISPLAY_DELTAS = (-56, -57)
+KANA_DISPLAY_DELTAS = (-85, -86)
+BASE_TRACKING = 27
+KANA_TRACKING = 40
+# Cancel the extra tracking at both PNWD endpoints to keep their widths exact.
+PUNCTUATION_TRACKING = [40, -40, -40]
 
 
 def ccmp_sequences(font):
     """Map directly encodable ccmp ligature inputs to their output glyph."""
     reverse = {name: cp for cp, name in font.getBestCmap().items()}
-    gsub = font["GSUB"].table
-    indices = {i for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "ccmp"
-               for i in r.Feature.LookupListIndex}
     result = {}
-    for index in sorted(indices):
-        for sub in gsub.LookupList.Lookup[index].SubTable:
-            table = getattr(sub, "ExtSubTable", sub)
-            for base, ligatures in getattr(table, "ligatures", {}).items():
-                for lig in ligatures:
-                    inputs = [base, *lig.Component]
-                    if all(n in reverse for n in inputs):
-                        result[tuple(reverse[n] for n in inputs)] = lig.LigGlyph
+    for table in feature_subtables(font, "GSUB", {"ccmp"}, unique=True):
+        for base, ligatures in getattr(table, "ligatures", {}).items():
+            for lig in ligatures:
+                inputs = [base, *lig.Component]
+                if all(n in reverse for n in inputs):
+                    result[tuple(reverse[n] for n in inputs)] = lig.LigGlyph
     return result
-
-
-KANA_MARKS = {0x3099, 0x309A}
 
 
 def kana_pairs(font):
@@ -64,25 +63,15 @@ def japanese_glyphs(font):
     ligatures = ccmp_sequences(font)
     names.update(cmap[cp] if cp is not None else ligatures[seq]
                  for seq, cp in kana_pairs(font).items())
-    gsub = font["GSUB"].table
-    for record in gsub.FeatureList.FeatureRecord:
-        if record.FeatureTag not in {"jp78", "jp83", "jp90", "locl", "nlck"}:
-            continue
-        for index in record.Feature.LookupListIndex:
-            for table in gsub.LookupList.Lookup[index].SubTable:
-                mapping = getattr(getattr(table, "ExtSubTable", table), "mapping", {})
-                names.update(target for base, target in mapping.items() if base in names)
+    for table in feature_subtables(font, "GSUB", {"jp78", "jp83", "jp90", "locl", "nlck"}):
+        mapping = getattr(table, "mapping", {})
+        names.update(target for base, target in mapping.items() if base in names)
     # A UVS can select a vertical form even in horizontal text.
     names.update(target for base, target in alternates(font).items() if base in names)
     return names
 
 
-def add_micro(font):
-    axes = font["fvar"].axes
-    tags = [a.axisTag for a in axes]
-    if tags != ["wght", "opsz", PUNCTUATION_AXIS] or axes[1].defaultValue != 14:
-        raise ValueError(f"Expected the Gen {PUNCTUATION_AXIS} profile with opsz default 14")
-    axes[1].minValue = MICRO
+def _add_micro_label(font):
     stat = font["STAT"].table
     label = deepcopy(next(v for v in stat.AxisValueArray.AxisValue
                           if v.Format == 1 and v.AxisIndex == 1 and v.Value == 14))
@@ -91,6 +80,8 @@ def add_micro(font):
     stat.AxisValueArray.AxisValue.append(label)
     stat.AxisValueCount += 1
 
+
+def _add_tracking(font):
     # Normal is still zero in normalized coordinates. All existing opsz
     # regions (including Inter kerning) stay on the positive side.
     hvar = font["HVAR"].table
@@ -112,36 +103,41 @@ def add_micro(font):
         # Preserve the existing two tracking classes, including the
         # ideographic space and variants. Split the extra width evenly.
         if name in punctuation:
-            changes = [40, -40, -40]  # Keep both PNWD endpoints exact.
-        elif optical_only(regions, data) and row[0] in (-56, -57):
-            changes = [27]
-        elif optical_only(regions, data) and row[0] in (-85, -86):
-            changes = [40]
+            changes = PUNCTUATION_TRACKING
+        elif optical_only(regions, data) and row[0] in BASE_DISPLAY_DELTAS:
+            changes = [BASE_TRACKING]
+        elif optical_only(regions, data) and row[0] in KANA_DISPLAY_DELTAS:
+            changes = [KANA_TRACKING]
         else:
             raise ValueError(f"Unexpected optical spacing for {name}: {row}")
         if old not in indices:
             refs = data.VarRegionIndex + support_indices[:len(changes)]
-            indices[old] = len(store.VarData) << 16
-            store.VarData.append(buildVarData(refs, [row + changes]))
+            indices[old] = append_var_data(store, refs, [row + changes]) << 16
         hvar.AdvWidthMap.mapping[name] = indices[old]
         tuples = font["gvar"].variations[name]
-        count = len(tuples[0].coordinates) - 4
+        coordinates = tuples[0].coordinates
         for support, delta in zip(supports, changes):
             half = delta // 2
-            points = [None] * count + [(-half, 0), (delta - half, 0), None, None]
-            tuples.append(TupleVariation(support, points))
+            tuples.append(horizontal_phantoms(support, coordinates, -half, delta - half))
             if PUNCTUATION_AXIS in support:
                 moves.setdefault(name, []).append((-half, delta))
-    store.VarDataCount = len(store.VarData)
     vary_halt(font, supports[1:], moves)
 
 
+def add_micro(font):
+    axes = font["fvar"].axes
+    tags = [a.axisTag for a in axes]
+    if tags != ["wght", "opsz", PUNCTUATION_AXIS] or axes[1].defaultValue != 14:
+        raise ValueError(f"Expected the Gen {PUNCTUATION_AXIS} profile with opsz default 14")
+    axes[1].minValue = MICRO
+    _add_micro_label(font)
+    _add_tracking(font)
+
+
 def build():
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with TTFont(SOURCE) as font:
         add_micro(font)
-        font.save(OUTPUT)
-    encode(OUTPUT)
+        save_and_encode(font, OUTPUT)
 
 
 if __name__ == "__main__":
