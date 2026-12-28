@@ -40,8 +40,8 @@ WEIGHTS の各ウェイトに対して:
   → font-baker bake: variable Noto → static TTF
                     (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
                     inheritBase で designer/OFL/version を継承
-                    weight だけを上書き。bake はファミリーに依存しない
-                    ため、両ファミリーで再利用する
+                    familyName を Noto Sans JP に設定し、weight を指定
+                    両ファミリーで同じ中間ファイルを再利用する
 そのウェイトの FAMILIES 各ファミリーに対して:
   → Inter source を選択:
       - ExtraLight から Bold は vendor の static Inter/InterDisplay TTF
@@ -132,10 +132,10 @@ dist/ttf/ + dist/variable/micro/（TTF と webfont/）+ dist/webfont/gen-interfa
 font-baker を Noto Variable に対して base-only で実行。wght 軸はファミリー
 ごとのウェイト値に固定 (`Regular = 465`、`SemiBold = 690` のように非整数:
 Noto の軸は非線形で、整数位置の太さでは Inter より細く見えるため目視で
-合わせ込んだ値)。`output.metadataMode = "inheritBase"` で Noto の identity
-レコード (designer / OFL / manufacturer / version) をそのまま通すので、
-inst TTF は手動 save/restore なしにクリーンな出元メタデータを持って
-Stage 2 に渡る。
+合わせ込んだ値)。`output.metadataMode = "inheritBase"` で Noto の
+designer / OFL / manufacturer / version を継承する。最終合成時の説明文
+（name ID 10）には元のファミリー名（ID 1）が入る。全ウェイトで既定スタイルの
+「Thin」が付かないよう、中間ファイルの `output.familyName` を `Noto Sans JP` に指定する。
 
 この最初の段階で `output.upm = 2048` を指定する。Noto のソースは 1000 UPM
 だが、Inter / Inter Display は 2048 UPM がネイティブなので、プロジェクト側の
@@ -550,10 +550,10 @@ v0.9.0 のローカル実測値（バイト）。最終行は分割版132本の�
 
 | ディレクトリ | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,401,480 | 5,646,128 |
-| yaku (PNWD) | 13,572,640 | 5,650,968 |
-| micro | 13,756,828 | 5,681,836 |
-| micro/webfont | — | 8,893,844 |
+| two-axis | 13,401,492 | 5,648,140 |
+| yaku (PNWD) | 13,572,652 | 5,654,720 |
+| micro | 13,756,840 | 5,682,756 |
+| micro/webfont | — | 8,893,524 |
 
 `make release` はこの順序で `variable.css` と `cdn/variable.css` を生成する。
 両方とも `w/variable/` の同じ分割ファイルを参照し、ブラウザが必要な分だけ取得する。
@@ -588,6 +588,8 @@ Punctuation Width / 約物幅）。軸名を言語別に出すアプリ（Illust
 UI の言語に合う方が表示される。
 
 2048 UPM で、ファイルの既定は Thin。STAT では Regular（400）を標準とする。
+`fvar` では既定の Thin に name ID 17、Regular に256以上の専用IDを使う。
+従来のサブファミリー名と STAT の省略時の名称には ID 2 を引き続き使う。
 名前付き8ウェイトの `avar` は、HarfBuzz が `fvar` だけで正規化した値を入力、
 Noto の正規化後の値を出力とする。direct の欧文も gvar、HVAR、VVAR、GDEF（GPOS）、
 BASE の頂点をこの8点にそろえる。範囲外のウェイトは和欧とも両端に固定する。
@@ -735,7 +737,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 
 | ファイル | テスト数 | 検証内容 |
 |---|---|---|
-| `test_font_build.py` | 118 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
+| `test_font_build.py` | 119 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
 | `test_release.py` | 6 | GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |

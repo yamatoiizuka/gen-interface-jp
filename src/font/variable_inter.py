@@ -24,8 +24,7 @@ def build():
 
     for record in font["name"].names:
         if record.nameID == 10:
-            record.string = record.toUnicode().replace("Noto Sans JP Thin", "Noto Sans JP").replace(
-                "Inter Thin", "Inter")
+            record.string = record.toUnicode().replace("Inter Thin", "Inter")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     font.save(OUTPUT)
     encode(OUTPUT)

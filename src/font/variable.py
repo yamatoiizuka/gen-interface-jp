@@ -87,6 +87,27 @@ def grid_model(tags, weights=None):
     return model
 
 
+def _setup_axes_and_instances(vf, grid, default):
+    fb = FontBuilder(font=vf)
+    fb.setupFvar([("wght", 100, 100, 800, "Weight"),
+                  ("opsz", 14, 14, 32, "Optical size")],
+                 [dict(location=location(f, w), stylename=(
+                     ("Display " if f["interOpsz"] == 32 else "") + name))
+                  for f, w, name, _ in grid])
+    fb.setupStat([dict(tag="wght", name="Weight", values=[
+        dict(value=w, name=n, flags=2 if w == 400 else 0) for w, n, _ in WEIGHTS]),
+        dict(tag="opsz", name="Optical size", values=[
+            dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
+    # FontBuilder reuses legacy name ID 2 for Regular. In fvar only the
+    # default instance (Thin) should use subfamily name IDs 2 or 17.
+    for i, instance in enumerate(vf["fvar"].instances):
+        if i != default and instance.subfamilyNameID in (2, 17):
+            label = vf["name"].getDebugName(instance.subfamilyNameID)
+            instance.subfamilyNameID = vf["name"].addName(label, platforms=[(3, 1, 0x409)])
+    for axis, japanese in zip(vf["fvar"].axes, ("太さ", "オプティカルサイズ")):
+        vf["name"].setName(japanese, axis.axisNameID, 3, 1, 0x411)
+
+
 def build(grid, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     masters = [TTFont(path) for *_, path in grid]
@@ -126,18 +147,7 @@ def build(grid, target):
             record.string = names[record.nameID]
     # Variations PostScript name prefix, as in Noto Sans JP Variable.
     vf["name"].setName("GenInterfaceJPVariable", 25, 3, 1, 0x409)
-    fb = FontBuilder(font=vf)
-    fb.setupFvar([("wght", 100, 100, 800, "Weight"),
-                  ("opsz", 14, 14, 32, "Optical size")],
-                 [dict(location=location(f, w), stylename=(
-                     ("Display " if f["interOpsz"] == 32 else "") + name))
-                  for f, w, name, _ in grid])
-    fb.setupStat([dict(tag="wght", name="Weight", values=[
-        dict(value=w, name=n, flags=2 if w == 400 else 0) for w, n, _ in WEIGHTS]),
-        dict(tag="opsz", name="Optical size", values=[
-            dict(value=14, name="Text", flags=2), dict(value=32, name="Display")])])
-    for axis, japanese in zip(vf["fvar"].axes, ("太さ", "オプティカルサイズ")):
-        vf["name"].setName(japanese, axis.axisNameID, 3, 1, 0x411)
+    _setup_axes_and_instances(vf, grid, default)
     tags = ["wght", "opsz"]
     vf["avar"] = newTable("avar")
     vf["avar"].segments = {"wght": weight_map(vf), "opsz": {-1: -1, 0: 0, 1: 1}}

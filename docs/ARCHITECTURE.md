@@ -43,9 +43,9 @@ Noto Sans JP Variable
 For each weight in WEIGHTS:
   → font-baker bake: variable Noto → static TTF
                     (dist/intermediate/NotoSansJP-<Weight>-Inst.ttf)
-                    inheritBase passes designer/OFL/version
-                    through; only weight is stamped. The bake does not
-                    depend on the family, so both families reuse it.
+                    inheritBase preserves designer/OFL/version.
+                    Set the family to Noto Sans JP and stamp the weight.
+                    Both families reuse the same intermediate.
 For each family in FAMILIES at that weight:
   → choose Inter source:
       - ExtraLight through Bold use vendor static Inter/InterDisplay TTFs
@@ -137,9 +137,10 @@ font-baker runs in base-only mode against Noto Variable. The wght axis is
 pinned to the family's per-weight value (off-grid: e.g. `465` for Regular,
 `690` for SemiBold — Noto's axis is non-linear and stems read lighter than
 Inter at the round positions). `output.metadataMode = "inheritBase"` keeps
-Noto's identity records (designer, OFL, manufacturer, version) intact, so
-the inst TTF carries clean source metadata into Stage 2 without manual
-save/restore.
+Noto's designer, OFL, manufacturer and version records intact. The merge
+uses the source family (name ID 1) in the final description (ID 10).
+Set `output.familyName` to `Noto Sans JP` at bake time so every weight
+credits the family without the vendor font's default style suffix `Thin`.
 
 `output.upm = 2048` is set at this first stage. Noto's source is 1000 UPM,
 but Inter / Inter Display are native 2048 UPM; moving the Noto intermediate
@@ -580,10 +581,10 @@ Compressed sizes can vary between builds.
 
 | Directory | TTF | WOFF2 |
 | --- | ---: | ---: |
-| two-axis | 13,401,480 | 5,646,128 |
-| yaku (PNWD) | 13,572,640 | 5,650,968 |
-| micro | 13,756,828 | 5,681,836 |
-| micro/webfont | — | 8,893,844 |
+| two-axis | 13,401,492 | 5,648,140 |
+| yaku (PNWD) | 13,572,652 | 5,654,720 |
+| micro | 13,756,840 | 5,682,756 |
+| micro/webfont | — | 8,893,524 |
 
 `make release` preserves the slice order in `variable.css` and
 `cdn/variable.css`. Both reference the same files under `w/variable/`.
@@ -620,6 +621,8 @@ Optical size / オプティカルサイズ and Punctuation Width / 約物幅. Ap
 that show localized axis names (Illustrator does) pick the one for their UI language.
 
 At 2048 UPM the file opens at Thin. STAT marks Regular (400) as standard.
+In `fvar`, Thin uses name ID 17. Regular has a dedicated instance name ID
+above 255, leaving ID 2 for the legacy subfamily and STAT fallback.
 The eight named weights use HarfBuzz’s normalized `fvar` coordinates as
 `avar` inputs and Noto’s normalized weights as outputs. The direct Inter
 grid uses these same peaks in gvar, HVAR, VVAR, GDEF (GPOS) and BASE.
@@ -783,7 +786,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 
 | File | Tests | Verifies |
 |---|---|---|
-| `test_font_build.py` | 118 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
+| `test_font_build.py` | 119 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
 | `test_release.py` | 6 | GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
