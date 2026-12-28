@@ -246,6 +246,10 @@ punctuation width from 50 to 100. Use uppercase `PNWD`.
 
 ## Which CSS Should I Use?
 
+For static fonts, load only the weights you use. For the variable font,
+load `variable.css` on its own. We keep `all.css` and `cdn/all.css` for
+existing sites. They are **not recommended for new projects**.
+
 Use the `cdn/*.css` files when linking directly from jsDelivr:
 
 ```html

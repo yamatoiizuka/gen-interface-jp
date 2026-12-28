@@ -150,21 +150,16 @@ dist/release/webfonts/
 The variable entry points share 132 subsets under `w/variable/`.
 The package manifest lists them in `variable.subsets` in CSS order.
 `all.css` and the original manifest totals still cover only the static fonts.
+We keep `all.css` and `cdn/all.css` for existing sites. For new projects,
+load only the static weights you need or use `variable.css` on its own.
 
-For non-npm static hosting, copy `dist/release/webfonts/gen-interface-jp/` to
-the public directory. Example CSS path:
+For static hosting, copy `dist/release/webfonts/gen-interface-jp/` to the
+public directory. For example, load Regular from `/webfonts/gen-interface-jp/400.css`.
 
-```text
-/webfonts/gen-interface-jp/all.css
-```
-
-Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
+After publishing `dist/release/npm/` to npm, you can load individual static
+weights from jsDelivr.
 
 ```html
-<link
-  rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css"
-/>
 <link
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css"
@@ -173,6 +168,11 @@ Publishing `dist/release/npm/` to npm makes the jsDelivr URL:
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-400.css"
 />
+```
+
+For the variable font, use a single stylesheet.
+
+```html
 <link
   rel="stylesheet"
   href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/variable.css"

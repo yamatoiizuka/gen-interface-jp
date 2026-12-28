@@ -125,10 +125,13 @@ body {
 
 | CSS | Fonts |
 | --- | --- |
-| `all.css` | All 16 static faces across both families |
+| `all.css` | All 16 static faces across both families (**not recommended for new projects**) |
 | `400.css` | Gen Interface JP Regular (400) |
 | `display-400.css` | Gen Interface JP Display Regular (400) |
 | `variable.css` | Gen Interface JP Variable (three axes) |
+
+We keep `all.css` available for existing sites. For static fonts, load only the
+weights you use. For the variable font, load `variable.css` on its own.
 
 Use `cdn/*.css` files when linking directly from jsDelivr. Use plain `.css`
 files after npm install or when self-hosting so they keep relative `./w/...`

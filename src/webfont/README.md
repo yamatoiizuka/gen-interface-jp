@@ -67,12 +67,14 @@ subsets.
 
 ## Loading
 
-For direct jsDelivr loading, use the `cdn/*.css` entrypoints emitted by
+For new projects, load only the static weights you need or use
+`variable.css` on its own. We keep `all.css` and `cdn/all.css` for existing sites.
+
+For direct jsDelivr loading, use the `cdn/*.css` entry points emitted by
 the release package. They contain absolute WOFF2 URLs pinned to the
-package version:
+package version. This example loads Regular from both static families.
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/display-400.css">
 ```
@@ -86,8 +88,8 @@ Do not preload individual subset WOFF2 files. That would bypass the
 the page text. If preloading is needed, preload the CSS only:
 
 ```html
-<link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/all.css">
+<link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/400.css">
 ```
 
 ## Benchmark
