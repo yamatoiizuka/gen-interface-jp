@@ -164,6 +164,60 @@ For static fonts, replace `400` in either filename with any of the
 
 We keep `all.css` and `cdn/all.css` available for existing sites.
 
+## Check translation files offline
+
+Extract `GenInterfaceJP-<version>-check.zip` for the same release as your fonts.
+Keep its folder as `tools/gen-interface-jp` in your project. The checker runs on
+Node.js (tested on 24) without npm, an API server or the font files.
+
+```sh
+node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+```
+
+For example, if `locales/ja.json` contains `{"status":{"temperature":"温度≒23℃"}}`,
+the checker reports the following on stderr.
+
+```text
+locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
+```
+
+Run the command before your build in CI. It exits with `0` for complete coverage,
+`1` for missing characters or `2` for invalid input such as unreadable files,
+malformed UTF-8 or invalid JSON.
+
+- For `.json` files, it checks string values, including nested objects and arrays, and skips keys.
+- Other files are UTF-8 text with line numbers. Use `-` for stdin or `--format json -` for JSON on stdin.
+- It compares literal Unicode code points, ignoring CR, LF and tabs. It does not test shaping or variation sequences.
+
+**For an embedded subset**, build a checker from the exact TTF shipped on the
+device. The release ZIP and npm checker cover the complete character set shared
+by all 16 static faces and the variable font. After [setting up the repository](#quick-start), run
+
+```sh
+PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
+node dist/check/check.mjs locales/*.json
+```
+
+Copy the resulting `dist/check/` directory to CI. Regenerate it whenever the device font changes.
+
+### Check through npm
+
+With a version that includes this feature installed, use the CLI or the synchronous JavaScript API.
+
+```sh
+npx --offline gen-interface-jp check locales/*.json
+```
+
+```js
+import { check } from "gen-interface-jp";
+
+const { supported, missing, coverage } = check("温度≒23℃");
+// false, ["≒"], 5 / 6
+```
+
+`missing` lists each missing character once in input order. `coverage` is the
+fraction of covered code points, counting repetitions. Empty input returns `1`.
+
 ## TTF subsets for Open Graph images and embedded UIs
 
 Request a TTF from any of the 16 static faces using text, named character sets or both.

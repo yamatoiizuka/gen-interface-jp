@@ -4,6 +4,7 @@
 Outputs:
 
 - dist/release/github/GenInterfaceJP-<version>.zip (Variable + 16 static TTFs)
+- dist/release/github/GenInterfaceJP-<version>-check.zip (offline translation checker)
 - dist/release/npm/                        (subset webfont package for npm)
 - dist/release/webfonts/gen-interface-jp/  (Pages-hosted mirror of the package)
 
@@ -31,6 +32,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from font.build import DIST_TTF, FAMILIES, ROOT, WEIGHTS
 from font.variable_micro import OUTPUT as VARIABLE_TTF
 from project_metadata import project_version as read_project_version
+from release.coverage import CHECK_FILES, shared_characters, write_checker
 from webfont.build import write_minified_css
 
 ROOT_PATH = Path(ROOT)
@@ -284,6 +286,32 @@ For example, `400.css` loads `./w/normal/400/000.woff2` relative to the styleshe
 The `cdn/*.css` files use absolute jsDelivr URLs for the WOFF2 files
 from the same release.
 
+## Check translations offline
+
+Run this from a project with the package installed. The check reads local
+data for all 16 static faces and the variable font. It needs no API server.
+
+```sh
+npx --offline gen-interface-jp check locales/*.json labels.txt
+```
+
+Only string values count in JSON, including nested arrays and objects.
+For plain UTF-8 text the CLI reports line numbers. Use `-` for stdin or
+`--format json -` for JSON on stdin. Exit codes are 0 for complete coverage,
+1 for missing characters and 2 for invalid input.
+
+```js
+import {{ check }} from "gen-interface-jp";
+
+const result = check("温度≒23℃");
+// {{ supported: false, missing: ["≒"], coverage: 5 / 6 }}
+```
+
+`missing` lists each missing character once in input order. `coverage`
+counts repeated code points and returns 1 for empty text. CR, LF and tabs are
+ignored. This is a literal Unicode cmap check on the full release. It cannot
+verify a custom subset, font fallback or shaping of a sequence.
+
 ## Dynamic TTF subsets
 
 The [subset server](https://github.com/yamatoiizuka/gen-interface-jp/blob/main/worker/README.md)
@@ -362,13 +390,15 @@ We keep `all.css` and `cdn/all.css` available for existing sites.
 ## License
 
 Fonts are under the SIL Open Font License 1.1 (see `OFL.txt`).
-The client and CLI use the MIT license (see `LICENSE`).
+The checker, client and CLI use the MIT license (see `LICENSE`).
 """
     (out_dir / "README.md").write_text(content, encoding="utf-8")
 
 
-def write_npm_package(out_dir: Path, version: str, repository: str) -> None:
-    # Ship only the Fetch client and CLI. The API host owns the TTFs and Wasm.
+def write_npm_package(out_dir: Path, version: str, repository: str, characters: str) -> None:
+    write_checker(out_dir / "check", characters)
+    shutil.copyfile(Path(__file__).with_name("index.js"), out_dir / "index.js")
+    # The API host owns the TTFs and Wasm.
     client_files = ["client.js", "client.d.ts", "cli.js"]
     for name in client_files:
         shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
@@ -376,13 +406,15 @@ def write_npm_package(out_dir: Path, version: str, repository: str) -> None:
     package = {
         "name": NPM_PACKAGE_NAME,
         "version": version,
-        "description": "Gen Interface JP web fonts and TTF subset API client",
+        "description": "Gen Interface JP web fonts, offline character checks and TTF subset API client",
         "type": "module",
-        "main": "./client.js",
+        "main": "./index.js",
         "types": "./client.d.ts",
         "bin": {NPM_PACKAGE_NAME: "./cli.js"},
         "style": "all.css",
         "files": [
+            "index.js",
+            "check",
             *client_files,
             "LICENSE",
             "*.css",
@@ -415,6 +447,10 @@ def asset_filename(version: str) -> str:
     return f"GenInterfaceJP-{version}.zip"
 
 
+def checker_filename(version: str) -> str:
+    return f"GenInterfaceJP-{version}-check.zip"
+
+
 def github_asset_urls(repository: str, tag: str, version: str) -> dict[str, str]:
     """Stable URLs for the GitHub Release asset.
 
@@ -428,6 +464,7 @@ def github_asset_urls(repository: str, tag: str, version: str) -> dict[str, str]
     base = f"https://github.com/{repository}/releases/download/{tag}"
     return {
         "bundle": f"{base}/{asset_filename(version)}",
+        "checker": f"{base}/{checker_filename(version)}",
     }
 
 
@@ -439,7 +476,7 @@ def build_release(args: argparse.Namespace) -> dict:
     npm_dir = release_dir / "npm"
     webfont_out = release_dir / "webfonts" / "gen-interface-jp"
 
-    # GitHub Release ships TTFs only. Web delivery (subset WOFF2 chunks
+    # The desktop ZIP ships TTFs only. Web delivery (subset WOFF2 chunks
     # behind unicode-range) flows through the npm package below; full
     # WOFF2 single-file is intentionally not redistributed (anyone
     # self-hosting can convert TTF→WOFF2 trivially, and the subset
@@ -450,9 +487,12 @@ def build_release(args: argparse.Namespace) -> dict:
     # immediately at hand (matches OFL §2's "include this license"
     # requirement for redistribution).
     archive_root = f"GenInterfaceJP-{version}"
+    fonts = family_files(version)
+    require_files(fonts)
+    characters = shared_characters(file.path for file in fonts)
     write_zip(
         github_dir / asset_filename(version),
-        family_files(version),
+        fonts,
         inline={f"{archive_root}/OFL.txt": ofl_text()},
     )
     source = args.webfont_source.resolve()
@@ -462,7 +502,15 @@ def build_release(args: argparse.Namespace) -> dict:
         write_cdn_css_files(out_dir, version)
     write_npm_license_files(npm_dir)
     write_npm_readme(npm_dir)
-    write_npm_package(npm_dir, version, args.repository)
+    write_npm_package(npm_dir, version, args.repository, characters)
+
+    # Use the very same checker and data for users who do not install npm packages.
+    check_root = f"{archive_root}-check"
+    write_zip(
+        github_dir / checker_filename(version),
+        [ReleaseFile(npm_dir / "check" / name, f"{check_root}/{name}") for name in CHECK_FILES]
+        + [ReleaseFile(npm_dir / name, f"{check_root}/{name}") for name in ("LICENSE", "OFL.txt")],
+    )
 
     manifest = {
         "version": version,

@@ -539,11 +539,14 @@ artifact set.
 
 Three downstream consumers, three outputs:
 
-- **GitHub Releases** (`dist/release/github/`) — single
+- **GitHub Releases** (`dist/release/github/`) —
   `GenInterfaceJP-<version>.zip` with three family folders and `OFL.txt`
   at the top of the extracted folder. `Gen Interface JP/` and
   `Gen Interface JP Display/` each retain their eight static TTFs.
   `Gen Interface JP Variable/` contains the three-axis `GenInterfaceJP-Variable.ttf`.
+  The separate `GenInterfaceJP-<version>-check.zip` holds an offline Node.js
+  checker with the Unicode cmap shared by all 17 TTFs. The release build
+  fails if any face has a different character set.
   The asset filename embeds the version so each release is
   linkable unambiguously even after a newer "latest" lands. Full
   single-file WOFF2 is intentionally not redistributed — web delivery
@@ -554,8 +557,8 @@ Three downstream consumers, three outputs:
   Plain `all.css` / per-weight CSS use relative WOFF2 URLs for npm
   installs and self-hosting. The `cdn/*.css` files use absolute,
   version-pinned jsDelivr WOFF2 URLs for direct CDN linking.
-  The package root exports the Fetch client in `worker/src/client.js` with
-  TypeScript declarations. The CLI and client both use the configured API origin.
+  The package root exports `check` and `subset` with TypeScript declarations.
+  The CLI and JS API use the same offline checker. Only `subset` needs an API origin.
   TTF sources, Wasm and server dependencies stay on the API host.
 - **Webfont mirror** (`dist/release/webfonts/gen-interface-jp/`) —
   a local copy of the CSS and WOFF2 layout for self-hosting. The Pages
@@ -823,7 +826,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `test_font_build.py` | 119 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
-| `test_release.py` | 6 | GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
+| `test_release.py` | 9 | Offline coverage and CLI, GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
 | `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
 
 ## Commands

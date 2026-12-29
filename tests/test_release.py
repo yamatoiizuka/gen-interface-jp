@@ -14,6 +14,9 @@ the test outweighs the protection.
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 from zipfile import ZipFile
 
 import pytest
@@ -48,20 +51,24 @@ def test_github_asset_urls_are_stable_for_site_downloads():
         urls["bundle"]
         == "https://github.com/owner/repo/releases/download/v1.2.3/GenInterfaceJP-1.2.3.zip"
     )
+    assert urls["checker"] == urls["bundle"].removesuffix(".zip") + "-check.zip"
     # No latestBundle: a versioned filename can't reliably resolve via
     # `latest/download/`, so the surface is intentionally tag-only.
     assert "latestBundle" not in urls
 
 
 @pytest.fixture
-def release_inputs(tmp_path, monkeypatch):
+def release_inputs(tmp_path, monkeypatch, synthetic_ttf):
     ttf = tmp_path / "ttf"
     variable = tmp_path / "micro" / "GenInterfaceJP-VF.ttf"
     monkeypatch.setattr(release, "DIST_TTF_PATH", ttf)
     monkeypatch.setattr(release, "VARIABLE_TTF", variable)
     root = "GenInterfaceJP-1.2.3"
+    # Keep distinct font bytes so a swapped family or weight breaks the ZIP test.
+    variable.parent.mkdir()
+    synthetic_ttf.save(variable)
     expected = {
-        f"{root}/Gen Interface JP Variable/GenInterfaceJP-Variable.ttf": b"variable",
+        f"{root}/Gen Interface JP Variable/GenInterfaceJP-Variable.ttf": variable.read_bytes(),
         f"{root}/OFL.txt": release.ofl_text().encode(),
     }
     weights = "Thin ExtraLight Light Regular Medium SemiBold Bold ExtraBold".split()
@@ -69,11 +76,11 @@ def release_inputs(tmp_path, monkeypatch):
         (ttf / family).mkdir(parents=True)
         for weight in weights:
             filename = f"{family.replace(' ', '')}-{weight}.ttf"
-            (ttf / family / filename).write_bytes(filename.encode())
-            expected[f"{root}/{family}/{filename}"] = filename.encode()
+            path = ttf / family / filename
+            synthetic_ttf["name"].setName(path.stem, 6, 3, 1, 0x409)
+            synthetic_ttf.save(path)
+            expected[f"{root}/{family}/{filename}"] = path.read_bytes()
 
-    variable.parent.mkdir()
-    variable.write_bytes(b"variable")
     web = variable.parent / "webfont"
     web.mkdir()
     # Deliberately overlap ranges in non-numeric order to test CSS priority.
@@ -116,6 +123,81 @@ def test_github_zip_requires_the_variable_font(release_inputs):
     with pytest.raises(FileNotFoundError, match="GenInterfaceJP-VF.ttf"):
         release.build_release(args)
     assert not (args.output / "github").exists()
+
+
+def test_checker_archive_has_exactly_the_npm_coverage_and_no_fonts(release_inputs, synthetic_ttf):
+    args, _ = release_inputs
+    release.build_release(args)
+    root = "GenInterfaceJP-1.2.3-check"
+    with ZipFile(args.output / "github" / f"{root}.zip") as bundle:
+        assert set(bundle.namelist()) == {
+            f"{root}/{name}" for name in (
+                "coverage.json", "coverage.mjs", "cli.mjs", "check.mjs", "LICENSE", "OFL.txt"
+            )
+        }
+        for name in ("coverage.json", "coverage.mjs", "cli.mjs", "check.mjs"):
+            assert bundle.read(f"{root}/{name}") == (args.output / "npm/check" / name).read_bytes()
+        data = json.loads(bundle.read(f"{root}/coverage.json"))
+        assert list(map(ord, data["characters"])) == sorted(synthetic_ttf.getBestCmap())
+
+
+def test_checker_rejects_a_different_repertoire(release_inputs, synthetic_ttf):
+    args, _ = release_inputs
+    for table in synthetic_ttf["cmap"].tables:
+        table.cmap.pop(ord("A"), None)
+    synthetic_ttf.save(release.VARIABLE_TTF)
+    with pytest.raises(ValueError, match="Inconsistent character coverage"):
+        release.build_release(args)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js required to run the packaged CLI")
+def test_offline_translation_check(release_inputs, tmp_path):
+    args, _ = release_inputs
+    release.build_release(args)
+    npm = args.output / "npm"
+    root = "GenInterfaceJP-1.2.3-check"
+    with ZipFile(args.output / "github" / f"{root}.zip") as bundle:
+        bundle.extractall(tmp_path)
+    standalone = tmp_path / root / "check.mjs"
+
+    def node(*params, stdin=b""):
+        return subprocess.run(
+            ["node", *params], cwd=npm, input=stdin, capture_output=True, timeout=10,
+            env={**os.environ, "SUBSET_ORIGIN": "invalid"},
+        )
+
+    # Keys, non-string leaves, newlines and tabs are not rendered characters.
+    (npm / "ok.json").write_text('{"≒":[{"label":"Aあ\\n\\t"}, null, 22, false]}', encoding="utf-8-sig")
+    assert b"node check.mjs" in node(standalone, "--help").stdout
+    assert node(standalone, "ok.json").returncode == 0
+    (npm / "bad.json").write_text(
+        json.dumps({"ui": {"temp": ["A", "A≒≒😊"]}}), encoding="utf-8"
+    )
+    (npm / "ui.txt").write_bytes("あ\r\nA✔\n".encode())
+    for command in [(standalone,), ("cli.js", "check")]:
+        result = node(*command, "ok.json", "bad.json", "ui.txt")
+        assert result.returncode == 1
+        assert result.stderr.decode().splitlines() == [
+            'bad.json:$["ui"]["temp"][1]: missing "≒" (U+2252), "😊" (U+1F60A)',
+            'ui.txt:2: missing "✔" (U+2714)',
+        ]
+        assert node(*command, "--format", "json", "-", stdin=b'{"x":"A"}').returncode == 0
+        assert node(*command, "--text", "A").returncode == 0
+        assert node(*command, "--text", "≒").returncode == 1
+        assert node(*command).returncode == 2
+        assert node(*command, "missing.json", "bad.json").returncode == 2
+        assert node(*command, "-", stdin=b"\xff").returncode == 2
+        assert node(*command, "--format", "json", "-", stdin=b"[").returncode == 2
+
+    api = node("--input-type=module", "-e", """
+        import { check, subset } from "./index.js";
+        import assert from "node:assert/strict";
+        assert.equal(typeof subset, "function");
+        assert.deepEqual(check("Aあ😊😊≒"), { supported: false, missing: ["😊", "≒"], coverage: 2/5 });
+        assert.deepEqual(check("\\r\\n\\t"), { supported: true, missing: [], coverage: 1 });
+        assert.throws(() => check(null), TypeError);
+    """)
+    assert api.returncode == 0, api.stderr.decode()
 
 
 def test_variable_webfonts_keep_order_and_share_version_pinned_subsets(release_inputs):
@@ -195,7 +277,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     copy_webfont_package(source, out_dir, include_nam=False)
     write_cdn_css_files(out_dir, "1.2.3")
     write_npm_readme(out_dir)
-    write_npm_package(out_dir, "1.2.3", "owner/repo")
+    write_npm_package(out_dir, "1.2.3", "owner/repo", "Aaあ𠮷")
 
     # Public CSS entrypoints stay at package root.
     assert (out_dir / "all.css").is_file()
@@ -227,11 +309,13 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     # gen-interface-jp without specifying a path.
     assert package["style"] == "all.css"
     assert package["type"] == "module"
-    assert package["main"] == "./client.js"
+    assert package["main"] == "./index.js"
+    assert "check" in package["files"]
+    assert json.loads((out_dir / "check/coverage.json").read_text())["characters"] == "Aaあ𠮷"
     assert package["types"] == "./client.d.ts"
     assert package["bin"] == {"gen-interface-jp": "./cli.js"}
     assert not package.get("dependencies")
-    for name in ("client.js", "client.d.ts", "cli.js", "LICENSE"):
+    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "LICENSE"):
         assert name in package["files"]
         assert (out_dir / name).is_file()
     assert (out_dir / "cli.js").read_text().startswith("#!/usr/bin/env node")
@@ -249,6 +333,8 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     for filename in ("400.css", "display-800.css", "variable.css"):
         assert f'import "gen-interface-jp/{filename}"' in readme
         assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/{filename}"' in readme
+    assert 'import { check } from "gen-interface-jp"' in readme
+    assert "npx --offline gen-interface-jp check" in readme
     assert 'import { subset } from "gen-interface-jp"' in readme
     assert "npx gen-interface-jp subset" in readme
     entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]

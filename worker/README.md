@@ -12,6 +12,9 @@ holds the source fonts and runs HarfBuzz. Clients send text or set names and rec
 | Product names or additional kanji | Combine `sets` and `text` | One TTF covering both |
 | User-generated documents | Supply the document as `text` | Self-host, directly or via POST |
 
+You can [check translation files offline](../README.md#check-translation-files-offline).
+For embedded builds, generate the checker from the exact TTF you plan to ship.
+
 ## Use an existing API
 
 This draft has no default public endpoint. Set `SUBSET_ORIGIN` to your server's origin.

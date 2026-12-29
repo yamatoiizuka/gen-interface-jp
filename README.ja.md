@@ -158,6 +158,59 @@ fonts/gen-interface-jp/
 
 `all.css` と `cdn/all.css` は既存サイトとの互換性のために提供しています。
 
+## 翻訳ファイルの収録文字チェック
+
+製品に使うフォントと同じ版の `GenInterfaceJP-<version>-check.zip` を展開し、
+フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。検査には Node.js を使います
+（動作確認は Node.js 24）。npm、APIサーバー、フォント本体は不要です。
+
+```sh
+node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+```
+
+例えば `locales/ja.json` に `{"status":{"temperature":"温度≒23℃"}}` がある場合、
+未収録文字を標準エラー出力に表示します。
+
+```text
+locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
+```
+
+このコマンドをCIのビルド前に実行します。終了コードは、全文字収録なら `0`、未収録文字があれば `1`、
+ファイルの読み込み失敗、不正なUTF-8やJSONなどの入力エラーは `2` です。
+
+- `.json` は入れ子や配列内の文字列値を検査します。キー名は対象外です。
+- その他のファイルはUTF-8テキストとして行ごとに検査します。標準入力は `-`、JSONの標準入力は `--format json -` で指定します。
+- 改行（CR、LF）とタブを除き、入力の各コードポイントを照合します。異体字や組み合わせた文字の描画までは検証しません。
+
+**組み込み用に文字を絞った場合**は、端末に載せるTTFを使って検査用データを作ります。
+配布ZIPとnpm版の検査対象は、静的16書体と可変版に共通する全収録文字です。
+リポジトリで[開発環境](#quick-start)を用意したら、次のように実行します。
+
+```sh
+PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
+node dist/check/check.mjs locales/*.json
+```
+
+フォントを更新したら検査用データも作り直します。CIには生成した `dist/check/` だけをコピーできます。
+
+### npmから検査する
+
+この機能を含む版をインストール済みなら、同じ検査を次のコマンドで実行できます。
+
+```sh
+npx --offline gen-interface-jp check locales/*.json
+```
+
+```js
+import { check } from "gen-interface-jp";
+
+const { supported, missing, coverage } = check("温度≒23℃");
+// false, ["≒"], 5 / 6
+```
+
+`missing` は未収録文字を出現順に重複なく返します。
+`coverage` は繰り返しを含む検査対象のうち、収録されている文字の割合です。対象が空なら `1` を返します。
+
 ## OGP画像・組み込み向けのTTFサブセット
 
 テキストや文字セットを指定して、静的16書体からTTFを取得できます。

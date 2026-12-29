@@ -59,6 +59,28 @@ it with `NPM_CACHE` if needed:
 make npm-pack NPM_CACHE=/tmp/gen-interface-jp-npm-cache
 ```
 
+## Offline character checks
+
+The release build reads the Unicode cmap from all 17 full TTFs and fails if
+they disagree. The npm package and `GenInterfaceJP-<version>-check.zip`
+share the same checker and `coverage.json`. The standalone ZIP runs on Node.js
+without npm, network access, font files or a running subset service.
+
+After extracting the archive, store its folder as `tools/gen-interface-jp`
+in the consuming project. Use the same release as the fonts you ship.
+
+```sh
+node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+```
+
+For a custom TTF, use the repository's Python environment to prepare a
+checker for the exact file you ship. This can run as a separate build step.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
+node dist/check/check.mjs locales/*.json
+```
+
 ## GitHub Release Assets
 
 `dist/release/github/GenInterfaceJP-<version>.zip` expands to a single folder.
@@ -84,12 +106,13 @@ is intentionally not redistributed.
 
 ### Publishing
 
-Run `make release` to produce the zip, then upload it to a GitHub
+Run `make release` to produce both ZIP files, then upload them to a GitHub
 Release with the `gh` CLI:
 
 ```bash
 # Create a new release
 gh release create v<version> dist/release/github/GenInterfaceJP-<version>.zip \
+  dist/release/github/GenInterfaceJP-<version>-check.zip \
   --title "Gen Interface JP v<version>" \
   --notes "Release notes..."
 
@@ -124,6 +147,8 @@ directory:
 ```text
 dist/release/npm/
   package.json
+  index.js
+  check/                 # Offline checker, including coverage.json
   client.js
   client.d.ts
   cli.js

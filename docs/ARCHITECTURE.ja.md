@@ -514,6 +514,9 @@ dist/release/npm/
   `GenInterfaceJP-<version>.zip` の展開先直下に3つのファミリーフォルダと `OFL.txt` を配置する。
   `Gen Interface JP/` と `Gen Interface JP Display/` には各8ウェイトの TTF を、
   `Gen Interface JP Variable/` には3軸の `GenInterfaceJP-Variable.ttf` を収録する。
+  別配布の `GenInterfaceJP-<version>-check.zip` は全17ファイルに共通する
+  Unicode cmap とオフライン検査用の Node.js スクリプトを収録する。
+  収録範囲が一致しないときはリリースビルドを停止する。
   アセット名にバージョンが埋め込まれているので、より
   新しいリリースが「latest」になった後でも各リリースを一意にリンクできる。
   フル WOFF2 単一ファイルは意図的に再配布しない — Web 配信は下記 npm
@@ -524,8 +527,9 @@ dist/release/npm/
   `README.md`。通常の `all.css` / ウェイト別 CSS は npm install 後や
   セルフホスト向けに相対 WOFF2 URL を使う。`cdn/*.css` は jsDelivr
   直読み用に、バージョン固定の絶対 WOFF2 URL を使う。
-  パッケージのルートから `worker/src/client.js` を型定義付きで公開する。
-  CLIとクライアントは指定したAPIに接続し、元のTTF、Wasm、生成用の依存関係はサーバーに配置する。
+  パッケージのルートから `check` と `subset` を型定義付きで公開する。
+  `check` はCLIとJSのどちらからもローカルで実行できる。
+  `subset` は指定したAPIに接続し、元のTTF、Wasm、生成用の依存関係はサーバーに配置する。
 - **Webfont ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
   セルフホスト用に CSS と WOFF2 の構成をローカルに複製する。
   Pages のワークフローがアップロードするのは `site/dist/` のみ。
@@ -772,7 +776,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `test_font_build.py` | 119 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
-| `test_release.py` | 6 | GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |
+| `test_release.py` | 9 | 収録文字検査とCLI、GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |
 | `test_webfont_build.py` | 43 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、ストラテジーパーサーのエッジケース |
 
 ## コマンド

@@ -1,3 +1,14 @@
+export interface CoverageResult {
+  supported: boolean;
+  /** Distinct missing characters in order of first appearance. */
+  missing: string[];
+  /** Fraction of supported code points (0–1), including repetitions. */
+  coverage: number;
+}
+
+/** Check text locally against the complete release. CR, LF and tabs are ignored. */
+export function check(text: string): CoverageResult;
+
 export type CharacterSet = "hiragana" | "katakana" | "latin" | "digits" | "symbols" | "jis1" | "jis2";
 
 export interface SubsetOptions {

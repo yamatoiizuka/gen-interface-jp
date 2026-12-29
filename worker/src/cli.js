@@ -3,7 +3,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { subset } from "./client.js";
 
-const help = `Usage: gen-interface-jp subset [options] --output font.ttf
+const help = `Usage: gen-interface-jp check FILE...            Check local translations offline
+       gen-interface-jp check --help             Show coverage options
+       gen-interface-jp subset [options] --output font.ttf
+
+Subset options
 
   --origin URL       API server (defaults to SUBSET_ORIGIN)
   --family NAME      normal (default) or display
@@ -17,6 +21,11 @@ Supply text, sets, or both. The selection is sent to the configured server.`;
 
 async function main([command, ...args]) {
   if (command === "--help" || command === "-h") return console.log(help);
+  if (command === "check") {
+    const { runCheck } = await import("./check/cli.mjs");
+    process.exitCode = await runCheck(args);
+    return;
+  }
   if (command !== "subset") throw new Error(help);
   const { values } = parseArgs({
     args,
