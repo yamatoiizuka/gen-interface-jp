@@ -188,3 +188,8 @@ make font
 
 フォントは [SIL Open Font License 1.1](https://scripts.sil.org/OFL)、ソースコードは [MIT License](LICENSE) で配布しています。
 `vendor/` 配下のファイルには、それぞれに同梱のライセンスが適用されます。
+
+## References
+
+- [Noto Sans JP](https://github.com/notofonts/noto-cjk)
+- [Inter](https://github.com/rsms/inter)

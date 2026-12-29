@@ -196,3 +196,8 @@ The Normal and Display TTFs are written to `dist/ttf/`.
 The fonts are distributed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL)
 and the source code under the [MIT License](LICENSE).
 Files under `vendor/` follow their bundled licenses.
+
+## References
+
+- [Noto Sans JP](https://github.com/notofonts/noto-cjk)
+- [Inter](https://github.com/rsms/inter)
