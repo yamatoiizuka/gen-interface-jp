@@ -4,7 +4,7 @@
 
 Gen Interface JP は、デジタルインターフェースのために設計された、欧文と和文の調和を目指す書体です。明快な UI 用書体である [Inter](https://github.com/rsms/inter) に [Noto Sans JP](https://github.com/notofonts/noto-cjk) の和文グリフを合わせ、多言語環境で一貫した読みやすさを実現します。
 
-[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts) · [Check Characters](#翻訳ファイルの収録文字チェック) · [Subset TTF](#ogp画像と組み込み向けのttfサブセット)
+[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)
 
 ## Overview
 
