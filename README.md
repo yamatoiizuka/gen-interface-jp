@@ -2,6 +2,8 @@
 
 English | [日本語](README.ja.md)
 
+[![](https://data.jsdelivr.com/v1/package/npm/gen-interface-jp/badge)](https://www.jsdelivr.com/package/npm/gen-interface-jp)
+
 Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending [Inter](https://github.com/rsms/inter) with [Noto Sans JP](https://github.com/notofonts/noto-cjk), it ensures consistent readability across multiple languages.
 
 [Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)

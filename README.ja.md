@@ -2,6 +2,8 @@
 
 [English](README.md) | 日本語
 
+[![](https://data.jsdelivr.com/v1/package/npm/gen-interface-jp/badge)](https://www.jsdelivr.com/package/npm/gen-interface-jp)
+
 Gen Interface JP は、デジタルインターフェースのために設計された、欧文と和文の調和を目指す書体です。明快な UI 用書体である [Inter](https://github.com/rsms/inter) に [Noto Sans JP](https://github.com/notofonts/noto-cjk) の和文グリフを合わせ、多言語環境で一貫した読みやすさを実現します。
 
 [Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)
