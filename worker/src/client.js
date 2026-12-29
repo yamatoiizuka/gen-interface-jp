@@ -1,6 +1,11 @@
-/** Request a static TTF from a Worker or a self-hosted HTTP endpoint. */
-export async function fetchSubset(origin, { family = "normal", weight = 400, text = "", sets = [], signal }) {
+/** Generate a TTF on a self-hosted server or Cloudflare Worker. */
+export async function subset({ origin, family = "normal", weight = 400, text = "", sets = [], signal } = {}) {
+  origin ??= typeof process !== "undefined" ? process.env?.SUBSET_ORIGIN : undefined;
+  if (!origin) throw new TypeError("Provide origin or set SUBSET_ORIGIN to the subset server URL.");
   const url = new URL(origin);
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw new TypeError("The subset server URL must use HTTP or HTTPS.");
+  }
   url.pathname = `/${encodeURIComponent(family)}/${encodeURIComponent(weight)}.ttf`;
   if (typeof text !== "string" || !Array.isArray(sets) ||
       sets.some(name => typeof name !== "string" || !name || name.includes(","))) {

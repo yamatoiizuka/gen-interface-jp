@@ -554,6 +554,9 @@ Three downstream consumers, three outputs:
   Plain `all.css` / per-weight CSS use relative WOFF2 URLs for npm
   installs and self-hosting. The `cdn/*.css` files use absolute,
   version-pinned jsDelivr WOFF2 URLs for direct CDN linking.
+  The package root exports the Fetch client in `worker/src/client.js` with
+  TypeScript declarations. The CLI and client both use the configured API origin.
+  TTF sources, Wasm and server dependencies stay on the API host.
 - **Webfont mirror** (`dist/release/webfonts/gen-interface-jp/`) —
   a local copy of the CSS and WOFF2 layout for self-hosting. The Pages
   workflow uploads only `site/dist/`.

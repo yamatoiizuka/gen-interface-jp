@@ -2,8 +2,8 @@
 
 English | [日本語](README.ja.md)
 
-Build a TTF from any of the 16 static Normal and Display faces. This experimental
-API runs from the repository. The published web font npm package is unchanged.
+Build a TTF from any of the 16 static Normal and Display faces. The API server
+holds the source fonts and runs HarfBuzz. Clients send text or set names and receive a TTF.
 
 | Use case | Selection | Where to generate |
 | --- | --- | --- |
@@ -12,7 +12,91 @@ API runs from the repository. The published web font npm package is unchanged.
 | Product names or additional kanji | Combine `sets` and `text` | One TTF covering both |
 | User-generated documents | Supply the document as `text` | Self-host, directly or via POST |
 
-## Setup
+## Use an existing API
+
+This draft has no default public endpoint. Set `SUBSET_ORIGIN` to your server's origin.
+The examples use a local service. To run your own, start with [server setup](#server-setup).
+
+### Get a device font from the command line
+
+Run `curl` on a development machine or in CI. No Node.js or npm installation is needed.
+This request combines six sets. Ship the TTF with the license.
+
+```sh
+export SUBSET_ORIGIN=http://127.0.0.1:8787
+curl -fsS "$SUBSET_ORIGIN/normal/400.ttf?sets=hiragana,katakana,latin,digits,symbols,jis1" \
+  -o device.ttf
+curl -fsS "$SUBSET_ORIGIN/OFL.txt" -o OFL.txt
+```
+
+For fixed labels, save the UI strings to a UTF-8 file and include digits for changing values.
+Use `@-` for standard input. This example requires POST support.
+
+```sh
+curl -fsS -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
+  "$SUBSET_ORIGIN/normal/400.ttf?sets=digits" -o labels.ttf
+```
+
+Copy the [Makefile example](examples/embedded.mk) into your build or run it from the repository root.
+
+```sh
+make -f worker/examples/embedded.mk
+make -f worker/examples/embedded.mk INPUT=labels.txt SETS=digits OUTPUT=labels.ttf
+```
+
+Select the face with `FAMILY` and `WEIGHT`. Set `SETS=` to use only the input file.
+The recipe checks the response before replacing the previous font. Save fixed
+fonts as build inputs to avoid contacting the service on every build.
+
+### Call the API from npm
+
+Install a version of `gen-interface-jp` that includes the `subset` client.
+For this draft, pass the locally packed `.tgz` to `npm install`. Existing CSS
+imports are unchanged.
+
+```js
+import { subset } from "gen-interface-jp";
+
+const text = "日本語のOGP画像と文字組みの工夫";
+const data = await subset({ family: "display", weight: 700, text });
+```
+
+The result is a TTF as a `Uint8Array`. In Node.js the client uses `SUBSET_ORIGIN`
+by default. For browsers or to override the environment, pass an explicit origin,
+for example `await subset({ origin: "http://127.0.0.1:8787", sets: ["digits"], text: "残り時間" })`.
+
+Projects using npm can also use the CLI against the same service.
+
+```sh
+npx gen-interface-jp subset --family display --weight 700 --text "日本語のOGP画像" -o title.ttf
+npx gen-interface-jp subset --sets digits --input labels.txt -o labels.ttf
+```
+
+The client automatically switches to POST above 256 code points. Short GETs
+place text in the URL and use the Workers cache. POST bypasses the cache and
+returns `private, no-store`. Use a trusted service or local generation for private text.
+
+### Render an Open Graph image
+
+Use the HTTP example's `data` or call `await subset({ family: "display", weight: 700, text })`
+in a Next.js image handler. Include any extra labels or dates rendered with that face.
+For blog posts, generating and storing the image at publication time avoids
+loading the source font or regenerating the image on a reader's first visit.
+
+```jsx
+import { ImageResponse } from "next/og";
+
+export function renderTitle(text, data) {
+  const name = "Gen Interface JP Display";
+  const font = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  return new ImageResponse(
+    <div style={{ fontFamily: name, fontWeight: 700, fontSize: 64 }}>{text}</div>,
+    { width: 1200, height: 630, fonts: [{ name, data: font, weight: 700, style: "normal" }] },
+  );
+}
+```
+
+## Server setup
 
 From the repository root, use the project's pinned Python and Node.js versions.
 Skip `make font` if all 16 matching TTFs are already in `dist/ttf/`.
@@ -36,6 +120,8 @@ the full source. The API is the same in both cases.
 ## 1. Self-host
 
 ### Select text, named sets, or both
+
+The repository’s `./src/node.js` runs locally without an HTTP server.
 
 ```js
 import { subset } from "./src/node.js";
@@ -128,41 +214,6 @@ large-input service publicly.
 
 Set `SUBSET_ORIGIN` to the origin printed at deployment. The Worker reads the
 original TTFs through the Static Assets binding. No KV or R2 setup is needed.
-
-```js
-import { fetchSubset } from "./src/client.js";
-
-const text = "日本語のOGP画像と文字組みの工夫";
-const data = await fetchSubset(process.env.SUBSET_ORIGIN, {
-  family: "display", weight: 700, text,
-});
-```
-
-The client also works with the self-hosted HTTP endpoint and takes the same
-`text` and `sets` as `subset`. It automatically switches to POST above 256 code
-points. Short GET requests put the text in the URL and use the Workers cache.
-POST skips that cache and returns `private, no-store`. Use local generation
-for private documents.
-
-### Render an Open Graph image
-
-Use the HTTP example's `data` or call `await subset({ family: "display", weight: 700, text })`
-in a Next.js image handler. Include any extra labels or dates rendered with that face.
-For blog posts, generating and storing the image at publication time avoids
-loading the source font or regenerating the image on a reader's first visit.
-
-```jsx
-import { ImageResponse } from "next/og";
-
-export function renderTitle(text, data) {
-  const name = "Gen Interface JP Display";
-  const font = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-  return new ImageResponse(
-    <div style={{ fontFamily: name, fontWeight: 700, fontSize: 64 }}>{text}</div>,
-    { width: 1200, height: 630, fonts: [{ name, data: font, weight: 700, style: "normal" }] },
-  );
-}
-```
 
 ## HTTP contract
 

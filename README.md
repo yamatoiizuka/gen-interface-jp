@@ -166,11 +166,10 @@ We keep `all.css` and `cdn/all.css` available for existing sites.
 
 ## TTF subsets for Open Graph images and embedded UIs
 
-Use the [subset API](worker/README.md) to generate a TTF from text, named
-character sets such as JIS level 1 kanji, or a combination of both.
-Use the Node.js API locally or request a subset from a self-hosted server
-or a Cloudflare Worker. Both static families support weights 100 through 800
-in steps of 100. This experimental API is built from this repository.
+Request a TTF from any of the 16 static faces using text, named character sets or both.
+In versions with this client, use `import { subset } from "gen-interface-jp"`
+and set `SUBSET_ORIGIN` to the server's origin. See the [API guide](worker/README.md)
+for curl, Make, self-hosting and Cloudflare Workers examples.
 
 ## Development
 

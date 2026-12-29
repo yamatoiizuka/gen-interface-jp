@@ -160,11 +160,10 @@ fonts/gen-interface-jp/
 
 ## OGP画像・組み込み向けのTTFサブセット
 
-[サブセットAPI](worker/README.ja.md)では、任意のテキストやJIS第1水準などの文字セットを指定できます。
-両方を組み合わせたTTFも、Node.jsで直接生成するか、
-自分のサーバーやCloudflare WorkersからHTTPで取得できます。
-NormalとDisplayの静的版16書体に対応しています。
-この実験的なAPIはリポジトリからビルドして使用します。
+テキストや文字セットを指定して、静的16書体からTTFを取得できます。
+この機能を含む版では `import { subset } from "gen-interface-jp"` でサーバーに生成を依頼できます。
+接続先は `SUBSET_ORIGIN` で指定します。[使い方とセルフホストの手順](worker/README.ja.md)に、
+npmを使わずにcurlやMakeで組み込み用フォントを取得する例もあります。
 
 ## Development
 

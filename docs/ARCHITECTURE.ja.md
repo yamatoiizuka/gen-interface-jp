@@ -524,6 +524,8 @@ dist/release/npm/
   `README.md`。通常の `all.css` / ウェイト別 CSS は npm install 後や
   セルフホスト向けに相対 WOFF2 URL を使う。`cdn/*.css` は jsDelivr
   直読み用に、バージョン固定の絶対 WOFF2 URL を使う。
+  パッケージのルートから `worker/src/client.js` を型定義付きで公開する。
+  CLIとクライアントは指定したAPIに接続し、元のTTF、Wasm、生成用の依存関係はサーバーに配置する。
 - **Webfont ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
   セルフホスト用に CSS と WOFF2 の構成をローカルに複製する。
   Pages のワークフローがアップロードするのは `site/dist/` のみ。

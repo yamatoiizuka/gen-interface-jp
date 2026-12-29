@@ -284,6 +284,33 @@ For example, `400.css` loads `./w/normal/400/000.woff2` relative to the styleshe
 The `cdn/*.css` files use absolute jsDelivr URLs for the WOFF2 files
 from the same release.
 
+## Dynamic TTF subsets
+
+The [subset server](https://github.com/yamatoiizuka/gen-interface-jp/blob/main/worker/README.md)
+holds the source fonts and runs HarfBuzz. Choose a self-hosted Node.js server
+or a Cloudflare Worker. Set `SUBSET_ORIGIN` to its URL or pass `origin` explicitly.
+
+```js
+import {{ subset }} from "{NPM_PACKAGE_NAME}";
+
+const font = await subset({{
+  family: "display", weight: 700, text: "日本語のOGP画像",
+}});
+```
+
+The result is a TTF as a `Uint8Array`. The CLI uses the same server.
+
+```sh
+export SUBSET_ORIGIN=http://127.0.0.1:8787
+npx {NPM_PACKAGE_NAME} subset --text "日本語のOGP画像" --family display --weight 700 -o title.ttf
+npx {NPM_PACKAGE_NAME} subset --sets hiragana,katakana,latin,digits,symbols,jis1 -o ui.ttf
+```
+
+Supply `text`, `sets` (an array of set names), or both. For a UTF-8 file use
+`--input labels.txt` instead of `--text`. Up to 256 code points use GET and
+appear in the URL. Longer text uses POST (512 KiB maximum). Dynamic character
+sets and POST require support on the server. Send private text only to a trusted service.
+
 ## CSS Examples
 
 ### Gen Interface JP
@@ -334,19 +361,30 @@ We keep `all.css` and `cdn/all.css` available for existing sites.
 
 ## License
 
-Generated fonts are licensed under the SIL Open Font License 1.1. See
-`OFL.txt`.
+Fonts are under the SIL Open Font License 1.1 (see `OFL.txt`).
+The client and CLI use the MIT license (see `LICENSE`).
 """
     (out_dir / "README.md").write_text(content, encoding="utf-8")
 
 
 def write_npm_package(out_dir: Path, version: str, repository: str) -> None:
+    # Ship only the Fetch client and CLI. The API host owns the TTFs and Wasm.
+    client_files = ["client.js", "client.d.ts", "cli.js"]
+    for name in client_files:
+        shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
+    shutil.copyfile(ROOT_PATH / "LICENSE", out_dir / "LICENSE")
     package = {
         "name": NPM_PACKAGE_NAME,
         "version": version,
-        "description": "Gen Interface JP web font subsets",
+        "description": "Gen Interface JP web fonts and TTF subset API client",
+        "type": "module",
+        "main": "./client.js",
+        "types": "./client.d.ts",
+        "bin": {NPM_PACKAGE_NAME: "./cli.js"},
         "style": "all.css",
         "files": [
+            *client_files,
+            "LICENSE",
             "*.css",
             "cdn",
             "manifest.json",

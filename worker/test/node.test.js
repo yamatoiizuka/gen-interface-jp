@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { test } from "node:test";
 import { subset, handleRequest } from "../src/node.js";
-import { fetchSubset } from "../src/client.js";
+import { subset as requestSubset } from "../src/client.js";
 
 test("the Node.js API works without HTTP, and the handler validates requests", async () => {
   const options = { text: "見出しをデザインする" };
@@ -16,7 +20,7 @@ test("the Node.js API works without HTTP, and the handler validates requests", a
   await assert.rejects(subset({ text: "🍎" }), { status: 422 });
 });
 
-test("the standalone HTTP server and the client agree with the local API", { timeout: 10000 }, async t => {
+async function startServer(t) {
   const child = spawn(process.execPath, ["server.js"], {
     env: { ...process.env, HOST: "127.0.0.1", PORT: "0" },
     stdio: ["ignore", "pipe", "inherit"],
@@ -24,19 +28,52 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   t.after(() => child.kill());
   const [line] = await once(child.stdout, "data");
   const [origin] = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
+  return origin;
+}
+
+test("the CLI submits a UTF-8 file with sets and keeps the last font on failure", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "gen-interface-jp-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const origin = await startServer(t);
+  const output = join(dir, "out.ttf");
+  const input = join(dir, "labels.txt");
+  const text = "残り時間".repeat(100);
+  await writeFile(input, text);
+  const cli = (...args) => promisify(execFile)(process.execPath, [
+    "src/cli.js", "subset", "--origin", origin, "-o", output, ...args,
+  ]);
+  await cli("--input", input, "--sets", "digits,latin");
+  const expected = await subset({ text, sets: ["digits", "latin"] });
+  assert.deepEqual(new Uint8Array(await readFile(output)), expected);
+  await assert.rejects(cli("--sets", "bogus"), /400/);
+  await assert.rejects(cli("--text", "a", "--input", input), /only one/);
+  assert.deepEqual(new Uint8Array(await readFile(output)), expected);
+});
+
+test("the standalone HTTP server and the client agree with the local API", { timeout: 10000 }, async t => {
+  const origin = await startServer(t);
   const options = { family: "display", weight: 800, text: "C++ と & と # と？" };
-  assert.deepEqual(await fetchSubset(origin, options), await subset(options));
+  const previous = process.env.SUBSET_ORIGIN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SUBSET_ORIGIN;
+    else process.env.SUBSET_ORIGIN = previous;
+  });
+  delete process.env.SUBSET_ORIGIN;
+  await assert.rejects(requestSubset(options), /SUBSET_ORIGIN/);
+  process.env.SUBSET_ORIGIN = origin;
+  assert.deepEqual(await requestSubset(options), await subset(options));
+  process.env.SUBSET_ORIGIN = "invalid";
   for (const input of [
     { sets: ["jis1"] },
     { sets: ["digits", "latin"], text: "本日" },
     { text: "長い本文𠮷".repeat(25000) },
     { sets: ["hiragana", "katakana"], text: "東京".repeat(5000) },
   ]) {
-    assert.deepEqual(await fetchSubset(origin, input), await subset(input));
+    assert.deepEqual(await requestSubset({ origin, ...input }), await subset(input));
   }
-  await assert.rejects(fetchSubset(origin, { text: "あ".repeat(180000) }), /413/);
-  await assert.rejects(fetchSubset(origin, { ...options, weight: 900 }), /404/);
-  await assert.rejects(fetchSubset(origin, {}), /400/);
+  await assert.rejects(requestSubset({ origin, text: "あ".repeat(180000) }), /413/);
+  await assert.rejects(requestSubset({ origin, ...options, weight: 900 }), /404/);
+  await assert.rejects(requestSubset({ origin }), /400/);
 });
 
 test("a streamed body can split a code point and cannot bypass the byte limit", async () => {

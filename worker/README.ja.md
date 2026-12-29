@@ -3,7 +3,7 @@
 [English](README.md) | 日本語
 
 NormalとDisplayの静的版16書体から、必要なグリフを収録したTTFを作ります。
-この実験用APIはリポジトリからビルドして使います。公開中のWebフォント用npmパッケージに変更はありません。
+元フォントと生成処理はAPIサーバー側にあります。利用側は文字やセット名を送り、TTFを受け取ります。
 
 | 用途 | 入力 | 生成する場所 |
 | --- | --- | --- |
@@ -12,7 +12,91 @@ NormalとDisplayの静的版16書体から、必要なグリフを収録したTT
 | 製品名や人名に必要な文字を追加 | `sets` と `text` を併用 | 両方を合わせたTTFを1つ生成 |
 | 投稿や文書ごとに異なる長文 | 本文を `text` に指定 | セルフホストで直接生成、またはPOST |
 
-## 準備
+## APIを利用する
+
+この試作版には共通の公開サーバーがありません。利用するAPIのオリジンを `SUBSET_ORIGIN` に指定してください。
+以下はローカルの例です。サーバーを用意する場合は[生成側の準備](#生成側の準備)に進んでください。
+
+### コマンドラインから組み込み用TTFを取得する
+
+開発PCやCIに `curl` があれば実行できます。Node.jsやnpmのインストールは不要です。
+6種類の文字セットを使う例です。端末には生成したTTFとライセンスを同梱します。
+
+```sh
+export SUBSET_ORIGIN=http://127.0.0.1:8787
+curl -fsS "$SUBSET_ORIGIN/normal/400.ttf?sets=hiragana,katakana,latin,digits,symbols,jis1" \
+  -o device.ttf
+curl -fsS "$SUBSET_ORIGIN/OFL.txt" -o OFL.txt
+```
+
+表示する文言が決まっている場合は、UTF-8の `labels.txt` にまとめ、変動する数字だけを追加できます。
+ファイルを標準入力から渡すときは `@-` を使います。この例にはPOST対応のサーバーが必要です。
+
+```sh
+curl -fsS -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
+  "$SUBSET_ORIGIN/normal/400.ttf?sets=digits" -o labels.ttf
+```
+
+ビルドに組み込む場合は[Makefileの例](examples/embedded.mk)をコピーして使えます。
+リポジトリのルートから実行する場合は次のように指定します。
+
+```sh
+make -f worker/examples/embedded.mk
+make -f worker/examples/embedded.mk INPUT=labels.txt SETS=digits OUTPUT=labels.ttf
+```
+
+`FAMILY` と `WEIGHT` で書体を選べます。本文だけを使う場合は `SETS=` を指定します。
+取得したTTFを一時ファイルに保存し、正常な応答を確認してから置き換えます。
+固定のフォントを使うなら、生成物をビルドの入力として保存しておけば、毎回の通信も省けます。
+
+### npmから呼び出す
+
+`subset` クライアントを含む版の `gen-interface-jp` をアプリにインストールします。
+このPRを試す場合は、リリース用に作成したローカルの `.tgz` を `npm install` に渡します。
+既存のCSSインポートも引き続き使えます。
+
+```js
+import { subset } from "gen-interface-jp";
+
+const text = "日本語のOGP画像と文字組みの工夫";
+const data = await subset({ family: "display", weight: 700, text });
+```
+
+戻り値はTTFの `Uint8Array` です。`origin` を直接指定する場合は、例えば
+`await subset({ origin: "http://127.0.0.1:8787", sets: ["digits"], text: "残り時間" })`
+と書きます。Node.jsでは省略時に `SUBSET_ORIGIN` を参照します。ブラウザでは `origin` を指定してください。
+
+npmを使うプロジェクトでは、同じ接続先に対して次のコマンドも使えます。
+
+```sh
+npx gen-interface-jp subset --family display --weight 700 --text "日本語のOGP画像" -o title.ttf
+npx gen-interface-jp subset --sets digits --input labels.txt -o labels.ttf
+```
+
+クライアントは256コードポイントを超えると自動的にPOSTします。短文GETはURLに文字列が入り、
+Workersでキャッシュされます。POSTはキャッシュせず、応答に `private, no-store` を設定します。
+非公開の文面には信頼できるサーバーか、後述のローカル生成を使ってください。
+
+### OGP生成で使う
+
+上の例の `data` または `subset({ family: "display", weight: 700, text })` の戻り値を `ImageResponse` の `fonts` に渡します。
+同じ書体で描画する固定文や日付も `text` に含めてください。
+ブログなどでは公開時にOGP画像を生成して保存すると、閲覧時の初回読み込みや再生成を避けられます。
+
+```jsx
+import { ImageResponse } from "next/og";
+
+export function renderTitle(text, data) {
+  const name = "Gen Interface JP Display";
+  const font = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  return new ImageResponse(
+    <div style={{ fontFamily: name, fontWeight: 700, fontSize: 64 }}>{text}</div>,
+    { width: 1200, height: 630, fonts: [{ name, data: font, weight: 700, style: "normal" }] },
+  );
+}
+```
+
+## 生成側の準備
 
 リポジトリのルートで、プロジェクト指定のPythonとNode.jsを使います。
 `dist/ttf/` に同じバージョンの16書体があれば `make font` は省略できます。
@@ -35,6 +119,8 @@ npm ci
 ## 1. 自分のサーバーで生成する
 
 ### テキスト、文字セット、または両方を指定する
+
+ここではリポジトリ内の `./src/node.js` を使います。HTTPサーバーの起動は不要です。
 
 ```js
 import { subset } from "./src/node.js";
@@ -122,38 +208,6 @@ npx wrangler login
 
 デプロイ時に表示されるオリジンを `SUBSET_ORIGIN` に指定します。
 元フォントはWorkers Static Assetsから内部で読み込みます。KVとR2の準備は不要です。
-
-```js
-import { fetchSubset } from "./src/client.js";
-
-const text = "日本語のOGP画像と文字組みの工夫";
-const data = await fetchSubset(process.env.SUBSET_ORIGIN, {
-  family: "display", weight: 700, text,
-});
-```
-
-このクライアントはセルフホスト版でも使えます。`subset` と同様に `sets`、`text` を渡せます。
-256コードポイントを超えると自動的にPOSTします。短文GETはURLに文字列が入り、Workersでキャッシュされます。
-POSTの本文はキャッシュせず、応答に `private, no-store` を設定します。非公開の文面にはローカル生成を推奨します。
-
-### OGP生成で使う
-
-上の例の `data` または `subset({ family: "display", weight: 700, text })` の戻り値を `ImageResponse` の `fonts` に渡します。
-同じ書体で描画する固定文や日付も `text` に含めてください。
-ブログなどでは公開時にOGP画像を生成して保存すると、閲覧時の初回読み込みや再生成を避けられます。
-
-```jsx
-import { ImageResponse } from "next/og";
-
-export function renderTitle(text, data) {
-  const name = "Gen Interface JP Display";
-  const font = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-  return new ImageResponse(
-    <div style={{ fontFamily: name, fontWeight: 700, fontSize: 64 }}>{text}</div>,
-    { width: 1200, height: 630, fonts: [{ name, data: font, weight: 700, style: "normal" }] },
-  );
-}
-```
 
 ## HTTP仕様
 

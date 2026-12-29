@@ -122,6 +122,8 @@ def test_variable_webfonts_keep_order_and_share_version_pinned_subsets(release_i
     args, _ = release_inputs
     manifest = release.build_release(args)["webfonts"]
     base = "https://cdn.jsdelivr.net/npm/gen-interface-jp@1.2.3/"
+    assert (args.output / "npm" / "client.js").is_file()
+    assert not (args.output / "webfonts" / "gen-interface-jp" / "client.js").exists()
     for key in ("npm", "static"):
         css_path = args.output / manifest[f"{key}VariableCss"]
         cdn_path = args.output / manifest[f"{key}VariableCdnCss"]
@@ -224,6 +226,17 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     # `style` drives `<link>` resolution when consumers `import`
     # gen-interface-jp without specifying a path.
     assert package["style"] == "all.css"
+    assert package["type"] == "module"
+    assert package["main"] == "./client.js"
+    assert package["types"] == "./client.d.ts"
+    assert package["bin"] == {"gen-interface-jp": "./cli.js"}
+    assert not package.get("dependencies")
+    for name in ("client.js", "client.d.ts", "cli.js", "LICENSE"):
+        assert name in package["files"]
+        assert (out_dir / name).is_file()
+    assert (out_dir / "cli.js").read_text().startswith("#!/usr/bin/env node")
+    assert not list(out_dir.rglob("*.ttf"))
+    assert not list(out_dir.rglob("*.wasm"))
     # `files` controls what `npm publish` ships. Missing any of these
     # globs would publish an empty / broken package even if the local
     # build directory looked right.
@@ -236,6 +249,8 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     for filename in ("400.css", "display-800.css", "variable.css"):
         assert f'import "gen-interface-jp/{filename}"' in readme
         assert f'href="https://cdn.jsdelivr.net/npm/gen-interface-jp@latest/cdn/{filename}"' in readme
+    assert 'import { subset } from "gen-interface-jp"' in readme
+    assert "npx gen-interface-jp subset" in readme
     entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in entries.splitlines() if line.startswith("| `")]
     assert [row.split("`")[1] for row in rows] == [

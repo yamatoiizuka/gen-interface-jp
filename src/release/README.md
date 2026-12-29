@@ -27,6 +27,12 @@ The publishable npm package is `dist/release/npm/`. During `make release`,
 the `[project].version` from `pyproject.toml` is written into
 `dist/release/npm/package.json`.
 
+The package also includes the HTTP client, TypeScript declarations and CLI from
+`worker/src/`. Only the API host needs the source TTFs and HarfBuzz. To test a
+local build in another project before publishing, use `npm pack ./dist/release/npm`
+and install the resulting tarball with `npm install /path/to/file.tgz`. See the
+[API guide](../../worker/README.md) for the server and command-line examples.
+
 Before publishing:
 
 ```bash
@@ -118,6 +124,10 @@ directory:
 ```text
 dist/release/npm/
   package.json
+  client.js
+  client.d.ts
+  cli.js
+  LICENSE
   README.md
   OFL.txt
   variable.css
