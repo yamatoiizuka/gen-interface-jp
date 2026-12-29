@@ -40,6 +40,7 @@ body {
   color: var(--color-fg);
   font-family: "Gen Interface JP", sans-serif;
   line-height: 1.6;
+  text-spacing-trim: trim-start;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
