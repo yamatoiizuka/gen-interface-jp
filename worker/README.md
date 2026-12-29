@@ -1,11 +1,16 @@
-# Dynamic TTF subsets for Open Graph images
+# TTF subsets for Open Graph images, documents and embedded UIs
 
 English | [日本語](README.ja.md)
 
-Generate a TTF containing the glyphs needed for a short title. The experimental
-API supports all eight static weights of Normal and Display. It runs inside a
-Node.js process or behind an HTTP endpoint. The published web font npm package
-is unchanged.
+Build a TTF from any of the 16 static Normal and Display faces. This experimental
+API runs from the repository. The published web font npm package is unchanged.
+
+| Use case | Selection | Where to generate |
+| --- | --- | --- |
+| Open Graph image or fixed label | Pass all visible `text` | Node.js or HTTP |
+| Base font for an embedded device | List named `sets` | Build once and ship the TTF |
+| Product names or additional kanji | Combine `sets` and `text` | One TTF covering both |
+| User-generated documents | Supply the document as `text` | Self-host, directly or via POST |
 
 ## Setup
 
@@ -25,17 +30,54 @@ Run the remaining commands in `worker/`. After rebuilding the fonts, run
 
 ## 1. Self-host
 
-### Generate a TTF directly in Node.js
+### Select text, named sets, or both
 
 ```js
 import { subset } from "./src/node.js";
+import { writeFile } from "node:fs/promises";
 
-const text = "日本語のOGP画像と文字組みの工夫";
-const data = await subset({ family: "display", weight: 700, text });
+const sets = ["hiragana", "katakana", "latin", "digits", "symbols", "jis1"];
+const ui = await subset({ sets });
+const label = await subset({ text: "温度 23℃" });
+const custom = await subset({ sets, text: "𠮷" });
+await writeFile("device.ttf", custom);
 ```
 
-The result is a `Uint8Array`. The text stays in your process. The defaults are
-`family: "normal"` and `weight: 400`.
+`text` accepts a literal string. The order and repetition of names in `sets` do
+not change the result. Here `custom` adds the name character 𠮷 to the six
+selected sets. The result is a `Uint8Array`. The defaults are `family: "normal"`
+and `weight: 400`. Direct calls keep text in the process and have no HTTP size
+limit. Generation uses the calling thread. Bound concurrency or use a job queue
+for large workloads.
+
+| Set | Coverage |
+| --- | --- |
+| `hiragana` | Hiragana, voicing marks and prolonged sound mark |
+| `katakana` | Katakana, phonetic extensions, halfwidth kana, voicing marks and prolonged sound mark |
+| `latin` | Latin letters including accented and fullwidth forms, combining marks and ASCII space |
+| `digits` | ASCII and fullwidth digits 0–9 |
+| `symbols` | ASCII punctuation and space, JIS X 0208 rows 1, 2 and 8, halfwidth punctuation and yen |
+| `jis1` | All 2,965 JIS X 0208 level 1 kanji |
+| `jis2` | Only the 3,390 level 2 kanji. Use `["jis1", "jis2"]` for both levels |
+
+Only supported characters are included. The source font lacks ≒ (U+2252) in
+the symbols selection. The subset retains both literal and NFC-composed forms.
+For example, は followed by combining dakuten also includes ば.
+
+### Prebuild device fonts
+
+`npm run presets` writes `../dist/worker/presets/{name}/{normal|display}/{weight}.ttf`
+and `../dist/worker/presets/OFL.txt`. Ship the face you need with the license.
+
+| Name | Selection | Characters | Normal 400 |
+| --- | --- | ---: | ---: |
+| `jis1-kanji` | `jis1` | 2,965 | 1,084,284 B |
+| `jis1-ui` | The six sets above | 4,397 | 1,531,112 B |
+| `jis12-kanji` | `jis1` and `jis2` | 6,355 | 2,415,320 B |
+
+These sizes are for version 0.9.0. The kanji-only selections omit kana and
+digits. For a smaller font, concatenate all fixed UI strings into `text` and
+include `sets: ["digits"]` for changing values.
 
 ### Run an HTTP server
 
@@ -57,15 +99,28 @@ in their original relative locations when deploying.
 npm run dev
 ```
 
-Test the same HTTP API locally. Stop the Node server first if using the same port.
+Test short GETs locally. Stop the Node server first if using the same port.
 
 ```sh
 npm run build
 npx wrangler login
-npm run deploy
 ```
 
-`build` runs a dry run. `deploy` publishes to the selected Cloudflare account.
+`build` runs a dry run. Choose one deployment mode.
+
+| Command | Accepted requests |
+| --- | --- |
+| `npm run deploy` | Short GETs |
+| `npm run deploy:presets` | Short GETs and GETs matching one of the three prebuilt combinations |
+| `npm run deploy -- --var LONG_SUBSETS:true` | Short GETs, arbitrary combinations of named sets, and long POSTs |
+
+The preset command builds 48 TTFs under `../dist/worker/assets/_presets/` before deployment.
+Only exact set selections without extra text use these assets. Run
+`npm run deploy:presets -- --var LONG_SUBSETS:true` to also allow dynamic
+combinations. Test long inputs locally with `npm run dev -- --var LONG_SUBSETS:true`.
+Configure authentication and rate limiting at your ingress before exposing a
+large-input service publicly.
+
 Set `SUBSET_ORIGIN` to the origin printed at deployment. The Worker reads the
 original TTFs through the Static Assets binding. No KV or R2 setup is needed.
 
@@ -78,14 +133,18 @@ const data = await fetchSubset(process.env.SUBSET_ORIGIN, {
 });
 ```
 
-The client also works with the self-hosted HTTP endpoint. The URL contains the
-text. Use local generation for private titles. Workers Logs is configured to
-redact the query string.
+The client also works with the self-hosted HTTP endpoint and takes the same
+`text` and `sets` as `subset`. It automatically switches to POST above 256 code
+points. Short GET requests put the text in the URL and use the Workers cache.
+POST skips that cache and returns `private, no-store`. Use local generation
+for private documents.
 
 ### Render an Open Graph image
 
-In a Next.js image handler, use the `data` from either example above. Include
-any extra labels or dates rendered with that face in the request.
+Use the HTTP example's `data` or call `await subset({ family: "display", weight: 700, text })`
+in a Next.js image handler. Include any extra labels or dates rendered with that face.
+For blog posts, generating and storing the image at publication time avoids
+loading the source font or regenerating the image on a reader's first visit.
 
 ```jsx
 import { ImageResponse } from "next/og";
@@ -102,19 +161,31 @@ export function renderTitle(text, data) {
 
 ## HTTP contract
 
-`GET /{family}/{weight}.ttf?text=...` returns `font/ttf`. The server also accepts
-`HEAD` and `OPTIONS`. The font license and copyright notices are at `/OFL.txt`.
+`GET /{family}/{weight}.ttf?text=...` and `GET /{family}/{weight}.ttf?sets=...`
+return `font/ttf`. The two parameters can be combined. The server also accepts
+`HEAD` and `OPTIONS`. The license and copyright notices are at `/OFL.txt`.
 
 | Parameter | Accepted values |
 | --- | --- |
 | family | `normal` or `display` |
 | weight | 100, 200, 300, 400, 500, 600, 700, 800 |
-| text | 1–256 Unicode code points, including repetitions |
+| sets | Comma-separated set names in the URL for GET or POST |
+| text | GET accepts up to 256 Unicode code points including repetitions. POST accepts a UTF-8 body of up to 512 KiB |
 
-Encode the query with `URLSearchParams`. Missing, empty or extra parameters
-return 400. Unknown faces return 404. Oversized input returns 413. A request
-with no supported characters returns 422. For mixed input the subset covers
-the supported characters. Provide a fallback for missing glyphs such as emoji.
+Send long text as a raw `text/plain` body to `POST /{family}/{weight}.ttf`.
+Save UI strings to a UTF-8 file named `labels.txt` for the second example.
+
+```sh
+curl -f 'http://127.0.0.1:8787/normal/400.ttf?sets=hiragana,katakana,digits' -o kana.ttf
+curl -f -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
+  'http://127.0.0.1:8787/normal/400.ttf?sets=digits' -o labels.ttf
+```
+
+Supply at least one of `text` and `sets`. Unknown sets, duplicate parameters
+and malformed UTF-8 bodies return 400. Unknown faces return 404, oversized input
+413, invalid content types 415, and entirely unsupported characters 422.
+Disabled dynamic sets return 403 and disabled POSTs return 405. Mixed input
+retains supported characters. Provide a fallback for missing glyphs such as emoji.
 
 ## Tests and timing
 
@@ -122,16 +193,33 @@ the supported characters. Provide a fallback for missing glyphs such as emoji.
 npm test
 npm run --silent benchmark > ../dist/worker/node-cpu.json
 npm run --silent benchmark -- "$SUBSET_ORIGIN" > ../dist/worker/http.json
+npm run --silent benchmark -- "$SUBSET_ORIGIN" --loads > ../dist/worker/loads.json
+npm run --silent benchmark:long > ../dist/worker/long-node.json
+npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.json
 ```
 
-- With no argument, the benchmark measures Node.js thread CPU time for subsetting
+- With no argument, `benchmark` measures Node.js thread CPU time for subsetting
   after the TTF has been read into memory. `setupMs` reports Wasm setup, including
   a one-time subset of a small sample font.
-- With an origin, it makes four requests per face. The JSON records HTTP elapsed
+- With an origin, `benchmark` makes four requests per face. The JSON records HTTP elapsed
   time including network latency, alongside the returned Ray ID when available.
+- `--loads` cycles through the 16 faces for each title to exercise source reads.
+  Check the observed `X-Subset` value for each request.
 - The `X-Subset` header distinguishes a source font read (`load`), generation
   from a resident font (`generate`) and a Workers Cache API response (`hit`).
   A source read can occur in an already running isolate.
+- `benchmark:long` compares 12 cases per face after a warm-up. It runs each
+  case ten times locally or once per HTTP endpoint. Enable dynamic sets and
+  POST for the HTTP run. Text cases use POST, including the short control.
+  Set-only cases use GET. `maxRssKiB` is peak RSS for the whole Node process.
+- `X-Subset: preset` streams a prebuilt TTF. Separate it from generated samples.
+- [Workers Free](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)
+  allows 10 ms of CPU per request. Occasional overruns can succeed. Repeated
+  overruns can terminate the affected invocation with error 1102 (`exceededCpu`).
+  The [daily request cap](https://developers.cloudflare.com/workers/platform/limits/#requests)
+  applies separately. Prebuild fixed selections.
+- With `npx wrangler tail --format json`, match `event.request.headers["cf-ray"]`
+  to the recorded `ray` and inspect `cpuTime` and `outcome`. Live logs can be sampled.
 - In [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/),
   select the Worker and time range, match `$metadata.rayId`, then inspect
   `$workers.cpuTimeMs` and `$workers.outcome`. Logs round down to whole

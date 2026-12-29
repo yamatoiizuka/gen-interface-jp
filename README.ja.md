@@ -158,10 +158,10 @@ fonts/gen-interface-jp/
 
 `all.css` と `cdn/all.css` は既存サイトとの互換性のために提供しています。
 
-## OGP画像用の動的サブセット
+## OGP画像・組み込み向けのTTFサブセット
 
-[サブセットAPIの使い方](worker/README.ja.md)を参照してください。
-見出しに必要な文字を含むTTFを、Node.jsで直接生成するか、
+[サブセットAPI](worker/README.ja.md)では、任意のテキストやJIS第1水準などの文字セットを指定できます。
+両方を組み合わせたTTFも、Node.jsで直接生成するか、
 自分のサーバーやCloudflare WorkersからHTTPで取得できます。
 NormalとDisplayの静的版16書体に対応しています。
 この実験的なAPIはリポジトリからビルドして使用します。

@@ -26,6 +26,32 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   const [origin] = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
   const options = { family: "display", weight: 800, text: "C++ と & と # と？" };
   assert.deepEqual(await fetchSubset(origin, options), await subset(options));
+  for (const input of [
+    { sets: ["jis1"] },
+    { sets: ["digits", "latin"], text: "本日" },
+    { text: "長い本文𠮷".repeat(25000) },
+    { sets: ["hiragana", "katakana"], text: "東京".repeat(5000) },
+  ]) {
+    assert.deepEqual(await fetchSubset(origin, input), await subset(input));
+  }
+  await assert.rejects(fetchSubset(origin, { text: "あ".repeat(180000) }), /413/);
   await assert.rejects(fetchSubset(origin, { ...options, weight: 900 }), /404/);
   await assert.rejects(fetchSubset(origin, {}), /400/);
+});
+
+test("a streamed body can split a code point and cannot bypass the byte limit", async () => {
+  const request = chunks => handleRequest(new Request("http://localhost/normal/400.ttf", {
+    method: "POST", headers: { "Content-Type": "text/plain" }, duplex: "half",
+    body: new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    }),
+  }));
+  const bytes = new TextEncoder().encode("𠮷");
+  const split = await request([bytes.slice(0, 2), bytes.slice(2)]);
+  assert.deepEqual(new Uint8Array(await split.arrayBuffer()), await subset({ text: "𠮷" }));
+  const large = await request([new Uint8Array(512 * 1024), bytes]);
+  assert.equal(large.status, 413);
 });

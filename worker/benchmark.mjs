@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { createSubsetter } from "./src/subset.js";
 
 const url = process.argv[2];
@@ -42,18 +43,33 @@ async function measure(path, text) {
   };
 }
 
-const from = Date.now();
+const paths = [];
 for (const family of ["normal", "display"]) {
   for (let weight = 100; weight <= 800; weight += 100) {
-    const path = `/${family}/${weight}.ttf`;
-    for (const [i, sampleText] of sample.entries()) {
-      const text = local ? sampleText : sampleText + tag;
-      log.push({ path, chars: text.length, ...await measure(path, text) });
-      if (!local && i === sample.length - 1) {
-        // Repeat the first sample after the other writes have had time to finish.
-        log.push({ path, chars: sample[0].length + tag.length, ...await measure(path, sample[0] + tag) });
-      }
+    paths.push(`/${family}/${weight}.ttf`);
+  }
+}
+
+async function record(path, sampleText) {
+  const text = local ? sampleText : sampleText + tag;
+  log.push({ path, chars: text.length, ...await measure(path, text) });
+}
+
+const from = Date.now();
+if (!local && process.argv.includes("--loads")) {
+  // Cycle through all 16 faces between titles to exceed the four-face LRU.
+  // Leave space between requests so live tail logs are less likely to be sampled.
+  for (const text of sample) {
+    for (const path of paths) {
+      await record(path, text);
+      await delay(1150);
     }
+  }
+} else {
+  for (const path of paths) {
+    for (const text of sample) await record(path, text);
+    // Repeat the first sample after the other cache writes have had time to finish.
+    if (!local) await record(path, sample[0]);
   }
 }
 const to = Date.now();

@@ -104,6 +104,7 @@ test("invalid requests never expose a full font", async () => {
     assert.equal(res.headers.get("Cache-Control"), "no-store");
     assert.ok((await res.json()).error);
   }
+  assert.equal((await server.fetch(path + "?sets=jis1")).status, 403);
   assert.equal((await server.fetch(path, { method: "POST" })).status, 405);
   assert.equal((await server.fetch(path, { method: "OPTIONS" })).status, 204);
   const head = await server.fetch(path + "?text=a", { method: "HEAD" });

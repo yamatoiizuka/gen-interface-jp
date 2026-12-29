@@ -13,5 +13,5 @@ export function subset(options) {
 
 /** Fetch-compatible handler for an existing Node.js server. */
 export function handleRequest(request) {
-  return service.fetch(request, { read });
+  return service.fetch(request, { read, allowLarge: true });
 }

@@ -164,9 +164,10 @@ For static fonts, replace `400` in either filename with any of the
 
 We keep `all.css` and `cdn/all.css` available for existing sites.
 
-## Dynamic TTF subsets for Open Graph images
+## TTF subsets for Open Graph images and embedded UIs
 
-Generate a TTF for a short title with the [subset API](worker/README.md).
+Use the [subset API](worker/README.md) to generate a TTF from text, named
+character sets such as JIS level 1 kanji, or a combination of both.
 Use the Node.js API locally or request a subset from a self-hosted server
 or a Cloudflare Worker. Both static families support weights 100 through 800
 in steps of 100. This experimental API is built from this repository.

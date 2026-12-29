@@ -729,9 +729,13 @@ OFL and a character manifest in `dist/worker/`. This is independent of npm,
 the web font slices and Pages.
 
 `worker/src/service.js` validates requests and retains both the input and its
-NFC form. The Node adapter reads staged files. The Worker reads them through
-the ASSETS binding and caches output by version, family, weight and sorted
-character set. Both adapters initialize the HarfBuzz Wasm subsetter
+NFC form. It unions this selection with named sets from the manifest. JIS level 1
+and 2 use the web font builder’s JIS X 0208 mapping. The Node adapter reads
+staged files. The Worker reads them through ASSETS. Only GET results are cached,
+keyed by version, family, weight, sorted set names and sorted text characters.
+Long POST bodies bypass this cache. Optional prebuilt selections stream from
+ASSETS when the requested sets match exactly and no text is added.
+Both adapters initialize the HarfBuzz Wasm subsetter
 with a small font sample at startup. It retains four source faces per isolate and frees the oldest on eviction. Run
 `npm test` in `worker/` after staging to check both hosts and shaping.
 See [the API guide](../worker/README.md) for setup and measurement.
