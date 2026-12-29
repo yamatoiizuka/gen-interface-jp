@@ -220,7 +220,9 @@ fraction of covered code points, counting repetitions. Empty input returns `1`.
 
 ## TTF subsets for Open Graph images and embedded UIs
 
-Request a TTF from any of the 16 static faces using text, named character sets or both.
+Request a TTF from any of the 16 static faces with `text` alone or choose a preset.
+`preset: "jis1"` includes kana, Latin, digits, symbols and level 1 kanji.
+`preset: "jis2"` adds level 2 kanji to `jis1`. Use `text` to add more characters.
 In versions with this client, use `import { subset } from "gen-interface-jp"`
 and set `SUBSET_ORIGIN` to the server's origin. For partial coverage, `subset()`
 warns about the missing characters and returns the available glyphs as a TTF.

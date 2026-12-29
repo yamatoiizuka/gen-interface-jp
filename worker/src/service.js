@@ -1,11 +1,10 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
 import { checkCharacters } from "./check/characters.mjs";
 import { attachMissing, missingHeaders, warnMissing } from "./warnings.js";
-import { presets } from "./presets.js";
+import { selectionError } from "./presets.js";
 import { createSubsetter, sourcePath } from "./subset.js";
 
 const coverage = new Set(fonts.characters);
-const presetNames = new Map(Object.entries(presets).map(([name, sets]) => [[...sets].sort().join(","), name]));
 const route = /^\/(normal|display)\/[1-8]00\.ttf$/;
 const maxBody = 512 * 1024;
 const cors = {
@@ -26,15 +25,10 @@ function checkPath(path) {
   }
 }
 
-function selection(text = "", sets = []) {
-  if (typeof text !== "string" || !Array.isArray(sets) || (!text && !sets.length)) {
-    throw new InputError(400, "Supply text, sets, or both.");
-  }
-  for (const name of sets) {
-    if (typeof name !== "string" || !Object.hasOwn(fonts.sets, name)) {
-      throw new InputError(400, `Choose sets from: ${Object.keys(fonts.sets).join(", ")}.`);
-    }
-  }
+function selection(options) {
+  const error = selectionError(options);
+  if (error) throw new InputError(400, error);
+  const { text = "", preset } = options;
   // Check only the literal input. Extra NFC forms (e.g. は + U+3099 → ば)
   // may be useful for shaping but are not characters the caller requested.
   const chars = new Set();
@@ -43,10 +37,10 @@ function selection(text = "", sets = []) {
   if (composed !== text) {
     for (const ch of composed) if (coverage.has(ch)) chars.add(ch);
   }
-  if (!sets.length && !chars.size) {
+  if (!preset && !chars.size) {
     throw new InputError(422, "No supported characters in text.");
   }
-  return { chars, missing, names: [...new Set(sets)].sort() };
+  return { chars, missing, preset };
 }
 
 async function readText(request) {
@@ -103,40 +97,38 @@ function ttf(bytes, mode, post = false) {
 export function createService(module) {
   const subsetter = createSubsetter(module);
 
-  function generate(path, { chars, names }, read) {
-    // Expand large sets only after a cache miss. Never use the expanded
-    // character list as a URL (JIS level 1 alone would exceed 16 KiB).
-    for (const name of names) {
-      for (const ch of fonts.sets[name]) chars.add(ch);
+  function generate(path, { chars, preset }, read) {
+    // Expand the preset only after a cache miss. Keep cache keys small.
+    if (preset) {
+      for (const ch of fonts.presets[preset]) chars.add(ch);
     }
     const source = sourcePath(path, chars);
     return subsetter(source, chars, () => read(source));
   }
 
-  async function serve(request, url, { read, cache, waitUntil, allowLarge, preset }) {
+  async function serve(request, url, { read, cache, waitUntil, allowLarge, readPreset }) {
     const path = url.pathname;
     const post = request.method === "POST";
     const params = url.searchParams;
-    const allowed = Number(params.has("sets")) + Number(!post && params.has("text"));
+    const allowed = Number(params.has("preset")) + Number(!post && params.has("text"));
     if (params.size !== allowed) {
-      throw new InputError(400, "Supply sets once and text once (in the body for POST).");
+      throw new InputError(400, "Supply preset once and text once (in the body for POST).");
     }
     const text = post ? await readText(request) : params.get("text") ?? "";
     if (!post && [...text].length > 256) {
       throw new InputError(413, "Use at most 256 Unicode code points with GET.");
     }
-    const input = selection(text, params.get("sets")?.split(","));
-    if (!post && !text && preset) {
-      const name = presetNames.get(input.names.join(","));
-      if (name) return ttf(await preset(`/_presets/${name}${path}`), "preset");
+    const input = selection({ text, preset: params.get("preset") ?? undefined });
+    if (!post && !text && input.preset && readPreset) {
+      return ttf(await readPreset(`/_presets/${input.preset}${path}`), "preset");
     }
-    if (input.names.length && !allowLarge) {
-      throw new InputError(403, "Dynamic sets are disabled on this server.");
+    if (input.preset && !allowLarge) {
+      throw new InputError(403, "Dynamic presets are disabled on this server.");
     }
     let key;
     if (!post && cache) {
-      key = new URL(`/_cache/v2/${fonts.version}${path}`, url);
-      key.searchParams.set("sets", input.names.join(","));
+      key = new URL(`/_cache/v3/${fonts.version}${path}`, url);
+      if (input.preset) key.searchParams.set("preset", input.preset);
       key.searchParams.set("text", [...input.chars].sort().join(""));
       const cached = await cache.match(key.href);
       if (cached) {
@@ -158,10 +150,11 @@ export function createService(module) {
   }
 
   return {
-    async subset({ family = "normal", weight = 400, text, sets }, read) {
+    async subset(options = {}, read) {
+      const { family = "normal", weight = 400 } = options;
       const path = `/${family}/${weight}.ttf`;
       checkPath(path);
-      const input = selection(text, sets);
+      const input = selection(options);
       const { bytes } = await generate(path, input, read);
       warnMissing(input.missing);
       return bytes;

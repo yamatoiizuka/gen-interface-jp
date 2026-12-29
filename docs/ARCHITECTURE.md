@@ -732,18 +732,19 @@ export PYTHONPATH=src
 `make worker-assets` uses `worker/prepare.py` to check the version, weight and
 common cmap of the static fonts in `dist/ttf/`. It stages the fonts, the release
 OFL and a character manifest in `dist/worker/`. It also stages a smaller source
-per face in `_titles/` using the `jis1-ui` coverage. This is independent of npm,
+per face in `_titles/` using the `jis1` coverage. This is independent of npm,
 the web font slices and Pages.
 
 `worker/src/service.js` checks literal text against the staged cmap using the
 offline checker's logic. It retains supported input characters and their
-supported NFC forms. It unions this selection with named sets from the manifest. JIS level 1
-and 2 use the web font builder’s JIS X 0208 mapping. The Node adapter reads
+supported NFC forms. It can add the input to one preset. Both presets use the web
+font builder’s JIS X 0208 mapping. `jis1` includes kana, Latin, digits, symbols
+and level 1 kanji. `jis2` adds level 2 kanji to `jis1`. The Node adapter reads
 staged files. The Worker reads them through ASSETS. Only GET results are cached,
-keyed by version, family, weight, sorted set names and sorted supported characters.
+keyed by version, family, weight, preset name and sorted supported characters.
 Missing character headers are attached per request after cache reads or writes.
 Long POST bodies bypass this cache. Optional prebuilt selections stream from
-ASSETS when the requested sets match exactly and no text is added.
+ASSETS when a preset is requested without extra text.
 Selections of up to 256 distinct characters covered by the title source use
 that file. Other selections use `_fonts/`. The source path keys the in-memory
 cache so the two sources for the same face cannot collide.

@@ -1,6 +1,6 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
 
-const titleCoverage = new Set(fonts.titleSets.map(name => fonts.sets[name]).join(""));
+const titleCoverage = new Set(fonts.presets.jis1);
 
 export function sourcePath(path, chars) {
   // Inspect the actual selection, including NFC forms. Fall back to the full

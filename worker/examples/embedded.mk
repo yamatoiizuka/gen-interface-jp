@@ -1,21 +1,25 @@
 # Run on the build host. Only the TTF and its license go into the device image.
 # make -f worker/examples/embedded.mk SUBSET_ORIGIN=http://127.0.0.1:8787
-# make -f worker/examples/embedded.mk INPUT=labels.txt SETS=digits OUTPUT=labels.ttf
+# make -f worker/examples/embedded.mk INPUT=labels.txt PRESET=jis2 OUTPUT=labels.ttf
+ifeq ($(origin SETS),command line)
+$(error Use PRESET=jis1 or PRESET=jis2, or PRESET= with INPUT= for custom text)
+endif
+
 SUBSET_ORIGIN ?=
 FAMILY ?= normal
 WEIGHT ?= 400
-SETS ?= hiragana,katakana,latin,digits,symbols,jis1
+PRESET ?= jis1
 INPUT ?=
 OUTPUT ?= device.ttf
 
-export SUBSET_ORIGIN FAMILY WEIGHT SETS INPUT OUTPUT
+export SUBSET_ORIGIN FAMILY WEIGHT PRESET INPUT OUTPUT
 
 .PHONY: subset
 subset:
 	@set -eu; \
 	: "$${SUBSET_ORIGIN:?Set SUBSET_ORIGIN to the subset server URL}"; \
 	url="$${SUBSET_ORIGIN%/}/$$FAMILY/$$WEIGHT.ttf"; \
-	if [ -n "$$SETS" ]; then url="$$url?sets=$$SETS"; fi; \
+	if [ -n "$$PRESET" ]; then url="$$url?preset=$$PRESET"; fi; \
 	set --; \
 	if [ -n "$$INPUT" ]; then \
 	  set -- -H 'Content-Type: text/plain; charset=utf-8' --data-binary "@$$INPUT"; \

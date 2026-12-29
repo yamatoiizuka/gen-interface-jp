@@ -14,10 +14,10 @@ Subset options
   --weight NUMBER    100 to 800 by 100 (default 400)
   --text TEXT        Literal text
   --input FILE       UTF-8 text file instead of --text
-  --sets NAMES       Comma-separated hiragana,katakana,latin,digits,symbols,jis1,jis2
+  --preset NAME      jis1 or jis2 (includes jis1). Both include kana, Latin, digits and symbols.
   --output FILE      Destination TTF
 
-Supply text, sets, or both. The selection is sent to the configured server.`;
+Supply text, a preset, or both. The selection is sent to the configured server.`;
 
 async function main([command, ...args]) {
   if (command === "--help" || command === "-h") return console.log(help);
@@ -36,7 +36,7 @@ async function main([command, ...args]) {
       weight: { type: "string" },
       text: { type: "string" },
       input: { type: "string" },
-      sets: { type: "string" },
+      preset: { type: "string", multiple: true },
       output: { type: "string", short: "o" },
     },
   });
@@ -47,13 +47,13 @@ async function main([command, ...args]) {
   }
   const text = values.input === undefined ? values.text
     : new TextDecoder("utf-8", { fatal: true }).decode(await readFile(values.input));
-  if (!text && !values.sets) throw new Error("Supply --text, --input or --sets.");
+  if (values.preset?.length > 1) throw new Error("Supply --preset only once.");
   const data = await subset({
     origin: values.origin,
     family: values.family,
     weight: values.weight === undefined ? undefined : Number(values.weight),
     text,
-    sets: values.sets?.split(","),
+    preset: values.preset?.[0],
   });
   await writeFile(values.output, data);
 }

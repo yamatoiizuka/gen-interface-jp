@@ -3,14 +3,16 @@
 [English](README.md) | 日本語
 
 NormalとDisplayの静的版16書体から、必要なグリフを収録したTTFを作ります。
-元フォントと生成処理はAPIサーバー側にあります。利用側は文字やセット名を送り、TTFを受け取ります。
+元フォントと生成処理はAPIサーバー側にあります。必要な文字を `text` で指定するか、
+日本語UI向けの `preset` を1つ選びます。併用すると、プリセットに `text` の文字が追加されます。
 
-| 用途 | 入力 | 生成する場所 |
-| --- | --- | --- |
-| OGP画像や固定ラベル | 描画する全文を `text` に指定 | Node.jsで直接生成、またはHTTPで取得 |
-| 組み込み端末の基本フォント | `sets` に文字セットを列挙 | ビルド時に生成し、TTFを端末に同梱 |
-| 製品名や人名に必要な文字を追加 | `sets` と `text` を併用 | 両方を合わせたTTFを1つ生成 |
-| 投稿や文書ごとに異なる長文 | 本文を `text` に指定 | セルフホストで直接生成、またはPOST |
+| `preset` | 収録範囲 | 文字数 | Normal 400 |
+| --- | --- | ---: | ---: |
+| `jis1` | かな・欧文・数字・記号＋JIS X 0208 第1水準漢字2,965字 | 4,397 | 1,531,112 B |
+| `jis2` | `jis1` の全収録文字＋第2水準漢字3,390字 | 7,787 | 2,869,320 B |
+
+上の値はバージョン0.9.0の実測です。どちらにもひらがな・カタカナ・半角カナ、欧文、
+半角・全角数字、句読点などの記号を含めています。「≒」(U+2252) は元フォントに未収録です。
 
 翻訳ファイルの[収録文字チェック](../README.ja.md#翻訳ファイルの収録文字チェック)はオフラインで実行できます。
 組み込み用のTTFを生成した後に、そのファイルを対象に検査する手順もあります。
@@ -22,35 +24,34 @@ NormalとDisplayの静的版16書体から、必要なグリフを収録したTT
 
 ### コマンドラインから組み込み用TTFを取得する
 
-開発PCやCIに `curl` があれば実行できます。Node.jsやnpmのインストールは不要です。
-6種類の文字セットを使う例です。端末には生成したTTFとライセンスを同梱します。
+開発PCやCIで `curl` を使って、第1水準までのTTFを取得する例です。
+端末には生成したTTFとライセンスを同梱します。
 
 ```sh
 export SUBSET_ORIGIN=http://127.0.0.1:8787
-curl -fsS "$SUBSET_ORIGIN/normal/400.ttf?sets=hiragana,katakana,latin,digits,symbols,jis1" \
-  -o device.ttf
+curl -fsS "$SUBSET_ORIGIN/normal/400.ttf?preset=jis1" -o device.ttf
 curl -fsS "$SUBSET_ORIGIN/OFL.txt" -o OFL.txt
 ```
 
-表示する文言が決まっている場合は、UTF-8の `labels.txt` にまとめ、変動する数字だけを追加できます。
-ファイルを標準入力から渡すときは `@-` を使います。この例にはPOST対応のサーバーが必要です。
+画面の文言が決まっていれば、UTF-8の `labels.txt` にその文言と変動する数字などをまとめ、
+必要な文字だけで生成できます。ファイルの代わりに標準入力を使う場合は `@-` とします。
+この例にはPOST対応のサーバーが必要です。
 
 ```sh
 curl -fsS -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
-  "$SUBSET_ORIGIN/normal/400.ttf?sets=digits" -o labels.ttf
+  "$SUBSET_ORIGIN/normal/400.ttf" -o labels.ttf
 ```
 
-ビルドに組み込む場合は[Makefileの例](examples/embedded.mk)をコピーして使えます。
-リポジトリのルートから実行する場合は次のように指定します。
+ビルドには[Makefileの例](examples/embedded.mk)も使えます。リポジトリのルートで実行します。
 
 ```sh
 make -f worker/examples/embedded.mk
-make -f worker/examples/embedded.mk INPUT=labels.txt SETS=digits OUTPUT=labels.ttf
+make -f worker/examples/embedded.mk PRESET=jis2 OUTPUT=extended.ttf
+make -f worker/examples/embedded.mk PRESET= INPUT=labels.txt OUTPUT=labels.ttf
 ```
 
-`FAMILY` と `WEIGHT` で書体を選べます。本文だけを使う場合は `SETS=` を指定します。
-取得したTTFを一時ファイルに保存し、正常な応答を確認してから置き換えます。
-固定のフォントを使うなら、生成物をビルドの入力として保存しておけば、毎回の通信も省けます。
+既定は `jis1` です。`PRESET=` で入力ファイルのみを使い、`FAMILY` と `WEIGHT` で書体を選べます。
+取得したTTFは正常な応答を確認してから置き換えます。生成物を保存しておけば、毎回の通信も省けます。
 
 ### npmから呼び出す
 
@@ -61,19 +62,22 @@ make -f worker/examples/embedded.mk INPUT=labels.txt SETS=digits OUTPUT=labels.t
 ```js
 import { subset } from "gen-interface-jp";
 
+const ui = await subset({ preset: "jis1" });
+const custom = await subset({ preset: "jis2", text: "𠮷" });
 const text = "日本語のOGP画像と文字組みの工夫";
 const data = await subset({ family: "display", weight: 700, text });
 ```
 
 戻り値はTTFの `Uint8Array` です。`origin` を直接指定する場合は、例えば
-`await subset({ origin: "http://127.0.0.1:8787", sets: ["digits"], text: "残り時間" })`
+`await subset({ origin: "http://127.0.0.1:8787", preset: "jis1" })`
 と書きます。Node.jsでは省略時に `SUBSET_ORIGIN` を参照します。ブラウザでは `origin` を指定してください。
 
 npmを使うプロジェクトでは、同じ接続先に対して次のコマンドも使えます。
 
 ```sh
-npx gen-interface-jp subset --family display --weight 700 --text "日本語のOGP画像" -o title.ttf
-npx gen-interface-jp subset --sets digits --input labels.txt -o labels.ttf
+npx gen-interface-jp subset --preset jis1 -o device.ttf
+npx gen-interface-jp subset --preset jis2 --text "𠮷" -o custom.ttf
+npx gen-interface-jp subset --input labels.txt -o labels.ttf
 ```
 
 クライアントは256コードポイントを超えると自動的にPOSTします。短文GETはURLに文字列が入り、
@@ -92,7 +96,7 @@ const data = await subset({ text: "温度≒23℃" });
 ```
 
 同じ文字は一度だけ表示し、17種類以上なら先頭16種類と残りの数を表示します。
-改行（CR、LF）とタブは無視します。文字セットは収録済みの文字で構成され、追加の `text` が検査対象です。
+改行（CR、LF）とタブは無視します。プリセットは収録済みの文字で構成され、追加の `text` が検査対象です。
 欠けた文字があればビルドを止めたい場合は[オフライン検査](../README.ja.md#翻訳ファイルの収録文字チェック)を使います。
 
 ### OGP生成で使う
@@ -130,59 +134,45 @@ npm ci
 以降は `worker/` で実行します。フォントを作り直したら、ルートで再度
 `make worker-assets` を実行してください。
 
-短い見出し向けに、下記の `jis1-ui` と同じ4,397字を収録した小型の元フォントも準備します。
+短い見出し向けに、`jis1` と同じ4,397字を収録した小型の元フォントも準備します。
 必要な文字が重複を除いて256字以内で、すべてが小型版にあるときは、その書体から生成します。
 「𠮷」や第2水準の漢字などを含むときは自動で全収録版を使います。指定方法は共通です。
 
 ## 1. 自分のサーバーで生成する
 
-### テキスト、文字セット、または両方を指定する
+### プリセットと任意の文字を使う
 
-ここではリポジトリ内の `./src/node.js` を使います。HTTPサーバーの起動は不要です。
+リポジトリ内の `./src/node.js` ならHTTPサーバーの起動は不要です。
 
 ```js
 import { subset } from "./src/node.js";
 import { writeFile } from "node:fs/promises";
 
-const sets = ["hiragana", "katakana", "latin", "digits", "symbols", "jis1"];
-const ui = await subset({ sets });
-const label = await subset({ text: "温度 23℃" });
-const custom = await subset({ sets, text: "𠮷" });
+const ui = await subset({ preset: "jis1" });
+const extended = await subset({ preset: "jis2" });
+const custom = await subset({ preset: "jis1", text: "𠮷" });
 await writeFile("device.ttf", custom);
 ```
 
-`text` には描画する文字列をそのまま渡します。`sets` の順序と重複は結果に影響しません。
-例の `custom` は6セットに人名用の「𠮷」を追加します。返り値はTTFの `Uint8Array` です。
-`family` は `normal`、`weight` は `400` が既定値です。
-Node.jsでの直接生成にはHTTPの文字数・バイト数制限がなく、入力はプロセスの外に送られません。
-大きな入力では生成中にスレッドを使うため、同時実行数の多いサービスではジョブキューなどで処理量を制御してください。
+例の `custom` は第1水準までのUI用フォントに「𠮷」を追加します。戻り値はTTFの `Uint8Array` です。
+既定は `family: "normal"`、`weight: 400` です。元の文字とNFC合成後の両方を残します。
+例えば「は」に結合濁点が続くと「ば」も収録されます。
 
-| `sets` の名前 | 対象 |
-| --- | --- |
-| `hiragana` | ひらがな、濁点・半濁点、長音符 |
-| `katakana` | カタカナ、拡張・半角カナ、濁点・半濁点、長音符 |
-| `latin` | ラテン文字（アクセント付き・全角を含む）、結合記号、半角スペース |
-| `digits` | 半角・全角の0〜9 |
-| `symbols` | ASCIIの記号と空白、JIS X 0208の1・2・8区、半角句読点、円記号 |
-| `jis1` | JIS X 0208 第1水準の漢字2,965字 |
-| `jis2` | 第2水準のみの漢字3,390字。両水準には `["jis1", "jis2"]` を指定 |
+独自の文字セットは、必要な文字を連結して `text` に渡せます。温湿度計の表示なら次のように書けます。
 
-いずれも元フォントの収録範囲に限ります。`symbols` の対象のうち「≒」(U+2252) は未収録です。
-指定した文字に加え、NFCで合成した文字も残します。例として「は」と結合濁点を続けて渡すと「ば」も収録されます。
+```js
+const labels = ["温度", "湿度", "：", "℃", "%"];
+const digits = "0123456789";
+const font = await subset({ text: labels.join("") + digits });
+```
+
+直接生成ではHTTPの入力上限がなく、文面はプロセスの外に送られません。
+呼び出し元のスレッドを使うため、大きな入力を並行処理するときは同時実行数を制限してください。
 
 ### 組み込み向けに一括生成する
 
-`npm run presets` で `../dist/worker/presets/{名前}/{normal|display}/{weight}.ttf` と
-`../dist/worker/presets/OFL.txt` を生成します。使う書体とライセンスを取り出してください。
-
-| 名前 | セット | 文字数 | Normal 400の例 |
-| --- | --- | ---: | ---: |
-| `jis1-kanji` | `jis1` | 2,965 | 1,084,284 B |
-| `jis1-ui` | 上の例の6セット | 4,397 | 1,531,112 B |
-| `jis12-kanji` | `jis1` と `jis2` | 6,355 | 2,415,320 B |
-
-値はバージョン0.9.0での実測です。漢字だけの版には、かなや数字は含まれません。
-画面の文言がすべて決まっていれば、文言を連結した `text` と変動する数字用の `sets: ["digits"]` などでさらに小さくできます。
+`npm run presets` で2種類×16書体のTTFを `../dist/worker/presets/{jis1|jis2}/{normal|display}/{weight}.ttf`
+に書き出します。使用するTTFと `../dist/worker/presets/OFL.txt` を取り出してください。
 
 ### HTTPサーバーを起動する
 
@@ -215,11 +205,11 @@ npx wrangler login
 | コマンド | 有効なリクエスト |
 | --- | --- |
 | `npm run deploy` | 短文GET |
-| `npm run deploy:presets` | 短文GETと、一括生成の3パターンに一致する `sets` のGET |
-| `npm run deploy -- --var LONG_SUBSETS:true` | 短文GET、任意の `sets` の組み合わせ、長文POST |
+| `npm run deploy:presets` | 短文GETと、`jis1` または `jis2` 単独のGET |
+| `npm run deploy -- --var LONG_SUBSETS:true` | 短文GET、プリセットの動的生成と文字追加、長文POST |
 
-事前生成版はデプロイ前に48個のTTFを `../dist/worker/assets/_presets/` に生成します。文字セットだけを指定したときに、
-その組み合わせと完全に一致するTTFを配信します。追加テキストがある場合は動的生成が必要です。
+事前生成版はデプロイ前に32個のTTFを `../dist/worker/assets/_presets/` に生成します。
+プリセットだけの指定なら、対応するTTFを配信します。追加テキストがある場合は動的生成が必要です。
 両方を有効にするには `npm run deploy:presets -- --var LONG_SUBSETS:true` を使います。
 長文のローカル検証には `npm run dev -- --var LONG_SUBSETS:true` を使います。
 外部に公開する場合は利用者の認証やレート制限を配備先で設定してください。
@@ -229,28 +219,28 @@ npx wrangler login
 
 ## HTTP仕様
 
-`GET /{family}/{weight}.ttf?text=...` または `GET /{family}/{weight}.ttf?sets=...` で `font/ttf` を返します。
+`GET /{family}/{weight}.ttf?text=...` または `GET /{family}/{weight}.ttf?preset=jis1` で `font/ttf` を返します。
 両パラメータは併用できます。`HEAD` と `OPTIONS` にも対応します。配布用のライセンスは `/OFL.txt` にあります。
 
 | パラメータ | 値 |
 | --- | --- |
 | family | `normal` または `display` |
 | weight | 100、200、300、400、500、600、700、800 |
-| sets | カンマ区切りのセット名。GETとPOSTで共通 |
+| preset | `jis1` または `jis2` を1つ。GETとPOSTで共通 |
 | text | GETでは重複を含め最大256 Unicodeコードポイント。POSTでは本文にUTF-8で最大512 KiB |
 
 長文は `POST /{family}/{weight}.ttf` に `text/plain` で送ります。本文はJSONやフォームに変換しません。
 次の例では `labels.txt` に画面の文言をUTF-8で保存しておきます。
 
 ```sh
-curl -f 'http://127.0.0.1:8787/normal/400.ttf?sets=hiragana,katakana,digits' -o kana.ttf
+curl -f 'http://127.0.0.1:8787/normal/400.ttf?preset=jis2' -o device.ttf
 curl -f -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
-  'http://127.0.0.1:8787/normal/400.ttf?sets=digits' -o labels.ttf
+  'http://127.0.0.1:8787/normal/400.ttf?preset=jis1' -o labels.ttf
 ```
 
-`text` または `sets` の少なくとも一方を指定します。未知のセット、重複パラメータ、無効なUTF-8本文は400、
-無効な書体は404、容量超過は413、POSTの形式違いは415、セットの指定がなく全文字が未収録なら422です。
-無効化された動的セットは403、無効化されたPOSTは405です。一部が未収録の場合、収録文字だけを返します。
+`text` または `preset` の少なくとも一方を指定します。未知のプリセット、重複パラメータ、無効なUTF-8本文は400、
+無効な書体は404、容量超過は413、POSTの形式違いは415、プリセットの指定がなく全文字が未収録なら422です。
+無効化されたプリセットの動的生成は403、無効化されたPOSTは405です。一部が未収録の場合、収録文字だけを返します。
 絵文字などは描画側でフォールバックしてください。
 
 未収録文字があるTTFの応答には `X-Subset-Missing`（例 `U+2252,U+1F60A`、最大16種類）と
@@ -272,7 +262,7 @@ npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.j
 - `benchmark` にオリジンを指定すると全16書体に4回ずつリクエストします。記録されるのは通信時間を含む経過時間と、返却時のRay IDです。
 - `--loads` を付けると短文ごとに16書体を一巡し、読み込み済み書体の入れ替えを促します。実際に読み込んだかどうかは `X-Subset` で確認してください。
 - `X-Subset` の `load` は元フォントを読んで生成、`generate` は読み込み済みの書体から生成、`hit` はWorkersのキャッシュからの応答です。書体の読み込みはランタイムの起動と別の処理です。
-- `benchmark:long` は読み込み済みの各書体で12条件を比較します。Node.jsでは各10回、HTTPでは小型版と全収録版を読み込んだあと各1回です。HTTP版では長文と任意セットを有効にしてください。テキストは比較用の短文も含めてPOSTし、文字セット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
+- `benchmark:long` は読み込み済みの各書体で11条件を比較します。Node.jsでは各10回、HTTPでは小型版と全収録版を読み込んだあと各1回です。HTTP版では長文とプリセットの動的生成を有効にしてください。テキストは比較用の短文も含めてPOSTし、プリセット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
 - `X-Subset: preset` は事前生成済みTTFの直接配信です。動的生成の計測とは分けてください。
 - [Workers FreeのCPU上限](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)は1リクエスト10msです。散発的な超過は許容されることがあります。上限が適用されると、そのリクエストの実行が打ち切られ、エラー1102（`exceededCpu`）になります。後続のリクエストにも影響する[1日あたりのリクエスト数の制限](https://developers.cloudflare.com/workers/platform/limits/#requests)は別にあります。固定セットの配信には事前生成版を推奨します。
 - `npx wrangler tail --format json` の `event.request.headers["cf-ray"]` とベンチマークの `ray` を照合し、`cpuTime` と `outcome` を確認できます。リアルタイムログは一部が省略されることがあります。

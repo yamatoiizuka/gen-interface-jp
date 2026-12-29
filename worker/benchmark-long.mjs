@@ -1,34 +1,34 @@
-import { presets } from "./src/presets.js";
 import fonts from "../dist/worker/fonts.json" with { type: "json" };
 
 const origin = process.argv[2];
 const subset = !origin && (await import("./src/node.js")).subset;
 const phrase = "日本語のOGP画像を作る";
-const first = fonts.sets.jis1;
+const first = fonts.presets.jis1;
+const kanji = [...first].filter(ch => /\p{Unified_Ideograph}/u.test(ch)).join("");
 const repeat = (text, n) => text.repeat(Math.ceil(n / text.length)).slice(0, n);
 const cases = [
   ["short", { text: phrase }],
   ["repeat-10k", { text: repeat(phrase, 10000) }],
   ["repeat-100k", { text: repeat(phrase, 100000) }],
-  ["kanji-256", { text: first.slice(0, 256) }],
-  ["kanji-1024", { text: first.slice(0, 1024) }],
+  ["kanji-256", { text: kanji.slice(0, 256) }],
+  ["kanji-1024", { text: kanji.slice(0, 1024) }],
   ["jis1-text", { text: first }],
   ["jis1-10k", { text: repeat(first, 10000) }],
-  ...Object.entries(presets).map(([name, sets]) => [name, { sets }]),
-  ["ui-plus-text", { sets: presets["jis1-ui"], text: "𠮷" }],
+  ...Object.keys(fonts.presets).map(preset => [preset, { preset }]),
+  ["jis1-plus-text", { preset: "jis1", text: "𠮷" }],
   ["full-cmap", { text: fonts.characters }],
 ];
 
-async function measure(family, weight, { text, sets }) {
+async function measure(family, weight, { text, preset }) {
   if (!origin) {
     const start = process.threadCpuUsage();
-    const data = await subset({ family, weight, text, sets });
+    const data = await subset({ family, weight, text, preset });
     const cpu = process.threadCpuUsage(start);
     return { bytes: data.length, ms: (cpu.user + cpu.system) / 1000 };
   }
   // POST text cases, including short controls, to bypass the GET cache.
   const url = new URL(`/${family}/${weight}.ttf`, origin);
-  if (sets) url.searchParams.set("sets", sets.join(","));
+  if (preset) url.searchParams.set("preset", preset);
   const start = performance.now();
   const res = await fetch(url, {
     method: text ? "POST" : "GET", body: text, signal: AbortSignal.timeout(30000),
@@ -60,8 +60,8 @@ const to = Date.now();
 const metric = origin ? "httpElapsedMs" : "nodeThreadCpuMs";
 const maxRssKiB = origin ? undefined : process.resourceUsage().maxRSS;
 console.error(metric, maxRssKiB ? `(whole Node process peak RSS: ${maxRssKiB} KiB)` : "(includes network)");
-for (const [name, { text = "", sets = [] }] of cases) {
-  const unique = new Set(text + sets.map(key => fonts.sets[key]).join("")).size;
+for (const [name, { text = "", preset }] of cases) {
+  const unique = new Set(text + (fonts.presets[preset] ?? "")).size;
   const rows = log.filter(row => row.name === name && row.mode !== "error");
   const times = rows.map(r => r.ms).sort((a, b) => a - b);
   const mid = Math.floor(times.length / 2);

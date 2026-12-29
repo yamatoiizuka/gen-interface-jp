@@ -315,7 +315,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert package["types"] == "./client.d.ts"
     assert package["bin"] == {"gen-interface-jp": "./cli.js"}
     assert not package.get("dependencies")
-    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "warnings.js", "LICENSE"):
+    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "presets.js", "warnings.js", "LICENSE"):
         assert name in package["files"]
         assert (out_dir / name).is_file()
     assert (out_dir / "cli.js").read_text().startswith("#!/usr/bin/env node")
@@ -336,7 +336,9 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert 'import { check } from "gen-interface-jp"' in readme
     assert "npx --offline gen-interface-jp check" in readme
     assert 'import { subset } from "gen-interface-jp"' in readme
-    assert "npx gen-interface-jp subset" in readme
+    assert "npx gen-interface-jp subset --preset jis1" in readme
+    assert 'preset: "jis2"' in readme
+    assert "--sets" not in readme
     entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in entries.splitlines() if line.startswith("| `")]
     assert [row.split("`")[1] for row in rows] == [

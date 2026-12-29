@@ -334,13 +334,23 @@ the warning to stderr. Use the offline check to fail CI on missing characters.
 ```sh
 export SUBSET_ORIGIN=http://127.0.0.1:8787
 npx {NPM_PACKAGE_NAME} subset --text "日本語のOGP画像" --family display --weight 700 -o title.ttf
-npx {NPM_PACKAGE_NAME} subset --sets hiragana,katakana,latin,digits,symbols,jis1 -o ui.ttf
+npx {NPM_PACKAGE_NAME} subset --preset jis1 -o ui.ttf
 ```
 
-Supply `text`, `sets` (an array of set names), or both. For a UTF-8 file use
+Choose `preset: "jis1"` for kana, Latin, digits, symbols and JIS X 0208
+level 1 kanji. `preset: "jis2"` includes all of `jis1` and level 2 kanji.
+Add individual characters with `text`, or supply only the text you need.
+
+```js
+const ui = await subset({{ preset: "jis1" }});
+const extended = await subset({{ preset: "jis2", text: "𠮷" }});
+const labels = await subset({{ text: "温度：℃0123456789" }});
+```
+
+For a UTF-8 file use
 `--input labels.txt` instead of `--text`. Up to 256 code points use GET and
-appear in the URL. Longer text uses POST (512 KiB maximum). Dynamic character
-sets and POST require support on the server. Send private text only to a trusted service.
+appear in the URL. Longer text uses POST (512 KiB maximum). Presets
+and POST require support on the server. Send private text only to a trusted service.
 
 ## CSS Examples
 
@@ -402,7 +412,7 @@ def write_npm_package(out_dir: Path, version: str, repository: str, characters: 
     write_checker(out_dir / "check", characters)
     shutil.copyfile(Path(__file__).with_name("index.js"), out_dir / "index.js")
     # The API host owns the TTFs and Wasm.
-    client_files = ["client.js", "client.d.ts", "cli.js", "warnings.js"]
+    client_files = ["client.js", "client.d.ts", "cli.js", "presets.js", "warnings.js"]
     for name in client_files:
         shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
     shutil.copyfile(ROOT_PATH / "LICENSE", out_dir / "LICENSE")

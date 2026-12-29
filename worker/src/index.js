@@ -12,7 +12,7 @@ export default {
     }
     return service.fetch(request, {
       read: async path => new Uint8Array(await (await asset(path)).arrayBuffer()),
-      preset: env.PREBUILT === "true" ? async path => (await asset(path)).body : undefined,
+      readPreset: env.PREBUILT === "true" ? async path => (await asset(path)).body : undefined,
       cache: caches.default,
       allowLarge: env.LONG_SUBSETS === "true",
       waitUntil: task => ctx.waitUntil(task),

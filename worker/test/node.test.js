@@ -48,25 +48,26 @@ test("local and HTTP subset warn once on partial coverage and keep the TTF", asy
   }
 });
 
-test("the CLI submits a UTF-8 file with sets and keeps the last font on failure", async t => {
+test("the CLI submits a UTF-8 file with one preset and keeps the last font on failure", async t => {
   const dir = await mkdtemp(join(tmpdir(), "gen-interface-jp-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const origin = await startServer(t);
   const output = join(dir, "out.ttf");
   const input = join(dir, "labels.txt");
-  const text = "残り時間".repeat(100);
+  const text = "残り時間𠮷".repeat(100);
   await writeFile(input, text);
   const cli = (...args) => promisify(execFile)(process.execPath, [
     "src/cli.js", "subset", "--origin", origin, "-o", output, ...args,
   ]);
-  assert.equal((await cli("--input", input, "--sets", "digits,latin")).stderr, "");
+  assert.equal((await cli("--input", input, "--preset", "jis1")).stderr, "");
   await writeFile(input, text + "≒≒");
-  const result = await cli("--input", input, "--sets", "digits,latin");
+  const result = await cli("--input", input, "--preset", "jis1");
   assert.equal(result.stdout, "");
   assert.equal(result.stderr.trim(), '[gen-interface-jp] Missing characters in subset: "≒" (U+2252)');
-  const expected = await subset({ text, sets: ["digits", "latin"] });
+  const expected = await subset({ text, preset: "jis1" });
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
-  await assert.rejects(cli("--sets", "bogus"), /400/);
+  await assert.rejects(cli("--preset", "bogus"), /jis1 or jis2/);
+  await assert.rejects(cli("--preset", "jis1", "--preset", "jis2"), /only once/);
   await assert.rejects(cli("--text", "a", "--input", input), /only one/);
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
 });
@@ -85,16 +86,18 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   assert.deepEqual(await requestSubset(options), await subset(options));
   process.env.SUBSET_ORIGIN = "invalid";
   for (const input of [
-    { sets: ["jis1"] },
-    { sets: ["digits", "latin"], text: "本日" },
+    { preset: "jis1" },
+    { preset: "jis2", text: "𠮷" },
     { text: "長い本文𠮷".repeat(25000) },
-    { sets: ["hiragana", "katakana"], text: "東京".repeat(5000) },
+    { preset: "jis1", text: "東京𠮷".repeat(5000) },
   ]) {
     assert.deepEqual(await requestSubset({ origin, ...input }), await subset(input));
   }
   await assert.rejects(requestSubset({ origin, text: "あ".repeat(180000) }), /413/);
   await assert.rejects(requestSubset({ origin, ...options, weight: 900 }), /404/);
-  await assert.rejects(requestSubset({ origin }), /400/);
+  await assert.rejects(requestSubset({ origin }), /Supply text/);
+  await assert.rejects(requestSubset({ origin, preset: ["jis1"] }), /jis1 or jis2/);
+  await assert.rejects(requestSubset({ origin, sets: ["jis1"], text: "𠮷" }), /Use preset/);
 });
 
 test("a streamed body can split a code point and cannot bypass the byte limit", async () => {

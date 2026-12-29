@@ -213,7 +213,9 @@ const { supported, missing, coverage } = check("温度≒23℃");
 
 ## OGP画像・組み込み向けのTTFサブセット
 
-テキストや文字セットを指定して、静的16書体からTTFを取得できます。
+静的16書体から、`text` に指定した文字だけを収録したTTFを取得できます。
+一般的な日本語UIには `preset: "jis1"`（かな・欧文・数字・記号＋第1水準漢字）、
+第2水準漢字まで必要な場合は `preset: "jis2"` を使います。`text` で文字を追加できます。
 この機能を含む版では `import { subset } from "gen-interface-jp"` でサーバーに生成を依頼できます。
 一部が未収録のときは `subset()` が該当文字を警告し、収録文字で作ったTTFを返します。
 接続先は `SUBSET_ORIGIN` で指定します。[使い方とセルフホストの手順](worker/README.ja.md)に、
