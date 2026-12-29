@@ -22,25 +22,43 @@ function characters(bytes) {
   return new Set(Array.from(face.collectUnicodes(), cp => String.fromCodePoint(cp)));
 }
 
-test("both UI presets include kana, Latin, digits and symbols, and jis2 includes jis1", async () => {
-  assert.deepEqual(Object.keys(fonts.presets).sort(), ["jis1", "jis2"]);
+test("kana and latin work independently and both are covered by the cumulative JIS presets", () => {
+  assert.deepEqual(Object.keys(fonts.presets).sort(), ["jis1", "jis2", "kana", "latin"]);
+  const { kana, latin } = fonts.presets;
+  assert.doesNotMatch(kana, /[\p{Script=Latin}\p{Unified_Ideograph}]/u);
+  assert.doesNotMatch(latin, /[\p{Script=Hiragana}\p{Script=Katakana}\p{Unified_Ideograph}]/u);
+  for (const ch of "あぱー゙パㇰｱﾞ「」。！？～") assert.ok(kana.includes(ch), ch);
+  for (const ch of "AzéＡe\u0301—–•€©®™«»¡¿") assert.ok(latin.includes(ch), ch);
   const first = new Set(fonts.presets.jis1);
   const second = new Set(fonts.presets.jis2);
   assert.equal(first.size, 4511);
   assert.equal(second.size, first.size + 3390);
+  for (const ch of kana + latin) assert.ok(first.has(ch), ch);
   for (const ch of first) assert.ok(second.has(ch));
   assert.ok(!first.has("弌"));
   assert.ok(second.has("弌"));
+  for (const ch of "々亜漢字仝") assert.ok(first.has(ch), ch);
+});
+
+test("every preset produces the same TTF via text, local generation and Workers", async () => {
   for (const [preset, text] of Object.entries(fonts.presets)) {
     const direct = await subset({ preset });
     const chars = characters(direct);
     assert.deepEqual(chars, new Set(text));
-    for (const ch of "あぱー゙パㇰｱﾞAzéＡ 09０９「」。！？¥%々亜漢字～—–•€©®™«»¡¿\u00a0") assert.ok(chars.has(ch), ch);
+    for (const ch of " 09０９¥%\u00a0") assert.ok(chars.has(ch), ch);
     for (const ch of "𠮷≒") assert.ok(!chars.has(ch), ch);
     assert.deepEqual(direct, await subset({ text }));
     const res = await server.fetch(path + "?preset=" + preset);
     assert.equal(res.status, 200);
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), direct);
+  }
+});
+
+test("text adds just the requested characters to kana and latin", async () => {
+  for (const [preset, text, extra] of [["kana", "A温度", "A温度"], ["latin", "は\u3099温度", "は\u3099ば温度"]]) {
+    const res = await server.fetch(path + "?preset=" + preset + "&text=" + encodeURIComponent(text));
+    assert.equal(res.status, 200);
+    assert.deepEqual(characters(await res.arrayBuffer()), new Set(fonts.presets[preset] + extra));
   }
 });
 
@@ -90,23 +108,26 @@ test("POST with a preset reports distinct missing code points with bounded heade
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), await subset({ preset: "jis1" }));
 });
 
-test("prebuilt mode serves both presets and never drops extra text", async () => {
+test("prebuilt mode serves all four presets and never drops extra text", async () => {
   const file = new URL(import.meta.resolve("harfbuzzjs/dist/harfbuzz-subset.wasm"));
   const service = createService(await WebAssembly.compile(await readFile(file)));
   const request = query => service.fetch(new Request("http://localhost" + path + query), {
     readPreset: async file => file,
   });
-  for (const name of ["jis1", "jis2"]) {
+  for (const [name, text] of Object.entries({
+    kana: "は\u3099なな～", latin: "Cafe\u0301 25%", jis1: "温度は\u3099～", jis2: "弌",
+  })) {
     const res = await request("?preset=" + name);
     assert.equal(res.headers.get("X-Subset"), "preset");
     assert.equal(await res.text(), "/_presets/" + name + path);
-    const covered = await request("?preset=" + name + "&text=温度は\u3099～");
+    const covered = await request("?preset=" + name + "&text=" + encodeURIComponent(text));
     assert.equal(covered.headers.get("X-Subset"), "preset");
     assert.equal(covered.headers.get("X-Subset-Missing"), null);
-    const missing = await request("?preset=" + name + "&text=温度≒");
+    const missing = await request("?preset=" + name + "&text=" + encodeURIComponent(text + "≒"));
     assert.equal(missing.headers.get("X-Subset"), "preset");
     assert.equal(missing.headers.get("X-Subset-Missing"), "U+2252");
     assert.equal(await missing.text(), "/_presets/" + name + path);
+    assert.equal((await request("?preset=" + name + "&text=𠮷")).status, 403);
   }
   const post = await service.fetch(new Request("http://localhost" + path + "?preset=jis1", {
     method: "POST", body: "温度≒".repeat(1000),
@@ -115,7 +136,6 @@ test("prebuilt mode serves both presets and never drops extra text", async () =>
   assert.equal(post.headers.get("Cache-Control"), "private, no-store");
   assert.equal(post.headers.get("X-Subset-Missing"), "U+2252");
   assert.equal(await post.text(), "/_presets/jis1" + path);
-  assert.equal((await request("?preset=jis1&text=𠮷")).status, 403);
   assert.equal((await request("?preset=digits")).status, 400);
 });
 

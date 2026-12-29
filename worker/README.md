@@ -4,17 +4,21 @@ English | [日本語](README.ja.md)
 
 Build a TTF from any of the 16 static Normal and Display faces. The API server
 holds the source fonts and runs HarfBuzz. Send the exact
-`text` you need or choose one Japanese UI `preset`. Combine the two to add
+`text` you need or choose one UI `preset`. Combine the two to add
 characters to a preset.
 
 | Preset | Coverage | Code points | Normal 400 |
 | --- | --- | ---: | ---: |
+| `kana` | Hiragana, katakana, halfwidth kana and Japanese punctuation | 410 | 262,504 B |
+| `latin` | Latin letters including accented and fullwidth forms, combining marks and Western punctuation | 1,133 | 228,316 B |
 | `jis1` | Kana, Latin, digits, symbols and the 2,965 JIS X 0208 level 1 kanji | 4,511 | 1,554,532 B |
 | `jis2` | All of `jis1` plus the 3,390 level 2 kanji | 7,901 | 2,892,740 B |
 
-These figures are for version 0.9.0. Both presets include hiragana, katakana,
-halfwidth kana, Latin letters, fullwidth and halfwidth digits and punctuation.
-This includes ～, —, –, •, €, ©, ®, ™, «, », ¡, ¿ and non-breaking space (U+00A0).
+These figures are for version 0.9.0. All four include ASCII and fullwidth digits,
+spaces, ASCII punctuation and ¥. The two smaller presets are independent.
+For example, `kana` covers “おんど 23℃” and `latin` covers “Café 50%”.
+For both scripts, use `jis1` or `jis2`. Both JIS presets include ～, —, –,
+•, €, ©, ®, ™, «, », ¡, ¿ and non-breaking space (U+00A0).
 The source font lacks ≒ (U+2252).
 
 You can [check translation files offline](../README.md#check-translation-files-offline).
@@ -66,6 +70,9 @@ imports are unchanged.
 ```js
 import { subset } from "gen-interface-jp";
 
+const kana = await subset({ preset: "kana" });
+const latin = await subset({ preset: "latin" });
+const panel = await subset({ preset: "kana", text: "温度" });
 const ui = await subset({ preset: "jis1" });
 const custom = await subset({ preset: "jis2", text: "𠮷" });
 const text = "日本語のOGP画像と文字組みの工夫";
@@ -79,6 +86,8 @@ for example `await subset({ origin: "http://127.0.0.1:8787", preset: "jis1" })`.
 Projects using npm can also use the CLI against the same service.
 
 ```sh
+npx gen-interface-jp subset --preset kana -o kana.ttf
+npx gen-interface-jp subset --preset latin -o latin.ttf
 npx gen-interface-jp subset --preset jis1 -o device.ttf
 npx gen-interface-jp subset --preset jis2 --text "𠮷" -o custom.ttf
 npx gen-interface-jp subset --input labels.txt -o labels.ttf
@@ -216,8 +225,8 @@ It runs on the calling thread. Bound concurrency for large workloads.
 
 ### Prebuild device fonts
 
-`npm run presets` builds 32 TTFs across both presets and all 16 static faces,
-under `../dist/worker/presets/{jis1|jis2}/{normal|display}/{weight}.ttf`.
+`npm run presets` builds 64 TTFs across four presets and all 16 static faces,
+under `../dist/worker/presets/{kana|latin|jis1|jis2}/{normal|display}/{weight}.ttf`.
 Ship the face you need with `../dist/worker/presets/OFL.txt`.
 
 ### Run an HTTP server
@@ -255,7 +264,7 @@ npx wrangler login
 | `npm run deploy:presets` | Short GETs and prebuilt presets, including text already covered |
 | `npm run deploy -- --var LONG_SUBSETS:true` | Short GETs, dynamic presets with optional extra text, and long POSTs |
 
-The preset command builds 32 TTFs under `../dist/worker/assets/_presets/` before deployment.
+The preset command builds 64 TTFs under `../dist/worker/assets/_presets/` before deployment.
 For example, `?preset=jis1&text=温度` streams the same file as `?preset=jis1`.
 Unsupported characters still appear in the diagnostic headers. Only supported
 characters outside the preset, such as 𠮷, require dynamic generation.
@@ -277,7 +286,7 @@ return `font/ttf`. The two parameters can be combined. The server also accepts
 | --- | --- |
 | family | `normal` or `display` |
 | weight | 100, 200, 300, 400, 500, 600, 700, 800 |
-| preset | Either `jis1` or `jis2` in the URL for GET or POST |
+| preset | One of `kana`, `latin`, `jis1`, `jis2` in the URL for GET or POST |
 | text | GET accepts up to 256 Unicode code points including repetitions. POST accepts a UTF-8 body of up to 512 KiB |
 
 Send long text as a raw `text/plain` body to `POST /{family}/{weight}.ttf`.
@@ -320,7 +329,7 @@ npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.j
 - The `X-Subset` header distinguishes a source font read (`load`), generation
   from a resident font (`generate`) and a Workers Cache API response (`hit`).
   A source read can occur in an already running isolate.
-- `benchmark:long` compares 11 cases per face after warming both sources. It runs each
+- `benchmark:long` compares 13 cases per face after warming both sources. It runs each
   case ten times locally or once per HTTP endpoint. Enable dynamic presets and
   POST for the HTTP run. Text cases use POST, including the short control.
   Preset-only cases use GET. `maxRssKiB` is peak RSS for the whole Node process.

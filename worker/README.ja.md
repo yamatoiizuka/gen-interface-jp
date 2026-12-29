@@ -4,15 +4,19 @@
 
 NormalとDisplayの静的版16書体から、必要なグリフを収録したTTFを作ります。
 元フォントと生成処理はAPIサーバー側にあります。必要な文字を `text` で指定するか、
-日本語UI向けの `preset` を1つ選びます。併用すると、プリセットに `text` の文字が追加されます。
+UI向けの `preset` を1つ選びます。併用すると、プリセットに `text` の文字が追加されます。
 
 | `preset` | 収録範囲 | 文字数 | Normal 400 |
 | --- | --- | ---: | ---: |
+| `kana` | ひらがな、カタカナ、半角カナ、和文の句読点・記号 | 410 | 262,504 B |
+| `latin` | ラテン文字（アクセント付き・全角を含む）、結合記号、欧文の句読点・記号 | 1,133 | 228,316 B |
 | `jis1` | かな・欧文・数字・記号＋JIS X 0208 第1水準漢字2,965字 | 4,511 | 1,554,532 B |
 | `jis2` | `jis1` の全収録文字＋第2水準漢字3,390字 | 7,901 | 2,892,740 B |
 
-上の値はバージョン0.9.0の実測です。どちらにもひらがな・カタカナ・半角カナ、欧文、
-半角・全角数字、句読点に加え、`～ — – • € © ® ™ « » ¡ ¿` と改行しない空白（U+00A0）を含みます。
+上の値はバージョン0.9.0の実測です。全プリセットに半角・全角数字、空白、ASCII記号、円記号（¥）を含みます。
+`kana` と `latin` は独立していて、「おんど 23℃」には `kana`、「Café 50%」には `latin` が使えます。
+両方の文字が必要なら `jis1` または `jis2` を選びます。両JISプリセットには
+`～ — – • € © ® ™ « » ¡ ¿` と改行しない空白（U+00A0）も含みます。
 「≒」(U+2252) は元フォントに未収録です。
 
 翻訳ファイルの[収録文字チェック](../README.ja.md#翻訳ファイルの収録文字チェック)はオフラインで実行できます。
@@ -65,6 +69,9 @@ make -f worker/examples/embedded.mk PRESET= INPUT=labels.txt OUTPUT=labels.ttf
 ```js
 import { subset } from "gen-interface-jp";
 
+const kana = await subset({ preset: "kana" });
+const latin = await subset({ preset: "latin" });
+const panel = await subset({ preset: "kana", text: "温度" });
 const ui = await subset({ preset: "jis1" });
 const custom = await subset({ preset: "jis2", text: "𠮷" });
 const text = "日本語のOGP画像と文字組みの工夫";
@@ -78,6 +85,8 @@ const data = await subset({ family: "display", weight: 700, text });
 npmを使うプロジェクトでは、同じ接続先に対して次のコマンドも使えます。
 
 ```sh
+npx gen-interface-jp subset --preset kana -o kana.ttf
+npx gen-interface-jp subset --preset latin -o latin.ttf
 npx gen-interface-jp subset --preset jis1 -o device.ttf
 npx gen-interface-jp subset --preset jis2 --text "𠮷" -o custom.ttf
 npx gen-interface-jp subset --input labels.txt -o labels.ttf
@@ -208,7 +217,7 @@ const font = await subset({ text: labels.join("") + digits });
 
 ### 組み込み向けに一括生成する
 
-`npm run presets` で2種類×16書体のTTFを `../dist/worker/presets/{jis1|jis2}/{normal|display}/{weight}.ttf`
+`npm run presets` で4種類×16書体のTTFを `../dist/worker/presets/{kana|latin|jis1|jis2}/{normal|display}/{weight}.ttf`
 に書き出します。使用するTTFと `../dist/worker/presets/OFL.txt` を取り出してください。
 
 ### HTTPサーバーを起動する
@@ -245,7 +254,7 @@ npx wrangler login
 | `npm run deploy:presets` | 短文GETと、プリセットに収録文字の追加が不要なGET |
 | `npm run deploy -- --var LONG_SUBSETS:true` | 短文GET、プリセットの動的生成と文字追加、長文POST |
 
-事前生成版はデプロイ前に32個のTTFを `../dist/worker/assets/_presets/` に生成します。
+事前生成版はデプロイ前に64個のTTFを `../dist/worker/assets/_presets/` に生成します。
 例えば `?preset=jis1&text=温度` は `?preset=jis1` と同じTTFを配信します。
 元フォントにもない文字はヘッダーで通知します。動的生成が必要なのは「𠮷」など、
 元フォントにあってプリセットにない文字を追加するときです。
@@ -265,7 +274,7 @@ npx wrangler login
 | --- | --- |
 | family | `normal` または `display` |
 | weight | 100、200、300、400、500、600、700、800 |
-| preset | `jis1` または `jis2` を1つ。GETとPOSTで共通 |
+| preset | `kana`、`latin`、`jis1`、`jis2` から1つ。GETとPOSTで共通 |
 | text | GETでは重複を含め最大256 Unicodeコードポイント。POSTでは本文にUTF-8で最大512 KiB |
 
 長文は `POST /{family}/{weight}.ttf` に `text/plain` で送ります。本文はJSONやフォームに変換しません。
@@ -301,7 +310,7 @@ npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.j
 - `benchmark` にオリジンを指定すると全16書体に4回ずつリクエストします。記録されるのは通信時間を含む経過時間と、返却時のRay IDです。
 - `--loads` を付けると短文ごとに16書体を一巡し、読み込み済み書体の入れ替えを促します。実際に読み込んだかどうかは `X-Subset` で確認してください。
 - `X-Subset` の `load` は元フォントを読んで生成、`generate` は読み込み済みの書体から生成、`hit` はWorkersのキャッシュからの応答です。書体の読み込みはランタイムの起動と別の処理です。
-- `benchmark:long` は読み込み済みの各書体で11条件を比較します。Node.jsでは各10回、HTTPでは小型版と全収録版を読み込んだあと各1回です。HTTP版では長文とプリセットの動的生成を有効にしてください。テキストは比較用の短文も含めてPOSTし、プリセット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
+- `benchmark:long` は読み込み済みの各書体で13条件を比較します。Node.jsでは各10回、HTTPでは小型版と全収録版を読み込んだあと各1回です。HTTP版では長文とプリセットの動的生成を有効にしてください。テキストは比較用の短文も含めてPOSTし、プリセット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
 - `X-Subset: preset` は事前生成済みTTFの直接配信です。動的生成の計測とは分けてください。
 - [Workers FreeのCPU上限](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)は1リクエスト10msです。散発的な超過は許容されることがあります。上限が適用されると、そのリクエストの実行が打ち切られ、エラー1102（`exceededCpu`）になります。後続のリクエストにも影響する[1日あたりのリクエスト数の制限](https://developers.cloudflare.com/workers/platform/limits/#requests)は別にあります。固定セットの配信には事前生成版を推奨します。
 - `npx wrangler tail --format json` の `event.request.headers["cf-ray"]` とベンチマークの `ray` を照合し、`cpuTime` と `outcome` を確認できます。リアルタイムログは一部が省略されることがあります。

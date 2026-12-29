@@ -309,6 +309,8 @@ import {{ check }} from "gen-interface-jp";
 const result = check("温度≒23℃");
 // {{ supported: false, missing: ["≒"], coverage: 5 / 6 }}
 const ui = check("温度と湿度", {{ preset: "jis1" }});
+check("おんど 23℃", {{ preset: "kana" }}).supported; // true
+check("Café 50%", {{ preset: "latin" }}).supported; // true
 ```
 
 `missing` lists each missing character once in input order. `coverage`
@@ -344,16 +346,25 @@ and their total count. Pass `onMissing: () => {{}}` to silence the warning.
 ```sh
 export SUBSET_ORIGIN=http://127.0.0.1:8787
 npx {NPM_PACKAGE_NAME} subset --text "日本語のOGP画像" --family display --weight 700 -o title.ttf
+npx {NPM_PACKAGE_NAME} subset --preset kana -o kana.ttf
+npx {NPM_PACKAGE_NAME} subset --preset latin -o latin.ttf
 npx {NPM_PACKAGE_NAME} subset --preset jis1 -o ui.ttf
 ```
 
-Choose `preset: "jis1"` for kana, Latin, digits, symbols and JIS X 0208
-level 1 kanji. `preset: "jis2"` includes all of `jis1` and level 2 kanji.
+Choose one preset. All four include digits, spaces and punctuation.
+
+- `kana` covers hiragana, katakana, halfwidth kana and Japanese punctuation.
+- `latin` covers Latin letters, including accented and fullwidth letters, combining marks and Western punctuation.
+- `jis1` includes both, additional symbols and JIS X 0208 level 1 kanji.
+- `jis2` includes all of `jis1` and level 2 kanji.
+
 Add individual characters with `text`, or supply only the text you need.
 A server with prebuilt presets can return the same TTF when all supported
 characters in `text` already belong to the preset.
 
 ```js
+const kana = await subset({{ preset: "kana", text: "温度" }});
+const latin = await subset({{ preset: "latin" }});
 const ui = await subset({{ preset: "jis1" }});
 const extended = await subset({{ preset: "jis2", text: "𠮷" }});
 const labels = await subset({{ text: "温度：℃0123456789" }});
