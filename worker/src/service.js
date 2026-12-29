@@ -1,8 +1,8 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
 import { checkCharacters } from "./check/characters.mjs";
 import { attachMissing, missingHeaders, warnMissing } from "./warnings.js";
-import { selectionError } from "./presets.js";
-import { createSubsetter, sourcePath } from "./subset.js";
+import { selectionError } from "./check/presets.mjs";
+import { createSubsetter, presetCoverage, sourcePath } from "./subset.js";
 
 const coverage = new Set(fonts.characters);
 const route = /^\/(normal|display)\/[1-8]00\.ttf$/;
@@ -36,6 +36,10 @@ function selection(options) {
   const composed = text.normalize("NFC");
   if (composed !== text) {
     for (const ch of composed) if (coverage.has(ch)) chars.add(ch);
+  }
+  if (preset && chars.size) {
+    const included = presetCoverage(preset);
+    for (const ch of chars) if (included.has(ch)) chars.delete(ch);
   }
   if (!preset && !chars.size) {
     throw new InputError(422, "No supported characters in text.");
@@ -119,15 +123,16 @@ export function createService(module) {
       throw new InputError(413, "Use at most 256 Unicode code points with GET.");
     }
     const input = selection({ text, preset: params.get("preset") ?? undefined });
-    if (!post && !text && input.preset && readPreset) {
-      return ttf(await readPreset(`/_presets/${input.preset}${path}`), "preset");
+    if (input.preset && !input.chars.size && readPreset) {
+      const bytes = await readPreset(`/_presets/${input.preset}${path}`);
+      return attachMissing(ttf(bytes, "preset", post), input.missing);
     }
     if (input.preset && !allowLarge) {
       throw new InputError(403, "Dynamic presets are disabled on this server.");
     }
     let key;
     if (!post && cache) {
-      key = new URL(`/_cache/v3/${fonts.version}${path}`, url);
+      key = new URL(`/_cache/v4/${fonts.version}${path}`, url);
       if (input.preset) key.searchParams.set("preset", input.preset);
       key.searchParams.set("text", [...input.chars].sort().join(""));
       const cached = await cache.match(key.href);
@@ -156,7 +161,7 @@ export function createService(module) {
       checkPath(path);
       const input = selection(options);
       const { bytes } = await generate(path, input, read);
-      warnMissing(input.missing);
+      warnMissing(input.missing, options.onMissing);
       return bytes;
     },
 

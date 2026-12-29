@@ -8,18 +8,21 @@ NormalとDisplayの静的版16書体から、必要なグリフを収録したTT
 
 | `preset` | 収録範囲 | 文字数 | Normal 400 |
 | --- | --- | ---: | ---: |
-| `jis1` | かな・欧文・数字・記号＋JIS X 0208 第1水準漢字2,965字 | 4,397 | 1,531,112 B |
-| `jis2` | `jis1` の全収録文字＋第2水準漢字3,390字 | 7,787 | 2,869,320 B |
+| `jis1` | かな・欧文・数字・記号＋JIS X 0208 第1水準漢字2,965字 | 4,511 | 1,554,532 B |
+| `jis2` | `jis1` の全収録文字＋第2水準漢字3,390字 | 7,901 | 2,892,740 B |
 
 上の値はバージョン0.9.0の実測です。どちらにもひらがな・カタカナ・半角カナ、欧文、
-半角・全角数字、句読点などの記号を含めています。「≒」(U+2252) は元フォントに未収録です。
+半角・全角数字、句読点に加え、`～ — – • € © ® ™ « » ¡ ¿` と改行しない空白（U+00A0）を含みます。
+「≒」(U+2252) は元フォントに未収録です。
 
 翻訳ファイルの[収録文字チェック](../README.ja.md#翻訳ファイルの収録文字チェック)はオフラインで実行できます。
-組み込み用のTTFを生成した後に、そのファイルを対象に検査する手順もあります。
+`check --preset jis1` でプリセットを、`check --font device.ttf` で実際の端末用TTFを検査できます。
+どちらもPythonは不要です。
 
 ## APIを利用する
 
-この試作版には共通の公開サーバーがありません。利用するAPIのオリジンを `SUBSET_ORIGIN` に指定してください。
+npmの `subset` は**試験提供中**で、既定の公開サーバーはありません。
+`SUBSET_ORIGIN` にはパスやクエリ、フラグメントを含まないHTTPまたはHTTPSのオリジンを指定します。
 以下はローカルの例です。サーバーを用意する場合は[生成側の準備](#生成側の準備)に進んでください。
 
 ### コマンドラインから組み込み用TTFを取得する
@@ -78,11 +81,21 @@ npmを使うプロジェクトでは、同じ接続先に対して次のコマ�
 npx gen-interface-jp subset --preset jis1 -o device.ttf
 npx gen-interface-jp subset --preset jis2 --text "𠮷" -o custom.ttf
 npx gen-interface-jp subset --input labels.txt -o labels.ttf
+printf '温度23℃' | npx gen-interface-jp subset --input - -o temperature.ttf
 ```
 
 クライアントは256コードポイントを超えると自動的にPOSTします。短文GETはURLに文字列が入り、
 Workersでキャッシュされます。POSTはキャッシュせず、応答に `private, no-store` を設定します。
+同じ文字の繰り返しが多い長文もPOSTの本文に入ります。
 非公開の文面には信頼できるサーバーか、後述のローカル生成を使ってください。
+
+公開してよいラベルの配列なら、`text: [...new Set(labels)].join("\n")` で重複するラベルをまとめられます。
+ラベル単位で扱うと、濁点などの結合文字の並びも保てます。区切りの改行を含めて256コードポイント以内に
+収まれば、GETだけを有効にしたWorkerでも使えます。
+
+HTTPエラーのときは `error.status` に数値のステータスが入り、サーバーが返した理由も
+`error.message` に含まれます。CLIはエラーや部分応答、TTFのヘッダー不正を検出した場合、
+既存の出力ファイルを保持します。
 
 ### 未収録文字の警告
 
@@ -95,7 +108,21 @@ const data = await subset({ text: "温度≒23℃" });
 // [gen-interface-jp] Missing characters in subset: "≒" (U+2252)
 ```
 
-同じ文字は一度だけ表示し、17種類以上なら先頭16種類と残りの数を表示します。
+未収録文字をプログラムで受け取るには `onMissing(missing, total)` を指定します。
+未収録文字があるときだけ、既定の警告に代わって1回呼ばれます。警告を抑えるには空の関数を渡します。
+
+```js
+const missing = [];
+const font = await subset({
+  text: "温度≒23℃",
+  onMissing(chars, total) {
+    missing.push(...chars);
+  },
+});
+```
+
+HTTP経由では、重複を除いた出現順の先頭16種類までと、未収録の総種類数 `total` を渡します。
+Node.jsで直接生成する場合は全種類を渡します。既定の警告には先頭16種類と残りの数を表示します。
 改行（CR、LF）とタブは無視します。プリセットは収録済みの文字で構成され、追加の `text` が検査対象です。
 欠けた文字があればビルドを止めたい場合は[オフライン検査](../README.ja.md#翻訳ファイルの収録文字チェック)を使います。
 
@@ -121,7 +148,17 @@ export function renderTitle(text, data) {
 ## 生成側の準備
 
 リポジトリのルートで、プロジェクト指定のPythonとNode.jsを使います。
-`dist/ttf/` に同じバージョンの16書体があれば `make font` は省略できます。
+同じバージョンのリリースZIPが手元にあれば、次のコマンドで静的16書体を配置し、
+後の `make font` を省略できます。`version` は `pyproject.toml` に合わせます。
+
+```sh
+version=0.9.0
+unzip "GenInterfaceJP-$version.zip"
+mkdir -p dist/ttf
+cp -R "GenInterfaceJP-$version/Gen Interface JP" "GenInterfaceJP-$version/Gen Interface JP Display" dist/ttf/
+```
+
+ソースからビルドする場合は次の手順で進めます。
 
 ```sh
 uv sync --frozen --extra dev
@@ -134,7 +171,7 @@ npm ci
 以降は `worker/` で実行します。フォントを作り直したら、ルートで再度
 `make worker-assets` を実行してください。
 
-短い見出し向けに、`jis1` と同じ4,397字を収録した小型の元フォントも準備します。
+短い見出し向けに、`jis1` と同じ4,511字を収録した小型の元フォントも準備します。
 必要な文字が重複を除いて256字以内で、すべてが小型版にあるときは、その書体から生成します。
 「𠮷」や第2水準の漢字などを含むときは自動で全収録版を使います。指定方法は共通です。
 
@@ -205,11 +242,13 @@ npx wrangler login
 | コマンド | 有効なリクエスト |
 | --- | --- |
 | `npm run deploy` | 短文GET |
-| `npm run deploy:presets` | 短文GETと、`jis1` または `jis2` 単独のGET |
+| `npm run deploy:presets` | 短文GETと、プリセットに収録文字の追加が不要なGET |
 | `npm run deploy -- --var LONG_SUBSETS:true` | 短文GET、プリセットの動的生成と文字追加、長文POST |
 
 事前生成版はデプロイ前に32個のTTFを `../dist/worker/assets/_presets/` に生成します。
-プリセットだけの指定なら、対応するTTFを配信します。追加テキストがある場合は動的生成が必要です。
+例えば `?preset=jis1&text=温度` は `?preset=jis1` と同じTTFを配信します。
+元フォントにもない文字はヘッダーで通知します。動的生成が必要なのは「𠮷」など、
+元フォントにあってプリセットにない文字を追加するときです。
 両方を有効にするには `npm run deploy:presets -- --var LONG_SUBSETS:true` を使います。
 長文のローカル検証には `npm run dev -- --var LONG_SUBSETS:true` を使います。
 外部に公開する場合は利用者の認証やレート制限を配備先で設定してください。

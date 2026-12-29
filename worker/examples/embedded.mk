@@ -1,9 +1,6 @@
 # Run on the build host. Only the TTF and its license go into the device image.
 # make -f worker/examples/embedded.mk SUBSET_ORIGIN=http://127.0.0.1:8787
 # make -f worker/examples/embedded.mk INPUT=labels.txt PRESET=jis2 OUTPUT=labels.ttf
-ifeq ($(origin SETS),command line)
-$(error Use PRESET=jis1 or PRESET=jis2, or PRESET= with INPUT= for custom text)
-endif
 
 SUBSET_ORIGIN ?=
 FAMILY ?= normal
@@ -26,9 +23,11 @@ subset:
 	fi; \
 	tmp=$$(mktemp "$$OUTPUT.tmp.XXXXXX"); \
 	trap 'rm -f "$$tmp" "$$tmp.headers"' EXIT; \
-	status=$$(curl -fsS --max-time 60 -D "$$tmp.headers" -o "$$tmp" -w '%{http_code} %{content_type}' "$$@" "$$url"); \
-	if [ "$$status" != '200 font/ttf' ] || [ ! -s "$$tmp" ]; then \
-	  echo "Expected a TTF, got $$status" >&2; exit 1; \
+	status=$$(curl -sS --max-time 60 -D "$$tmp.headers" -o "$$tmp" -w '%{http_code} %{content_type}' "$$@" "$$url"); \
+	if [ "$$status" != '200 font/ttf' ] || [ "$$(od -An -tx1 -N4 "$$tmp" | tr -d '[:space:]')" != 00010000 ]; then \
+	  echo "Expected a TTF, got HTTP $$status" >&2; \
+	  case "$$status" in *application/json*) head -c 1024 "$$tmp" >&2; echo >&2;; esac; \
+	  exit 1; \
 	fi; \
 	awk 'tolower($$1) == "x-subset-missing:" { codes = $$2 } \
 	     tolower($$1) == "x-subset-missing-count:" { n = $$2 + 0 } \

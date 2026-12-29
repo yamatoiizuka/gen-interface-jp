@@ -1,12 +1,18 @@
-import data from "./coverage.json" with { type: "json" };
 import { checkCharacters } from "./characters.mjs";
+import { presetError } from "./presets.mjs";
 
-// Defer allocation so consumers that only request subsets never build the set.
-let characters;
+export function coverageTable(data, preset) {
+  const error = presetError(preset);
+  if (error) throw new TypeError(error);
+  return new Set(preset ? data.presets[preset] : data.characters);
+}
 
-/** Check literal Unicode code points, counting repeated occurrences in the ratio. */
-export function check(text) {
-  if (typeof text !== "string") throw new TypeError("Expected a string to check.");
-  characters ??= new Set(data.characters);
-  return checkCharacters(text, characters);
+// Build only the lookup tables used by this process.
+export function createChecker(data) {
+  const tables = new Map();
+  return function check(text, { preset } = {}) {
+    if (typeof text !== "string") throw new TypeError("Expected a string to check.");
+    if (!tables.has(preset)) tables.set(preset, coverageTable(data, preset));
+    return checkCharacters(text, tables.get(preset));
+  };
 }

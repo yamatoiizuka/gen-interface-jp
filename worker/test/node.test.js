@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { subset, handleRequest } from "../src/node.js";
+import fonts from "../../dist/worker/fonts.json" with { type: "json" };
+import { fontCharacters } from "../src/check/ttf.mjs";
 import { subset as requestSubset } from "../src/client.js";
 
 test("the Node.js API works without HTTP, and the handler validates requests", async () => {
@@ -66,6 +68,7 @@ test("the CLI submits a UTF-8 file with one preset and keeps the last font on fa
   assert.equal(result.stderr.trim(), '[gen-interface-jp] Missing characters in subset: "≒" (U+2252)');
   const expected = await subset({ text, preset: "jis1" });
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
+  await assert.rejects(cli("--text", "😊"), { code: 1, stderr: /HTTP 422.*No supported characters/ });
   await assert.rejects(cli("--preset", "bogus"), /jis1 or jis2/);
   await assert.rejects(cli("--preset", "jis1", "--preset", "jis2"), /only once/);
   await assert.rejects(cli("--text", "a", "--input", input), /only one/);
@@ -97,7 +100,7 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   await assert.rejects(requestSubset({ origin, ...options, weight: 900 }), /404/);
   await assert.rejects(requestSubset({ origin }), /Supply text/);
   await assert.rejects(requestSubset({ origin, preset: ["jis1"] }), /jis1 or jis2/);
-  await assert.rejects(requestSubset({ origin, sets: ["jis1"], text: "𠮷" }), /Use preset/);
+  await assert.rejects(requestSubset({ origin: origin + "/fonts/api", text: "亜" }), /origin/);
 });
 
 test("a streamed body can split a code point and cannot bypass the byte limit", async () => {
@@ -115,4 +118,66 @@ test("a streamed body can split a code point and cannot bypass the byte limit", 
   assert.deepEqual(new Uint8Array(await split.arrayBuffer()), await subset({ text: "𠮷" }));
   const large = await request([new Uint8Array(512 * 1024), bytes]);
   assert.equal(large.status, 413);
+});
+
+test("HTTP errors keep the server's reason and invalid fonts never reach the caller", async t => {
+  const origin = "https://example.org";
+  const responses = [
+    Response.json({ error: "Dynamic presets are disabled on this server." }, { status: 403 }),
+    new Response("<html>proxy failure</html>", { status: 502 }),
+    new Response(null, { status: 204 }),
+    new Response("partial", { status: 206, headers: { "Content-Type": "font/ttf" } }),
+    ...["", "not a font", new Uint8Array([0, 1, 0, 0, 0, 1])].map(
+      body => new Response(body, { headers: { "Content-Type": "font/ttf" } })),
+  ];
+  t.mock.method(globalThis, "fetch", async () => responses.shift());
+  const request = () => requestSubset({ origin, preset: "jis1" });
+  await assert.rejects(request(), { status: 403, message: /403.*Dynamic presets are disabled/ });
+  await assert.rejects(request(), { status: 502, message: /HTTP 502$/ });
+  for (const { status } of [...responses]) await assert.rejects(request(), { status, message: /TTF/ });
+});
+
+test("onMissing replaces the warning and carries the total even if the HTTP header is capped", async t => {
+  const origin = await startServer(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const chars = Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0xf0000 + i));
+  const text = "亜" + chars.join("") + chars[0];
+  for (const generate of [subset, requestSubset]) {
+    const onMissing = t.mock.fn();
+    const options = { origin, onMissing };
+    const plain = await generate({ ...options, text: "亜" });
+    assert.equal(onMissing.mock.callCount(), 0);
+    assert.deepEqual(await generate({ ...options, text }), plain);
+    assert.deepEqual(onMissing.mock.calls.map(c => c.arguments), [[generate === subset ? chars : chars.slice(0, 16), 20]]);
+    await assert.rejects(generate({ origin, text, onMissing: true }), /onMissing/);
+  }
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("the offline checker reads BMP and supplementary cmaps of real TTFs", async () => {
+  const full = await readFile("../dist/worker/assets/_fonts/normal/400.ttf");
+  assert.deepEqual(fontCharacters(full), new Set(fonts.characters));
+  for (const [preset, chars] of Object.entries(fonts.presets)) {
+    assert.deepEqual(fontCharacters(await subset({ preset })), new Set(chars));
+  }
+  const extra = await subset({ text: "温度𠮷は\u3099" });
+  assert.deepEqual(fontCharacters(extra), new Set("温度𠮷は\u3099ば"));
+  assert.throws(() => fontCharacters(extra.subarray(0, extra.length / 2)), /TTF/);
+});
+
+test("the source CLI reads stdin, verifies the generated file and expands quoted globs", async t => {
+  const origin = await startServer(t);
+  const dir = await mkdtemp(join(tmpdir(), "gen-interface-jp-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = join(dir, "out.ttf");
+  const child = spawn(process.execPath, ["src/cli.js", "subset", "--origin", origin, "--input", "-", "-o", output]);
+  child.stdin.end("温度𠮷");
+  assert.equal((await once(child, "exit"))[0], 0);
+  const check = (...args) => promisify(execFile)(process.execPath, ["src/cli.js", "check", ...args]);
+  await writeFile(join(dir, "ja.json"), JSON.stringify({ title: "温度𠮷" }));
+  await check("--font", output, join(dir, "*.json"));
+  await assert.rejects(check("--preset", "jis1", join(dir, "*.json")), { code: 1, stderr: /U\+20BB7/ });
+  await check("--preset", "jis2", "--text", "弌");
+  await assert.rejects(check("--font", output, "--text", "弌"), { code: 1, stderr: /U\+5F0C/ });
+  await assert.rejects(check("--preset", "jis1", "--text", "弌"), { code: 1, stderr: /U\+5F0C/ });
 });

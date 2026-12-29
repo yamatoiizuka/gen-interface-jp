@@ -3,15 +3,57 @@
 import argparse
 import json
 import shutil
+import unicodedata
 from collections.abc import Iterable
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
+from webfont.build import jis_row_codepoints
+
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECK_SCRIPTS = ("check.mjs", "cli.mjs", "coverage.mjs", "characters.mjs")
+CHECK_SCRIPTS = ("check.mjs", "cli.mjs", "coverage.mjs", "characters.mjs", "presets.mjs", "ttf.mjs")
 CHECK_FILES = (*CHECK_SCRIPTS, "coverage.json")
+
+
+def character_presets(coverage: set[int], *, require_jis: bool = False) -> dict[str, str]:
+    """Build cumulative UI presets using the web fonts' JIS X 0208 mapping."""
+
+    def rows(start: int, end: int) -> set[int]:
+        return set().union(*(jis_row_codepoints(i) for i in range(start, end + 1)))
+
+    first, second = rows(16, 47), rows(48, 84)
+    if require_jis and (len(first) != 2965 or len(second) != 3390 or not (first | second) <= coverage):
+        raise SystemExit("Expected full coverage of JIS X 0208 level 1 and 2 kanji")
+
+    latin = {
+        c for c in coverage
+        if unicodedata.name(chr(c), "").startswith(("LATIN ", "FULLWIDTH LATIN "))
+    }
+    kana = set(range(0x3040, 0x3100)) | set(range(0x31F0, 0x3200)) | set(range(0xFF61, 0xFFA0))
+    symbols = rows(1, 2) | rows(8, 8)
+    if require_jis and (missing := symbols - coverage):
+        print("Presets omit unsupported symbols:", *(f"U+{c:04X}" for c in sorted(missing)))
+
+    # Include UI punctuation and spaces, excluding invisible formatting controls.
+    symbols |= {0xFF5E, 0x2122} | set(range(0xA0, 0x100)) | set(range(0x20A0, 0x20D0))
+    symbols |= {
+        cp for cp in range(0x2000, 0x2070)
+        if unicodedata.category(chr(cp))[0] in "PSZ"
+    }
+    common = (
+        kana | latin | symbols | set(range(32, 127))
+        | set(range(0x0300, 0x0370)) | set(range(0xFF10, 0xFF1A))
+    )
+
+    def characters(chars: set[int]) -> str:
+        # Keep NFC equivalents, e.g. ANGSTROM SIGN also needs Å.
+        chars &= coverage
+        nfc = {ord(c) for cp in chars for c in unicodedata.normalize("NFC", chr(cp))}
+        return "".join(map(chr, sorted(chars | (nfc & coverage))))
+
+    return {"jis1": characters(common | first), "jis2": characters(common | first | second)}
 
 
 def shared_characters(fonts: Iterable[Path]) -> str:
@@ -34,8 +76,9 @@ def write_checker(output: Path, characters: str) -> None:
     output.mkdir(parents=True, exist_ok=True)
     for name in CHECK_SCRIPTS:
         shutil.copyfile(ROOT / "worker" / "src" / "check" / name, output / name)
+    data = {"characters": characters, "presets": character_presets(set(map(ord, characters)))}
     (output / "coverage.json").write_text(
-        json.dumps({"characters": characters}, ensure_ascii=False) + "\n", encoding="utf-8"
+        json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 
 

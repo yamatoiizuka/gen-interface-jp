@@ -9,19 +9,22 @@ characters to a preset.
 
 | Preset | Coverage | Code points | Normal 400 |
 | --- | --- | ---: | ---: |
-| `jis1` | Kana, Latin, digits, symbols and the 2,965 JIS X 0208 level 1 kanji | 4,397 | 1,531,112 B |
-| `jis2` | All of `jis1` plus the 3,390 level 2 kanji | 7,787 | 2,869,320 B |
+| `jis1` | Kana, Latin, digits, symbols and the 2,965 JIS X 0208 level 1 kanji | 4,511 | 1,554,532 B |
+| `jis2` | All of `jis1` plus the 3,390 level 2 kanji | 7,901 | 2,892,740 B |
 
 These figures are for version 0.9.0. Both presets include hiragana, katakana,
 halfwidth kana, Latin letters, fullwidth and halfwidth digits and punctuation.
+This includes ～, —, –, •, €, ©, ®, ™, «, », ¡, ¿ and non-breaking space (U+00A0).
 The source font lacks ≒ (U+2252).
 
 You can [check translation files offline](../README.md#check-translation-files-offline).
-For embedded builds, generate the checker from the exact TTF you plan to ship.
+Use `check --preset jis1` for that preset, or `check --font device.ttf` for the
+exact TTF you plan to ship. Both work without Python.
 
 ## Use an existing API
 
-This draft has no default public endpoint. Set `SUBSET_ORIGIN` to your server's origin.
+The npm `subset` client is **experimental**. There is no default public endpoint.
+Set `SUBSET_ORIGIN` to the HTTP or HTTPS origin, without a path, query or fragment.
 The examples use a local service. To run your own, start with [server setup](#server-setup).
 
 ### Get a device font from the command line
@@ -79,11 +82,22 @@ Projects using npm can also use the CLI against the same service.
 npx gen-interface-jp subset --preset jis1 -o device.ttf
 npx gen-interface-jp subset --preset jis2 --text "𠮷" -o custom.ttf
 npx gen-interface-jp subset --input labels.txt -o labels.ttf
+printf '温度23℃' | npx gen-interface-jp subset --input - -o temperature.ttf
 ```
 
 The client automatically switches to POST above 256 code points. Short GETs
 place text in the URL and use the Workers cache. POST bypasses the cache and
-returns `private, no-store`. Use a trusted service or local generation for private text.
+returns `private, no-store`. Long input stays in the body even if most characters
+repeat. Use a trusted service or local generation for private text.
+
+For repeated public labels, `text: [...new Set(labels)].join("\n")` removes
+duplicate labels before sending them. Keeping each label intact preserves
+combining sequences. This works with a GET-only Worker when the result fits
+in 256 code points, including separators.
+
+On HTTP failure, the client throws an error with numeric `status`. The message
+includes the API's reason when available. The CLI leaves the existing file in
+place if it receives an error, partial response or invalid TTF header.
 
 ### Missing characters
 
@@ -96,7 +110,23 @@ const data = await subset({ text: "温度≒23℃" });
 // [gen-interface-jp] Missing characters in subset: "≒" (U+2252)
 ```
 
-The warning lists the first 16 distinct missing characters and counts any others.
+To handle missing characters yourself, pass `onMissing(missing, total)`.
+The callback replaces the default warning and runs only for missing input.
+An empty function suppresses the warning.
+
+```js
+const missing = [];
+const font = await subset({
+  text: "温度≒23℃",
+  onMissing(chars, total) {
+    missing.push(...chars);
+  },
+});
+```
+
+The HTTP callback and default warning show up to 16 distinct characters in
+input order. `total` counts all distinct missing characters. The in-process
+Node.js callback receives the full list.
 CR, LF and tabs are ignored. Presets already contain only supported characters.
 Use the [offline checker](../README.md#check-translation-files-offline) to fail CI on missing characters.
 
@@ -123,7 +153,17 @@ export function renderTitle(text, data) {
 ## Server setup
 
 From the repository root, use the project's pinned Python and Node.js versions.
-Skip `make font` if all 16 matching TTFs are already in `dist/ttf/`.
+If you have a matching release ZIP, replace `make font` below with these
+commands. Use the version in `pyproject.toml` and copy only the static faces.
+
+```sh
+version=0.9.0
+unzip "GenInterfaceJP-$version.zip"
+mkdir -p dist/ttf
+cp -R "GenInterfaceJP-$version/Gen Interface JP" "GenInterfaceJP-$version/Gen Interface JP Display" dist/ttf/
+```
+
+Otherwise build all 16 faces locally.
 
 ```sh
 uv sync --frozen --extra dev
@@ -136,7 +176,7 @@ npm ci
 Run the remaining commands in `worker/`. After rebuilding the fonts, run
 `make worker-assets` again from the root.
 
-The build also prepares a smaller source font covering the same 4,397 characters
+The build also prepares a smaller source font covering the same 4,511 characters
 as `jis1`. Up to 256 distinct characters use this source if every
 character is covered. A title with 𠮷 or a level 2 kanji automatically uses
 the full source. The API is the same in both cases.
@@ -212,13 +252,15 @@ npx wrangler login
 | Command | Accepted requests |
 | --- | --- |
 | `npm run deploy` | Short GETs |
-| `npm run deploy:presets` | Short GETs and GETs for either preset alone |
+| `npm run deploy:presets` | Short GETs and prebuilt presets, including text already covered |
 | `npm run deploy -- --var LONG_SUBSETS:true` | Short GETs, dynamic presets with optional extra text, and long POSTs |
 
 The preset command builds 32 TTFs under `../dist/worker/assets/_presets/` before deployment.
-Only preset requests without extra text use these assets. Run
-`npm run deploy:presets -- --var LONG_SUBSETS:true` to also allow extra text
-and long POSTs. Test long inputs locally with `npm run dev -- --var LONG_SUBSETS:true`.
+For example, `?preset=jis1&text=温度` streams the same file as `?preset=jis1`.
+Unsupported characters still appear in the diagnostic headers. Only supported
+characters outside the preset, such as 𠮷, require dynamic generation.
+Run `npm run deploy:presets -- --var LONG_SUBSETS:true` to also allow those
+additions and long POSTs. Test long inputs locally with `npm run dev -- --var LONG_SUBSETS:true`.
 Configure authentication and rate limiting at your ingress before exposing a
 large-input service publicly.
 

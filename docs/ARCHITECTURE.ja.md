@@ -523,12 +523,13 @@ dist/release/npm/
   サブセット経由が本道、自前ホスティングする場合も TTF→WOFF2 変換は
   fontTools / pyftsubset で容易。
 - **npm パッケージ** (`dist/release/npm/`) — webfont サブセット +
-  自動生成された `package.json` (name, version, files, OFL-1.1 license) と
+  自動生成された `package.json` (name, version, files, OFL-1.1 AND MIT) と
   `README.md`。通常の `all.css` / ウェイト別 CSS は npm install 後や
   セルフホスト向けに相対 WOFF2 URL を使う。`cdn/*.css` は jsDelivr
   直読み用に、バージョン固定の絶対 WOFF2 URL を使う。
   パッケージのルートから `check` と `subset` を型定義付きで公開する。
-  `check` はCLIとJSのどちらからもローカルで実行できる。
+  `check` はCLIとJSのどちらでも全収録文字またはプリセットを対象にローカルで実行できる。
+  CLIの `--font` は端末用TTFのUnicode cmap（形式4または12）を直接読む。
   `subset` は指定したAPIに接続し、元のTTF、Wasm、生成用の依存関係はサーバーに配置する。
 - **Webfont ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
   セルフホスト用に CSS と WOFF2 の構成をローカルに複製する。
@@ -691,11 +692,12 @@ export PYTHONPATH=src
 `worker/src/service.js` はオフライン検査と共通の処理で入力と元フォントの収録範囲を照合し、
 入力とNFC合成後の文字のうち、収録されている文字を保持する。
 `jis1` はかな・欧文・数字・記号にJIS第1水準の漢字を、`jis2` はさらに第2水準の漢字を加える。
-JISの区点変換はWebフォントと共通で、指定したプリセットに `text` の文字を追加できる。
+`src/release/coverage.py` はWebフォントと共通のJIS区点変換で検査用と生成用のプリセットを作る。
+指定したプリセットに `text` の文字を追加できる。
 Node版はローカルファイルを読み、Workers版はASSETS経由で読み込む。
-Workers版はバージョン、書体、プリセット名とソートした収録文字をキーにGETの結果をキャッシュする。
+Workers版はバージョン、書体、プリセット名と、プリセット外の収録文字をソートしたものをキーにGETの結果をキャッシュする。
 未収録文字のヘッダーはキャッシュの読み書き後にリクエストごとに付ける。
-長文のPOSTはキャッシュしない。事前生成版が有効で、プリセットだけの指定なら、
+長文のPOSTはキャッシュしない。事前生成版が有効で、プリセットに追加する収録文字がなければ、
 ASSETSからTTFを直接配信する。
 重複を除いて256字以内で全文字が小型版にあれば `_titles/` を、それ以外では `_fonts/` を使う。
 メモリ上のキャッシュは同じ書体の小型版と全収録版をパスで区別する。

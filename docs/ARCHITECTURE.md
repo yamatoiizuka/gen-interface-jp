@@ -553,12 +553,14 @@ Three downstream consumers, three outputs:
   flows through the npm subset package below; self-hosters can convert
   TTF→WOFF2 trivially with fontTools.
 - **npm package** (`dist/release/npm/`) — webfont subsets + a generated
-  `package.json` (name, version, files, OFL-1.1 license) and `README.md`.
+  `package.json` (name, version, files, OFL-1.1 AND MIT) and `README.md`.
   Plain `all.css` / per-weight CSS use relative WOFF2 URLs for npm
   installs and self-hosting. The `cdn/*.css` files use absolute,
   version-pinned jsDelivr WOFF2 URLs for direct CDN linking.
   The package root exports `check` and `subset` with TypeScript declarations.
-  The CLI and JS API use the same offline checker. Only `subset` needs an API origin.
+  The CLI and JS API check the full cmap or a preset offline. The CLI can also
+  read a device TTF's Unicode cmap (format 4 or 12). Only the experimental
+  HTTP client `subset` needs an API origin.
   TTF sources, Wasm and server dependencies stay on the API host.
 - **Webfont mirror** (`dist/release/webfonts/gen-interface-jp/`) —
   a local copy of the CSS and WOFF2 layout for self-hosting. The Pages
@@ -737,14 +739,15 @@ the web font slices and Pages.
 
 `worker/src/service.js` checks literal text against the staged cmap using the
 offline checker's logic. It retains supported input characters and their
-supported NFC forms. It can add the input to one preset. Both presets use the web
-font builder’s JIS X 0208 mapping. `jis1` includes kana, Latin, digits, symbols
+supported NFC forms. It can add the input to one preset. `src/release/coverage.py` builds both
+presets for the checker and server from the web font builder’s JIS X 0208 mapping. `jis1` includes kana, Latin, digits, symbols
 and level 1 kanji. `jis2` adds level 2 kanji to `jis1`. The Node adapter reads
 staged files. The Worker reads them through ASSETS. Only GET results are cached,
-keyed by version, family, weight, preset name and sorted supported characters.
+keyed by version, family, weight, preset name and sorted supported characters
+outside the selected preset.
 Missing character headers are attached per request after cache reads or writes.
 Long POST bodies bypass this cache. Optional prebuilt selections stream from
-ASSETS when a preset is requested without extra text.
+ASSETS whenever the request adds no supported characters to the preset.
 Selections of up to 256 distinct characters covered by the title source use
 that file. Other selections use `_fonts/`. The source path keys the in-memory
 cache so the two sources for the same face cannot collide.

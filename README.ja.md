@@ -161,8 +161,8 @@ fonts/gen-interface-jp/
 ## 翻訳ファイルの収録文字チェック
 
 製品に使うフォントと同じ版の `GenInterfaceJP-<version>-check.zip` を展開し、
-フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。検査には Node.js を使います
-（動作確認は Node.js 24）。npm、APIサーバー、フォント本体は不要です。
+フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。検査には Node.js 22.17 以上を使います
+（動作確認は Node.js 24）。npmとAPIサーバーは不要です。
 
 ```sh
 node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
@@ -182,16 +182,17 @@ locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
 - その他のファイルはUTF-8テキストとして行ごとに検査します。標準入力は `-`、JSONの標準入力は `--format json -` で指定します。
 - 改行（CR、LF）とタブを除き、入力の各コードポイントを照合します。異体字や組み合わせた文字の描画までは検証しません。
 
-**組み込み用に文字を絞った場合**は、端末に載せるTTFを使って検査用データを作ります。
-配布ZIPとnpm版の検査対象は、静的16書体と可変版に共通する全収録文字です。
-リポジトリで[開発環境](#quick-start)を用意したら、次のように実行します。
+既定では静的16書体と可変版に共通する全収録文字を検査します。
+**組み込み用に文字を絞った場合**は、端末と同じプリセットを指定します。
+文字を追加・削除している場合は、実際に載せるTTFを指定してください。
 
 ```sh
-PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
-node dist/check/check.mjs locales/*.json
+node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
+node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
 ```
 
-フォントを更新したら検査用データも作り直します。CIには生成した `dist/check/` だけをコピーできます。
+`--preset` はフォント本体なしで使えます。`--font` はTTFのUnicode cmap（形式4または12）を直接読みます。
+この2つは併用できません。シェルが展開しない `"locales/*.json"` もCLI側で展開します。
 
 ### npmから検査する
 
@@ -199,6 +200,7 @@ node dist/check/check.mjs locales/*.json
 
 ```sh
 npx --offline gen-interface-jp check locales/*.json
+npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
 ```
 
 ```js
@@ -206,6 +208,8 @@ import { check } from "gen-interface-jp";
 
 const { supported, missing, coverage } = check("温度≒23℃");
 // false, ["≒"], 5 / 6
+check("弌", { preset: "jis1" }).supported; // false
+check("弌", { preset: "jis2" }).supported; // true
 ```
 
 `missing` は未収録文字を出現順に重複なく返します。
@@ -216,9 +220,11 @@ const { supported, missing, coverage } = check("温度≒23℃");
 静的16書体から、`text` に指定した文字だけを収録したTTFを取得できます。
 一般的な日本語UIには `preset: "jis1"`（かな・欧文・数字・記号＋第1水準漢字）、
 第2水準漢字まで必要な場合は `preset: "jis2"` を使います。`text` で文字を追加できます。
-この機能を含む版では `import { subset } from "gen-interface-jp"` でサーバーに生成を依頼できます。
-一部が未収録のときは `subset()` が該当文字を警告し、収録文字で作ったTTFを返します。
-接続先は `SUBSET_ORIGIN` で指定します。[使い方とセルフホストの手順](worker/README.ja.md)に、
+npmの `subset()` は**試験提供中**で、既定の公開サーバーはありません。
+`SUBSET_ORIGIN` に接続先を設定し、`import { subset } from "gen-interface-jp"` で呼び出します。
+一部が未収録のときは1回だけ警告し、収録文字で作ったTTFを返します。
+`onMissing(missing, total)` を指定すると、警告を自分で処理できます。
+[使い方とセルフホストの手順](worker/README.ja.md)に、
 npmを使わずにcurlやMakeで組み込み用フォントを取得する例もあります。
 
 ## Development

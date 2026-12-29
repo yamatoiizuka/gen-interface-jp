@@ -14,14 +14,18 @@ export function attachMissing(response, missing) {
   return response;
 }
 
-export function warnMissing(missing, total = missing.length) {
+export function warnMissing(missing, onMissing, total = missing.length) {
   if (!missing.length) return;
+  if (onMissing) {
+    onMissing(missing, total);
+    return;
+  }
   const labels = missing.slice(0, limit).map(describeCharacter);
   const more = total > labels.length ? ` (+${total - labels.length} more)` : "";
   console.warn(`[gen-interface-jp] Missing characters in subset: ${labels.join(", ")}${more}`);
 }
 
-export function warnFromHeaders(headers) {
+export function warnFromHeaders(headers, onMissing) {
   const codes = headers.get(codesHeader);
   if (!codes) return;
   const missing = [];
@@ -31,5 +35,6 @@ export function warnFromHeaders(headers) {
     const cp = parseInt(match[1], 16);
     if (cp <= 0x10ffff) missing.push(String.fromCodePoint(cp));
   }
-  warnMissing(missing, Number(headers.get(countHeader)));
+  const count = Number(headers.get(countHeader));
+  warnMissing(missing, onMissing, Number.isSafeInteger(count) && count > missing.length ? count : missing.length);
 }

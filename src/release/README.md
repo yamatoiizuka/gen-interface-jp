@@ -63,18 +63,22 @@ make npm-pack NPM_CACHE=/tmp/gen-interface-jp-npm-cache
 
 The release build reads the Unicode cmap from all 17 full TTFs and fails if
 they disagree. The npm package and `GenInterfaceJP-<version>-check.zip`
-share the same checker and `coverage.json`. The standalone ZIP runs on Node.js
-without npm, network access, font files or a running subset service.
+share the same checker and `coverage.json`. The standalone ZIP runs on Node.js 22.17+
+without npm, network access or a running subset service. The full and preset
+tables come from the same code as the subset server.
 
 After extracting the archive, store its folder as `tools/gen-interface-jp`
 in the consuming project. Use the same release as the fonts you ship.
 
 ```sh
 node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
+node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
 ```
 
-For a custom TTF, use the repository's Python environment to prepare a
-checker for the exact file you ship. This can run as a separate build step.
+Use `--font` to check the shipped TTF directly (Unicode cmap format 4 or 12).
+If CI cannot access that file, you can still build and copy a standalone
+checker with a table specific to the device. Rebuild it when the TTF changes.
 
 ```sh
 PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
@@ -150,7 +154,6 @@ dist/release/npm/
   index.js
   check/                 # Offline checker, including coverage.json
   client.js
-  presets.js
   warnings.js
   client.d.ts
   cli.js

@@ -26,5 +26,6 @@ export function codePoint(ch) {
 }
 
 export function describeCharacter(ch) {
+  if (/[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(ch)) return codePoint(ch);
   return JSON.stringify(ch) + " (" + codePoint(ch) + ")";
 }

@@ -3,7 +3,6 @@
 import base64
 import json
 import shutil
-import unicodedata
 from pathlib import Path
 
 import uharfbuzz as hb
@@ -11,7 +10,7 @@ from fontTools.ttLib import TTFont
 
 from font.build import DIST_TTF, FAMILIES, ROOT, WEIGHTS
 from release.build import ofl_text, project_version
-from webfont.build import jis_row_codepoints
+from release.coverage import character_presets
 
 
 def subset_bytes(source: Path, text: str) -> bytes:
@@ -22,38 +21,6 @@ def subset_bytes(source: Path, text: str) -> bytes:
     selection.name_id_set.update([13, 14, 16, 17])
     selection.unicode_set.update(map(ord, text))
     return hb.subset(hb.Face(source.read_bytes()), selection).blob.data
-
-
-def character_presets(coverage: set[int]) -> dict[str, str]:
-    """Build cumulative UI presets using the web fonts' JIS X 0208 mapping."""
-
-    def rows(start: int, end: int) -> set[int]:
-        return set().union(*(jis_row_codepoints(i) for i in range(start, end + 1)))
-
-    first, second = rows(16, 47), rows(48, 84)
-    if len(first) != 2965 or len(second) != 3390 or not (first | second) <= coverage:
-        raise SystemExit("Expected full coverage of JIS X 0208 level 1 and 2 kanji")
-
-    latin = {
-        c for c in coverage
-        if unicodedata.name(chr(c), "").startswith(("LATIN ", "FULLWIDTH LATIN "))
-    }
-    kana = set(range(0x3040, 0x3100)) | set(range(0x31F0, 0x3200)) | set(range(0xFF61, 0xFFA0))
-    symbols = rows(1, 2) | rows(8, 8) | {0xA5}
-    if missing := symbols - coverage:
-        print("Presets omit unsupported symbols:", *(f"U+{c:04X}" for c in sorted(missing)))
-
-    common = (
-        kana | latin | symbols | set(range(32, 127))
-        | set(range(0x0300, 0x0370)) | set(range(0xFF10, 0xFF1A))
-    ) & coverage
-
-    def characters(chars: set[int]) -> str:
-        # Keep NFC equivalents, e.g. ANGSTROM SIGN also needs Å.
-        nfc = {ord(c) for cp in chars for c in unicodedata.normalize("NFC", chr(cp))}
-        return "".join(map(chr, sorted(chars | (nfc & coverage))))
-
-    return {"jis1": characters(common | first), "jis2": characters(common | first | second)}
 
 
 def main() -> None:
@@ -82,7 +49,7 @@ def main() -> None:
                 coverage = chars
             files[assets / "_fonts" / key / f"{weight}.ttf"] = source
 
-    presets = character_presets(coverage)
+    presets = character_presets(coverage, require_jis=True)
     for dest, source in files.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)

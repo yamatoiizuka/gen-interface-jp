@@ -6,10 +6,11 @@ export interface CoverageResult {
   coverage: number;
 }
 
-/** Check text locally against the complete release. CR, LF and tabs are ignored. */
-export function check(text: string): CoverageResult;
-
+/** UI characters and JIS level 1 kanji. jis2 also includes level 2 kanji. */
 export type Preset = "jis1" | "jis2";
+
+/** Check the full release or one UI preset offline. CR, LF and tabs are ignored. */
+export function check(text: string, options?: { preset?: Preset }): CoverageResult;
 
 export interface SubsetOptions {
   /** Origin of the API server. Defaults to SUBSET_ORIGIN in Node.js. */
@@ -20,8 +21,10 @@ export interface SubsetOptions {
   text?: string;
   /** Both include kana, Latin, digits and symbols. jis2 also includes all of jis1. */
   preset?: Preset;
+  /** Replaces console.warn. HTTP reports the first 16 distinct missing characters and the full count. */
+  onMissing?: (missing: string[], total: number) => void;
   signal?: AbortSignal;
 }
 
-/** Returns the TTF and warns once if the server reports missing text characters. */
+/** @experimental Requires a configured subset server. HTTP errors include a numeric status. */
 export function subset(options: SubsetOptions): Promise<Uint8Array>;

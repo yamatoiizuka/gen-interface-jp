@@ -26,7 +26,7 @@ test("both UI presets include kana, Latin, digits and symbols, and jis2 includes
   assert.deepEqual(Object.keys(fonts.presets).sort(), ["jis1", "jis2"]);
   const first = new Set(fonts.presets.jis1);
   const second = new Set(fonts.presets.jis2);
-  assert.equal(first.size, 4397);
+  assert.equal(first.size, 4511);
   assert.equal(second.size, first.size + 3390);
   for (const ch of first) assert.ok(second.has(ch));
   assert.ok(!first.has("弌"));
@@ -35,7 +35,7 @@ test("both UI presets include kana, Latin, digits and symbols, and jis2 includes
     const direct = await subset({ preset });
     const chars = characters(direct);
     assert.deepEqual(chars, new Set(text));
-    for (const ch of "あぱー゙パㇰｱﾞAzéＡ 09０９「」。！？¥%々亜漢字") assert.ok(chars.has(ch), ch);
+    for (const ch of "あぱー゙パㇰｱﾞAzéＡ 09０９「」。！？¥%々亜漢字～—–•€©®™«»¡¿\u00a0") assert.ok(chars.has(ch), ch);
     for (const ch of "𠮷≒") assert.ok(!chars.has(ch), ch);
     assert.deepEqual(direct, await subset({ text }));
     const res = await server.fetch(path + "?preset=" + preset);
@@ -53,8 +53,9 @@ test("GET adds text to a preset and caches each preset independently", async () 
   let mode;
   for (let i = 0; i < 20 && mode !== "hit"; i++) {
     await delay(10);
-    const next = await server.fetch(path + "?text=は\u3099𠮷𠮷&preset=jis1");
+    const next = await server.fetch(path + "?text=温度𠮷𠮷😊&preset=jis1");
     mode = next.headers.get("X-Subset");
+    assert.equal(next.headers.get("X-Subset-Missing"), "U+1F60A");
     assert.deepEqual(new Uint8Array(await next.arrayBuffer()), expected);
   }
   assert.equal(mode, "hit");
@@ -99,7 +100,21 @@ test("prebuilt mode serves both presets and never drops extra text", async () =>
     const res = await request("?preset=" + name);
     assert.equal(res.headers.get("X-Subset"), "preset");
     assert.equal(await res.text(), "/_presets/" + name + path);
+    const covered = await request("?preset=" + name + "&text=温度は\u3099～");
+    assert.equal(covered.headers.get("X-Subset"), "preset");
+    assert.equal(covered.headers.get("X-Subset-Missing"), null);
+    const missing = await request("?preset=" + name + "&text=温度≒");
+    assert.equal(missing.headers.get("X-Subset"), "preset");
+    assert.equal(missing.headers.get("X-Subset-Missing"), "U+2252");
+    assert.equal(await missing.text(), "/_presets/" + name + path);
   }
+  const post = await service.fetch(new Request("http://localhost" + path + "?preset=jis1", {
+    method: "POST", body: "温度≒".repeat(1000),
+  }), { allowLarge: true, readPreset: async file => file });
+  assert.equal(post.headers.get("X-Subset"), "preset");
+  assert.equal(post.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(post.headers.get("X-Subset-Missing"), "U+2252");
+  assert.equal(await post.text(), "/_presets/jis1" + path);
   assert.equal((await request("?preset=jis1&text=𠮷")).status, 403);
   assert.equal((await request("?preset=digits")).status, 400);
 });
@@ -108,10 +123,9 @@ test("invalid presets, ambiguous requests, invalid UTF-8 and large bodies fail e
   for (const preset of ["", "constructor", "jis3", ["jis1"], 1, null, "digits"]) {
     await assert.rejects(subset({ preset, text: "本" }), { status: 400 });
   }
-  await assert.rejects(subset({ sets: ["jis1"], text: "本" }), { status: 400 });
   for (const query of [
     "?preset=", "?preset=hiragana", "?preset=jis1,jis2", "?preset=jis1&preset=jis2",
-    "?preset=jis1&bad=1", "?sets=jis1&text=本",
+    "?preset=jis1&bad=1", "?bad=1&text=本",
   ]) {
     assert.equal((await server.fetch(path + query)).status, 400);
   }

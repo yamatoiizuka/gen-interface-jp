@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { presetHelp } from "./check/presets.mjs";
+import { readText, runCheck } from "./check/cli.mjs";
 import { subset } from "./client.js";
 
 const help = `Usage: gen-interface-jp check FILE...            Check local translations offline
        gen-interface-jp check --help             Show coverage options
        gen-interface-jp subset [options] --output font.ttf
 
-Subset options
+Subset options (experimental)
 
   --origin URL       API server (defaults to SUBSET_ORIGIN)
   --family NAME      normal (default) or display
   --weight NUMBER    100 to 800 by 100 (default 400)
   --text TEXT        Literal text
-  --input FILE       UTF-8 text file instead of --text
-  --preset NAME      jis1 or jis2 (includes jis1). Both include kana, Latin, digits and symbols.
+  --input FILE       UTF-8 text file or - for stdin
+  --preset NAME      ${presetHelp}
   --output FILE      Destination TTF
 
 Supply text, a preset, or both. The selection is sent to the configured server.`;
@@ -22,7 +24,6 @@ Supply text, a preset, or both. The selection is sent to the configured server.`
 async function main([command, ...args]) {
   if (command === "--help" || command === "-h") return console.log(help);
   if (command === "check") {
-    const { runCheck } = await import("./check/cli.mjs");
     process.exitCode = await runCheck(args);
     return;
   }
@@ -45,8 +46,7 @@ async function main([command, ...args]) {
   if (values.input !== undefined && values.text !== undefined) {
     throw new Error("Use only one of --text and --input.");
   }
-  const text = values.input === undefined ? values.text
-    : new TextDecoder("utf-8", { fatal: true }).decode(await readFile(values.input));
+  const text = values.input === undefined ? values.text : await readText(values.input);
   if (values.preset?.length > 1) throw new Error("Supply --preset only once.");
   const data = await subset({
     origin: values.origin,

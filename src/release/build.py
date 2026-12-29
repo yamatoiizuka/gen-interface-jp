@@ -288,11 +288,14 @@ from the same release.
 
 ## Check translations offline
 
-Run this from a project with the package installed. The check reads local
-data for all 16 static faces and the variable font. It needs no API server.
+Use Node.js 22.17+ with the package installed. The default check reads local
+data for all 16 static faces and the variable font. Choose a UI preset with
+`--preset` or check a specific TTF with `--font`. These checks run offline.
 
 ```sh
 npx --offline gen-interface-jp check locales/*.json labels.txt
+npx --offline gen-interface-jp check --preset jis1 "locales/*.json"
+npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
 ```
 
 Only string values count in JSON, including nested arrays and objects.
@@ -305,18 +308,21 @@ import {{ check }} from "gen-interface-jp";
 
 const result = check("温度≒23℃");
 // {{ supported: false, missing: ["≒"], coverage: 5 / 6 }}
+const ui = check("温度と湿度", {{ preset: "jis1" }});
 ```
 
 `missing` lists each missing character once in input order. `coverage`
 counts repeated code points and returns 1 for empty text. CR, LF and tabs are
-ignored. This is a literal Unicode cmap check on the full release. It cannot
-verify a custom subset, font fallback or shaping of a sequence.
+ignored. The checker compares literal code points. It cannot verify fallback
+or shaping. `--font` reads Unicode cmap format 4 or 12 directly from the TTF.
 
-## Dynamic TTF subsets
+## Dynamic TTF subsets (experimental)
 
 The [subset server](https://github.com/yamatoiizuka/gen-interface-jp/blob/main/worker/README.md)
 holds the source fonts and runs HarfBuzz. Choose a self-hosted Node.js server
-or a Cloudflare Worker. Set `SUBSET_ORIGIN` to its URL or pass `origin` explicitly.
+or a Cloudflare Worker. There is no default public endpoint. Set `SUBSET_ORIGIN`
+or pass `origin` explicitly, for example `http://127.0.0.1:8787` without a path.
+For HTTP errors, read `error.status` and the server's reason in `error.message`.
 
 ```js
 import {{ subset }} from "{NPM_PACKAGE_NAME}";
@@ -331,6 +337,10 @@ If the server reports missing characters in `text`, `subset()` warns once
 with `console.warn` and returns the available glyphs. The CLI writes
 the warning to stderr. Use the offline check to fail CI on missing characters.
 
+To handle missing characters yourself, pass `onMissing(missing, total)`.
+It replaces the warning and receives the first 16 distinct missing characters
+and their total count. Pass `onMissing: () => {{}}` to silence the warning.
+
 ```sh
 export SUBSET_ORIGIN=http://127.0.0.1:8787
 npx {NPM_PACKAGE_NAME} subset --text "日本語のOGP画像" --family display --weight 700 -o title.ttf
@@ -340,6 +350,8 @@ npx {NPM_PACKAGE_NAME} subset --preset jis1 -o ui.ttf
 Choose `preset: "jis1"` for kana, Latin, digits, symbols and JIS X 0208
 level 1 kanji. `preset: "jis2"` includes all of `jis1` and level 2 kanji.
 Add individual characters with `text`, or supply only the text you need.
+A server with prebuilt presets can return the same TTF when all supported
+characters in `text` already belong to the preset.
 
 ```js
 const ui = await subset({{ preset: "jis1" }});
@@ -348,7 +360,7 @@ const labels = await subset({{ text: "温度：℃0123456789" }});
 ```
 
 For a UTF-8 file use
-`--input labels.txt` instead of `--text`. Up to 256 code points use GET and
+`--input labels.txt` or pipe stdin to `--input -`. Up to 256 code points use GET and
 appear in the URL. Longer text uses POST (512 KiB maximum). Presets
 and POST require support on the server. Send private text only to a trusted service.
 
@@ -412,7 +424,7 @@ def write_npm_package(out_dir: Path, version: str, repository: str, characters: 
     write_checker(out_dir / "check", characters)
     shutil.copyfile(Path(__file__).with_name("index.js"), out_dir / "index.js")
     # The API host owns the TTFs and Wasm.
-    client_files = ["client.js", "client.d.ts", "cli.js", "presets.js", "warnings.js"]
+    client_files = ["client.js", "client.d.ts", "cli.js", "warnings.js"]
     for name in client_files:
         shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
     shutil.copyfile(ROOT_PATH / "LICENSE", out_dir / "LICENSE")
@@ -442,7 +454,9 @@ def write_npm_package(out_dir: Path, version: str, repository: str, characters: 
             "url": f"git+https://github.com/{repository}.git",
         },
         "homepage": f"https://github.com/{repository}",
-        "license": "OFL-1.1",
+        "license": "(OFL-1.1 AND MIT)",
+        "engines": {"node": ">=22.17.0"},
+        "sideEffects": ["**/*.css"],
     }
     (out_dir / "package.json").write_text(
         json.dumps(package, ensure_ascii=False, indent=2) + "\n",

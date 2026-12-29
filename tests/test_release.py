@@ -130,15 +130,15 @@ def test_checker_archive_has_exactly_the_npm_coverage_and_no_fonts(release_input
     release.build_release(args)
     root = "GenInterfaceJP-1.2.3-check"
     with ZipFile(args.output / "github" / f"{root}.zip") as bundle:
-        assert set(bundle.namelist()) == {
-            f"{root}/{name}" for name in (
-                "coverage.json", "coverage.mjs", "characters.mjs", "cli.mjs", "check.mjs", "LICENSE", "OFL.txt"
-            )
+        files = {
+            "coverage.json", "coverage.mjs", "characters.mjs", "presets.mjs", "ttf.mjs", "cli.mjs", "check.mjs"
         }
-        for name in ("coverage.json", "coverage.mjs", "characters.mjs", "cli.mjs", "check.mjs"):
+        assert set(bundle.namelist()) == {f"{root}/{name}" for name in files | {"LICENSE", "OFL.txt"}}
+        for name in files:
             assert bundle.read(f"{root}/{name}") == (args.output / "npm/check" / name).read_bytes()
         data = json.loads(bundle.read(f"{root}/coverage.json"))
         assert list(map(ord, data["characters"])) == sorted(synthetic_ttf.getBestCmap())
+        assert data["presets"] == {"jis1": "A─、あア・一", "jis2": "A─、あア・一"}
 
 
 def test_checker_rejects_a_different_repertoire(release_inputs, synthetic_ttf):
@@ -184,6 +184,15 @@ def test_offline_translation_check(release_inputs, tmp_path):
         assert node(*command, "--format", "json", "-", stdin=b'{"x":"A"}').returncode == 0
         assert node(*command, "--text", "A").returncode == 0
         assert node(*command, "--text", "≒").returncode == 1
+        assert node(*command, "--preset", "jis1", "ok*.json").returncode == 0
+        assert node(*command, "--preset", "jis2", "--text", "𠮷").returncode == 1
+        assert node(*command, "--preset", "jis3", "--text", "A").returncode == 2
+        assert node(*command, "--preset", "jis1", "--font", release.VARIABLE_TTF, "ok.json").returncode == 2
+        assert node(*command, "--font", release.VARIABLE_TTF, "--text", "あ〰").returncode == 0
+        assert node(*command, "--preset", "jis1", "--text", "あ〰").returncode == 1
+        assert node(*command, "--font", "ui.txt", "ok.json").returncode == 2
+        assert node(*command, "missing*.json").returncode == 2
+        assert node(*command, "--text", "\u200b").stderr == b"--text: missing U+200B\n"
         assert node(*command).returncode == 2
         assert node(*command, "missing.json", "bad.json").returncode == 2
         assert node(*command, "-", stdin=b"\xff").returncode == 2
@@ -195,6 +204,8 @@ def test_offline_translation_check(release_inputs, tmp_path):
         assert.equal(typeof subset, "function");
         assert.deepEqual(check("Aあ😊😊≒"), { supported: false, missing: ["😊", "≒"], coverage: 2/5 });
         assert.deepEqual(check("\\r\\n\\t"), { supported: true, missing: [], coverage: 1 });
+        assert.deepEqual(check("あ〰", { preset: "jis1" }), { supported: false, missing: ["〰"], coverage: 0.5 });
+        assert.throws(() => check("亜", { preset: "constructor" }), TypeError);
         assert.throws(() => check(null), TypeError);
     """)
     assert api.returncode == 0, api.stderr.decode()
@@ -315,7 +326,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert package["types"] == "./client.d.ts"
     assert package["bin"] == {"gen-interface-jp": "./cli.js"}
     assert not package.get("dependencies")
-    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "presets.js", "warnings.js", "LICENSE"):
+    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "warnings.js", "LICENSE"):
         assert name in package["files"]
         assert (out_dir / name).is_file()
     assert (out_dir / "cli.js").read_text().startswith("#!/usr/bin/env node")
@@ -338,7 +349,8 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert 'import { subset } from "gen-interface-jp"' in readme
     assert "npx gen-interface-jp subset --preset jis1" in readme
     assert 'preset: "jis2"' in readme
-    assert "--sets" not in readme
+    assert "check --font device.ttf" in readme
+    assert "check --preset jis1" in readme
     entries = readme.split("## Entry Points", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in entries.splitlines() if line.startswith("| `")]
     assert [row.split("`")[1] for row in rows] == [
@@ -354,6 +366,6 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     # listing per slice) — kept locally for inspection but excluded
     # from the published npm tarball to keep downloads lean.
     assert "nam" not in package["files"]
-    # OFL-1.1 license is part of the published metadata that npm and
-    # license scanners surface to consumers.
-    assert package["license"] == "OFL-1.1"
+    assert package["license"] == "(OFL-1.1 AND MIT)"
+    assert package["engines"]["node"] == ">=22.17.0"
+    assert package["sideEffects"] == ["**/*.css"]

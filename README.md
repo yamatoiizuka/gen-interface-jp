@@ -168,7 +168,7 @@ We keep `all.css` and `cdn/all.css` available for existing sites.
 
 Extract `GenInterfaceJP-<version>-check.zip` for the same release as your fonts.
 Keep its folder as `tools/gen-interface-jp` in your project. The checker runs on
-Node.js (tested on 24) without npm, an API server or the font files.
+Node.js 22.17+ (tested on 24) without npm or an API server.
 
 ```sh
 node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
@@ -189,16 +189,18 @@ malformed UTF-8 or invalid JSON.
 - Other files are UTF-8 text with line numbers. Use `-` for stdin or `--format json -` for JSON on stdin.
 - It compares literal Unicode code points, ignoring CR, LF and tabs. It does not test shaping or variation sequences.
 
-**For an embedded subset**, build a checker from the exact TTF shipped on the
-device. The release ZIP and npm checker cover the complete character set shared
-by all 16 static faces and the variable font. After [setting up the repository](#quick-start), run
+By default, the checker uses the character set shared by the 16 static faces and
+the variable font. **For embedded devices**, select the same preset as your
+firmware, or check the actual TTF if you added or removed characters.
 
 ```sh
-PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
-node dist/check/check.mjs locales/*.json
+node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
+node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
 ```
 
-Copy the resulting `dist/check/` directory to CI. Regenerate it whenever the device font changes.
+The preset check needs no font files. `--font` reads the Unicode cmap (format 4
+or 12) directly from the TTF. Use one option per invocation. Quoted globs work
+even when the shell leaves them unexpanded.
 
 ### Check through npm
 
@@ -206,6 +208,7 @@ With a version that includes this feature installed, use the CLI or the synchron
 
 ```sh
 npx --offline gen-interface-jp check locales/*.json
+npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
 ```
 
 ```js
@@ -213,6 +216,8 @@ import { check } from "gen-interface-jp";
 
 const { supported, missing, coverage } = check("温度≒23℃");
 // false, ["≒"], 5 / 6
+check("弌", { preset: "jis1" }).supported; // false
+check("弌", { preset: "jis2" }).supported; // true
 ```
 
 `missing` lists each missing character once in input order. `coverage` is the
@@ -223,9 +228,10 @@ fraction of covered code points, counting repetitions. Empty input returns `1`.
 Request a TTF from any of the 16 static faces with `text` alone or choose a preset.
 `preset: "jis1"` includes kana, Latin, digits, symbols and level 1 kanji.
 `preset: "jis2"` adds level 2 kanji to `jis1`. Use `text` to add more characters.
-In versions with this client, use `import { subset } from "gen-interface-jp"`
-and set `SUBSET_ORIGIN` to the server's origin. For partial coverage, `subset()`
-warns about the missing characters and returns the available glyphs as a TTF.
+The **experimental** npm client has no default public endpoint. Use
+`import { subset } from "gen-interface-jp"` and set `SUBSET_ORIGIN` to your
+server's origin. For partial coverage, `subset()` warns once and returns the
+available glyphs as a TTF. Pass `onMissing(missing, total)` to handle the warning yourself.
 See the [API guide](worker/README.md)
 for curl, Make, self-hosting and Cloudflare Workers examples.
 
