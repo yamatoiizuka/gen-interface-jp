@@ -163,20 +163,14 @@ function CssRule({
         ) : null}
       </CodeLine>
       {axes && (
-        <>
-          <CodeLine className="webfont__code-line--indent-2">
-            <Tok type="prop">font-optical-sizing</Tok>
-            <Tok type="punct">: </Tok><Tok type="value">none</Tok><Tok type="punct">;</Tok>
-          </CodeLine>
-          <CodeLine className="webfont__code-line--indent-2">
-            <Tok type="prop">font-variation-settings</Tok>
-            <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
-            <Tok type="value" hl="weight">{String(axes.opsz)}</Tok>
-            <Tok type="punct">, </Tok><Tok type="string">{'"PNWD"'}</Tok>{" "}
-            <Tok type="value" hl="weight">{String(axes.pnwd)}</Tok>
-            <Tok type="punct">;</Tok>
-          </CodeLine>
-        </>
+        <CodeLine className="webfont__code-line--indent-2">
+          <Tok type="prop">font-variation-settings</Tok>
+          <Tok type="punct">: </Tok><Tok type="string">{'"opsz"'}</Tok>{" "}
+          <Tok type="value" hl="weight">{String(axes.opsz)}</Tok>
+          <Tok type="punct">, </Tok><Tok type="string">{'"PNWD"'}</Tok>{" "}
+          <Tok type="value" hl="weight">{String(axes.pnwd)}</Tok>
+          <Tok type="punct">;</Tok>
+        </CodeLine>
       )}
       <CodeLine>
         <Tok type="punct">{"}"}</Tok>
