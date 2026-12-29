@@ -22,5 +22,5 @@ export interface SubsetOptions {
   signal?: AbortSignal;
 }
 
-/** Request a static TTF from the selected subset server. */
+/** Returns the TTF and warns once if the server reports missing text characters. */
 export function subset(options: SubsetOptions): Promise<Uint8Array>;

@@ -79,6 +79,21 @@ The client automatically switches to POST above 256 code points. Short GETs
 place text in the URL and use the Workers cache. POST bypasses the cache and
 returns `private, no-store`. Use a trusted service or local generation for private text.
 
+### Missing characters
+
+The generator automatically checks `text` against the source font using the same
+rules as `check()`. With partial coverage, `subset()` returns the TTF and calls
+`console.warn` once. The CLI reports the warning on stderr, saves the font and exits successfully.
+
+```js
+const data = await subset({ text: "温度≒23℃" });
+// [gen-interface-jp] Missing characters in subset: "≒" (U+2252)
+```
+
+The warning lists the first 16 distinct missing characters and counts any others.
+CR, LF and tabs are ignored. Named sets already contain only supported characters.
+Use the [offline checker](../README.md#check-translation-files-offline) to fail CI on missing characters.
+
 ### Render an Open Graph image
 
 Use the HTTP example's `data` or call `await subset({ family: "display", weight: 700, text })`
@@ -242,9 +257,13 @@ curl -f -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
 
 Supply at least one of `text` and `sets`. Unknown sets, duplicate parameters
 and malformed UTF-8 bodies return 400. Unknown faces return 404, oversized input
-413, invalid content types 415, and entirely unsupported characters 422.
+413, invalid content types 415, and text with no supported characters and no sets 422.
 Disabled dynamic sets return 403 and disabled POSTs return 405. Mixed input
 retains supported characters. Provide a fallback for missing glyphs such as emoji.
+
+Partial responses carry `X-Subset-Missing` (up to 16 distinct codes such as `U+2252,U+1F60A`)
+and `X-Subset-Missing-Count` (the total distinct count). Use `curl -D -` to see them.
+The npm client and Make example need a server that sends these headers.
 
 ## Tests and timing
 

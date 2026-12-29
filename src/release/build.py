@@ -327,6 +327,9 @@ const font = await subset({{
 ```
 
 The result is a TTF as a `Uint8Array`. The CLI uses the same server.
+If the server reports missing characters in `text`, `subset()` warns once
+with `console.warn` and returns the available glyphs. The CLI writes
+the warning to stderr. Use the offline check to fail CI on missing characters.
 
 ```sh
 export SUBSET_ORIGIN=http://127.0.0.1:8787
@@ -399,7 +402,7 @@ def write_npm_package(out_dir: Path, version: str, repository: str, characters: 
     write_checker(out_dir / "check", characters)
     shutil.copyfile(Path(__file__).with_name("index.js"), out_dir / "index.js")
     # The API host owns the TTFs and Wasm.
-    client_files = ["client.js", "client.d.ts", "cli.js"]
+    client_files = ["client.js", "client.d.ts", "cli.js", "warnings.js"]
     for name in client_files:
         shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
     shutil.copyfile(ROOT_PATH / "LICENSE", out_dir / "LICENSE")

@@ -735,11 +735,13 @@ OFL and a character manifest in `dist/worker/`. It also stages a smaller source
 per face in `_titles/` using the `jis1-ui` coverage. This is independent of npm,
 the web font slices and Pages.
 
-`worker/src/service.js` validates requests and retains both the input and its
-NFC form. It unions this selection with named sets from the manifest. JIS level 1
+`worker/src/service.js` checks literal text against the staged cmap using the
+offline checker's logic. It retains supported input characters and their
+supported NFC forms. It unions this selection with named sets from the manifest. JIS level 1
 and 2 use the web font builder’s JIS X 0208 mapping. The Node adapter reads
 staged files. The Worker reads them through ASSETS. Only GET results are cached,
-keyed by version, family, weight, sorted set names and sorted text characters.
+keyed by version, family, weight, sorted set names and sorted supported characters.
+Missing character headers are attached per request after cache reads or writes.
 Long POST bodies bypass this cache. Optional prebuilt selections stream from
 ASSETS when the requested sets match exactly and no text is added.
 Selections of up to 256 distinct characters covered by the title source use

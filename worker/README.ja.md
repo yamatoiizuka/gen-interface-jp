@@ -80,6 +80,21 @@ npx gen-interface-jp subset --sets digits --input labels.txt -o labels.ttf
 Workersでキャッシュされます。POSTはキャッシュせず、応答に `private, no-store` を設定します。
 非公開の文面には信頼できるサーバーか、後述のローカル生成を使ってください。
 
+### 未収録文字の警告
+
+`subset()` は生成時に `text` を元フォントの収録文字と照合します。別途 `check()` を呼ぶ必要はありません。
+一部が未収録なら、収録されている文字でTTFを作り、1回だけ `console.warn` で通知します。
+npmのCLIは標準エラーに警告を表示し、TTFを保存して正常終了します。
+
+```js
+const data = await subset({ text: "温度≒23℃" });
+// [gen-interface-jp] Missing characters in subset: "≒" (U+2252)
+```
+
+同じ文字は一度だけ表示し、17種類以上なら先頭16種類と残りの数を表示します。
+改行（CR、LF）とタブは無視します。文字セットは収録済みの文字で構成され、追加の `text` が検査対象です。
+欠けた文字があればビルドを止めたい場合は[オフライン検査](../README.ja.md#翻訳ファイルの収録文字チェック)を使います。
+
 ### OGP生成で使う
 
 上の例の `data` または `subset({ family: "display", weight: 700, text })` の戻り値を `ImageResponse` の `fonts` に渡します。
@@ -234,9 +249,13 @@ curl -f -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
 ```
 
 `text` または `sets` の少なくとも一方を指定します。未知のセット、重複パラメータ、無効なUTF-8本文は400、
-無効な書体は404、容量超過は413、POSTの形式違いは415、全文字が未収録の場合は422です。
+無効な書体は404、容量超過は413、POSTの形式違いは415、セットの指定がなく全文字が未収録なら422です。
 無効化された動的セットは403、無効化されたPOSTは405です。一部が未収録の場合、収録文字だけを返します。
 絵文字などは描画側でフォールバックしてください。
+
+未収録文字があるTTFの応答には `X-Subset-Missing`（例 `U+2252,U+1F60A`、最大16種類）と
+`X-Subset-Missing-Count`（重複を除いた総数）が付きます。`curl` では `-D -` でヘッダーを表示できます。
+npm版とMakeの例はこのヘッダーを使うため、サーバーも警告対応版に更新してください。
 
 ## 検証と計測
 

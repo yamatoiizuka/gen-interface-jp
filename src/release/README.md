@@ -150,6 +150,7 @@ dist/release/npm/
   index.js
   check/                 # Offline checker, including coverage.json
   client.js
+  warnings.js
   client.d.ts
   cli.js
   LICENSE

@@ -21,9 +21,12 @@ subset:
 	  set -- -H 'Content-Type: text/plain; charset=utf-8' --data-binary "@$$INPUT"; \
 	fi; \
 	tmp=$$(mktemp "$$OUTPUT.tmp.XXXXXX"); \
-	trap 'rm -f "$$tmp"' EXIT; \
-	status=$$(curl -fsS --max-time 60 -o "$$tmp" -w '%{http_code} %{content_type}' "$$@" "$$url"); \
+	trap 'rm -f "$$tmp" "$$tmp.headers"' EXIT; \
+	status=$$(curl -fsS --max-time 60 -D "$$tmp.headers" -o "$$tmp" -w '%{http_code} %{content_type}' "$$@" "$$url"); \
 	if [ "$$status" != '200 font/ttf' ] || [ ! -s "$$tmp" ]; then \
 	  echo "Expected a TTF, got $$status" >&2; exit 1; \
 	fi; \
+	awk 'tolower($$1) == "x-subset-missing:" { codes = $$2 } \
+	     tolower($$1) == "x-subset-missing-count:" { n = $$2 + 0 } \
+	     END { if (codes) { sub(/\r$$/, "", codes); print "Warning: missing characters (" n "): " codes } }' "$$tmp.headers" >&2; \
 	mv "$$tmp" "$$OUTPUT"

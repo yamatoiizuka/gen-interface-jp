@@ -132,10 +132,10 @@ def test_checker_archive_has_exactly_the_npm_coverage_and_no_fonts(release_input
     with ZipFile(args.output / "github" / f"{root}.zip") as bundle:
         assert set(bundle.namelist()) == {
             f"{root}/{name}" for name in (
-                "coverage.json", "coverage.mjs", "cli.mjs", "check.mjs", "LICENSE", "OFL.txt"
+                "coverage.json", "coverage.mjs", "characters.mjs", "cli.mjs", "check.mjs", "LICENSE", "OFL.txt"
             )
         }
-        for name in ("coverage.json", "coverage.mjs", "cli.mjs", "check.mjs"):
+        for name in ("coverage.json", "coverage.mjs", "characters.mjs", "cli.mjs", "check.mjs"):
             assert bundle.read(f"{root}/{name}") == (args.output / "npm/check" / name).read_bytes()
         data = json.loads(bundle.read(f"{root}/coverage.json"))
         assert list(map(ord, data["characters"])) == sorted(synthetic_ttf.getBestCmap())
@@ -315,7 +315,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert package["types"] == "./client.d.ts"
     assert package["bin"] == {"gen-interface-jp": "./cli.js"}
     assert not package.get("dependencies")
-    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "LICENSE"):
+    for name in ("index.js", "client.js", "client.d.ts", "cli.js", "warnings.js", "LICENSE"):
         assert name in package["files"]
         assert (out_dir / name).is_file()
     assert (out_dir / "cli.js").read_text().startswith("#!/usr/bin/env node")

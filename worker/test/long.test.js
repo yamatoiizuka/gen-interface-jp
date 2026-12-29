@@ -83,6 +83,18 @@ test("long text can supplement a named set without using a shared cache", async 
   assert.match(options.headers.get("Access-Control-Allow-Methods"), /POST/);
 });
 
+test("POST with sets reports distinct missing code points with bounded headers", async () => {
+  const text = Array.from({ length: 300 }, (_, i) => String.fromCodePoint(0xf0000 + i)).join("");
+  const res = await post(text.repeat(3) + "\r\n\t", "?sets=digits");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("X-Subset-Missing-Count"), "300");
+  const codes = res.headers.get("X-Subset-Missing").split(",");
+  assert.equal(codes.length, 16);
+  assert.equal(codes[0], "U+F0000");
+  assert.equal(codes[15], "U+F000F");
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), await subset({ sets: ["digits"] }));
+});
+
 test("prebuilt-only mode serves exact selections and never drops extra text", async () => {
   const file = new URL(import.meta.resolve("harfbuzzjs/dist/harfbuzz-subset.wasm"));
   const service = createService(await WebAssembly.compile(await readFile(file)));

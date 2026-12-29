@@ -1,4 +1,6 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
+import { checkCharacters } from "./check/characters.mjs";
+import { attachMissing, missingHeaders, warnMissing } from "./warnings.js";
 import { presets } from "./presets.js";
 import { createSubsetter, sourcePath } from "./subset.js";
 
@@ -8,7 +10,7 @@ const route = /^\/(normal|display)\/[1-8]00\.ttf$/;
 const maxBody = 512 * 1024;
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Expose-Headers": "X-Subset, X-Font-Version",
+  "Access-Control-Expose-Headers": `X-Subset, X-Font-Version, ${missingHeaders}`,
 };
 
 class InputError extends Error {
@@ -33,16 +35,18 @@ function selection(text = "", sets = []) {
       throw new InputError(400, `Choose sets from: ${Object.keys(fonts.sets).join(", ")}.`);
     }
   }
-  // Preserve literal and composed forms, e.g. は + U+3099 and ば.
-  const chars = new Set(text);
+  // Check only the literal input. Extra NFC forms (e.g. は + U+3099 → ば)
+  // may be useful for shaping but are not characters the caller requested.
+  const chars = new Set();
+  const { missing } = checkCharacters(text, coverage, chars);
   const composed = text.normalize("NFC");
   if (composed !== text) {
-    for (const ch of composed) chars.add(ch);
+    for (const ch of composed) if (coverage.has(ch)) chars.add(ch);
   }
-  if (!sets.length && ![...chars].some(ch => coverage.has(ch))) {
+  if (!sets.length && !chars.size) {
     throw new InputError(422, "No supported characters in text.");
   }
-  return { chars, names: [...new Set(sets)].sort() };
+  return { chars, missing, names: [...new Set(sets)].sort() };
 }
 
 async function readText(request) {
@@ -138,7 +142,7 @@ export function createService(module) {
       if (cached) {
         const response = new Response(cached.body, cached);
         response.headers.set("X-Subset", "hit");
-        return response;
+        return attachMissing(response, input.missing);
       }
     }
     const { bytes, resident } = await generate(path, input, read);
@@ -148,14 +152,18 @@ export function createService(module) {
         console.warn("Failed to cache subset");
       }));
     }
-    return response;
+    // Different requests may share the same TTF. Cache only the font,
+    // then attach this request's diagnostics to the caller's response.
+    return attachMissing(response, input.missing);
   }
 
   return {
     async subset({ family = "normal", weight = 400, text, sets }, read) {
       const path = `/${family}/${weight}.ttf`;
       checkPath(path);
-      const { bytes } = await generate(path, selection(text, sets), read);
+      const input = selection(text, sets);
+      const { bytes } = await generate(path, input, read);
+      warnMissing(input.missing);
       return bytes;
     },
 

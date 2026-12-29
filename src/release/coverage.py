@@ -10,7 +10,7 @@ from fontTools.ttLib import TTFont
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECK_SCRIPTS = ("check.mjs", "cli.mjs", "coverage.mjs")
+CHECK_SCRIPTS = ("check.mjs", "cli.mjs", "coverage.mjs", "characters.mjs")
 CHECK_FILES = (*CHECK_SCRIPTS, "coverage.json")
 
 

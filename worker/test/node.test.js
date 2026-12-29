@@ -31,6 +31,23 @@ async function startServer(t) {
   return origin;
 }
 
+test("local and HTTP subset warn once on partial coverage and keep the TTF", async t => {
+  const origin = await startServer(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const plain = await subset({ text: "温度23℃𠮷" });
+  const message = '[gen-interface-jp] Missing characters in subset: "≒" (U+2252), "😊" (U+1F60A)';
+  for (const generate of [subset, options => requestSubset({ origin, ...options })]) {
+    warn.mock.resetCalls();
+    assert.deepEqual(await generate({ text: "温度23℃𠮷\r\n\t" }), plain);
+    assert.equal(warn.mock.callCount(), 0);
+    const data = await generate({ text: "温度≒23℃𠮷😊≒😊" });
+    assert.deepEqual(data, plain);
+    assert.deepEqual(warn.mock.calls.map(c => c.arguments), [[message]]);
+    await assert.rejects(generate({ text: "😊" }), /422|No supported characters/);
+    assert.equal(warn.mock.callCount(), 1);
+  }
+});
+
 test("the CLI submits a UTF-8 file with sets and keeps the last font on failure", async t => {
   const dir = await mkdtemp(join(tmpdir(), "gen-interface-jp-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -42,7 +59,11 @@ test("the CLI submits a UTF-8 file with sets and keeps the last font on failure"
   const cli = (...args) => promisify(execFile)(process.execPath, [
     "src/cli.js", "subset", "--origin", origin, "-o", output, ...args,
   ]);
-  await cli("--input", input, "--sets", "digits,latin");
+  assert.equal((await cli("--input", input, "--sets", "digits,latin")).stderr, "");
+  await writeFile(input, text + "≒≒");
+  const result = await cli("--input", input, "--sets", "digits,latin");
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr.trim(), '[gen-interface-jp] Missing characters in subset: "≒" (U+2252)');
   const expected = await subset({ text, sets: ["digits", "latin"] });
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
   await assert.rejects(cli("--sets", "bogus"), /400/);

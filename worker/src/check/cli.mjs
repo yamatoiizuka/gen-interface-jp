@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { buffer } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { check } from "./coverage.mjs";
+import { describeCharacter } from "./characters.mjs";
 
 function* strings(value, path = "$") {
   if (typeof value === "string") {
@@ -17,10 +18,7 @@ function* strings(value, path = "$") {
 function report(location, text) {
   const { missing } = check(text);
   if (!missing.length) return false;
-  const labels = missing.map(ch => {
-    const code = ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
-    return JSON.stringify(ch) + " (U+" + code + ")";
-  });
+  const labels = missing.map(describeCharacter);
   console.error(location + ": missing " + labels.join(", "));
   return true;
 }

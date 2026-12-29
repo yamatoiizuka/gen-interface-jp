@@ -1,3 +1,5 @@
+import { warnFromHeaders } from "./warnings.js";
+
 /** Generate a TTF on a self-hosted server or Cloudflare Worker. */
 export async function subset({ origin, family = "normal", weight = 400, text = "", sets = [], signal } = {}) {
   origin ??= typeof process !== "undefined" ? process.env?.SUBSET_ORIGIN : undefined;
@@ -20,5 +22,7 @@ export async function subset({ origin, family = "normal", weight = 400, text = "
   if (!response.ok || response.headers.get("content-type") !== "font/ttf") {
     throw new Error(`Expected a TTF from the subset API (HTTP ${response.status})`);
   }
-  return new Uint8Array(await response.arrayBuffer());
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  warnFromHeaders(response.headers);
+  return bytes;
 }

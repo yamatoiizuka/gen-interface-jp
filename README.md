@@ -222,7 +222,9 @@ fraction of covered code points, counting repetitions. Empty input returns `1`.
 
 Request a TTF from any of the 16 static faces using text, named character sets or both.
 In versions with this client, use `import { subset } from "gen-interface-jp"`
-and set `SUBSET_ORIGIN` to the server's origin. See the [API guide](worker/README.md)
+and set `SUBSET_ORIGIN` to the server's origin. For partial coverage, `subset()`
+warns about the missing characters and returns the available glyphs as a TTF.
+See the [API guide](worker/README.md)
 for curl, Make, self-hosting and Cloudflare Workers examples.
 
 ## Development

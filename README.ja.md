@@ -215,6 +215,7 @@ const { supported, missing, coverage } = check("温度≒23℃");
 
 テキストや文字セットを指定して、静的16書体からTTFを取得できます。
 この機能を含む版では `import { subset } from "gen-interface-jp"` でサーバーに生成を依頼できます。
+一部が未収録のときは `subset()` が該当文字を警告し、収録文字で作ったTTFを返します。
 接続先は `SUBSET_ORIGIN` で指定します。[使い方とセルフホストの手順](worker/README.ja.md)に、
 npmを使わずにcurlやMakeで組み込み用フォントを取得する例もあります。
 

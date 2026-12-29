@@ -114,6 +114,31 @@ test("cache keys ignore text order and duplicates, but keep family and weight", 
   assert.deepEqual(bold, mixed);
 });
 
+test("cached font bytes never carry another request's missing characters", async () => {
+  const path = "/display/500.ttf";
+  const first = await request(path, "気温≒≒😊");
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("X-Subset-Missing"), "U+2252,U+1F60A");
+  assert.equal(first.headers.get("X-Subset-Missing-Count"), "2");
+  assert.match(first.headers.get("Access-Control-Expose-Headers"), /X-Subset-Missing, X-Subset-Missing-Count/);
+  const bytes = await first.arrayBuffer();
+  let mode;
+  for (let i = 0; i < 20 && mode !== "hit"; i++) {
+    await delay(10);
+    const clean = await request(path, "気温");
+    mode = clean.headers.get("X-Subset");
+    assert.equal(clean.headers.get("X-Subset-Missing"), null);
+    assert.equal(clean.headers.get("X-Subset-Missing-Count"), null);
+    assert.deepEqual(await clean.arrayBuffer(), bytes);
+  }
+  assert.equal(mode, "hit");
+  const other = await request(path, "気温✔");
+  assert.equal(other.headers.get("X-Subset"), "hit");
+  assert.equal(other.headers.get("X-Subset-Missing"), "U+2714");
+  assert.equal(other.headers.get("X-Subset-Missing-Count"), "1");
+  assert.deepEqual(await other.arrayBuffer(), bytes);
+});
+
 test("invalid requests never expose a full font", async () => {
   const path = "/normal/400.ttf";
   for (const [url, status] of [
