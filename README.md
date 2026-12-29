@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 Gen Interface JP is a typeface designed for digital interfaces that aims to harmonize Latin script with Japanese. Blending [Inter](https://github.com/rsms/inter) with [Noto Sans JP](https://github.com/notofonts/noto-cjk), it ensures consistent readability across multiple languages.
 
-[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)
+[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts) · [Check Characters](#check-translation-files-offline) · [Subset TTF](#ttf-subsets-for-open-graph-images-and-embedded-uis)
 
 ## Overview
 
@@ -225,16 +225,47 @@ fraction of covered code points, counting repetitions. Empty input returns `1`.
 
 ## TTF subsets for Open Graph images and embedded UIs
 
-Request a TTF from any of the 16 static faces. For a small font, pass just the
-characters you need in `text`. For a Japanese UI, choose one preset.
-`preset: "jis1"` includes kana, Latin, digits, symbols and JIS level 1 kanji.
-`preset: "jis2"` adds level 2 kanji to `jis1`. Use `text` to add characters to either preset.
-The **experimental** npm client has no default public endpoint. Use
-`import { subset } from "gen-interface-jp"` and set `SUBSET_ORIGIN` to your
-server's origin. For partial coverage, `subset()` warns once and returns the
-available glyphs as a TTF. Pass `onMissing(missing, total)` to handle the warning yourself.
-See the [API guide](worker/README.md)
-for curl, Make, self-hosting and Cloudflare Workers examples.
+Build a TTF with just the characters you need from any of the 16 static faces.
+Use it for Open Graph image titles or for devices with limited storage.
+
+**There is no public server. You run the generator yourself.**
+Clone this repository, then generate in Node.js directly or start the bundled
+server on your machine or on Cloudflare Workers. After the
+[server setup](worker/README.md#server-setup), request a TTF as follows.
+
+```sh
+export SUBSET_ORIGIN=http://127.0.0.1:8787
+curl -fG "$SUBSET_ORIGIN/display/700.ttf" --data-urlencode 'text=日本語のOGP画像' -o title.ttf
+curl -f "$SUBSET_ORIGIN/normal/400.ttf?preset=jis1" -o device.ttf
+```
+
+For a small font, pass just the characters you need in `text`. For a complete
+Japanese UI, choose one preset. Use `text` to add characters to either preset.
+
+| `preset` | Coverage | Code points |
+| --- | --- | ---: |
+| `jis1` | Kana, Latin, digits, symbols and JIS level 1 kanji | 4,511 |
+| `jis2` | All of `jis1` plus JIS level 2 kanji | 7,901 |
+
+### Call it through npm
+
+The npm `subset()` is an **experimental** client for a server you run.
+The package does not generate TTFs by itself. Set `SUBSET_ORIGIN` or pass `origin`.
+
+```js
+import { subset } from "gen-interface-jp";
+
+const title = await subset({ family: "display", weight: 700, text: "日本語のOGP画像" });
+const ui = await subset({ preset: "jis1" });
+```
+
+The result is a TTF as a `Uint8Array`. For partial coverage, `subset()` warns
+once and returns the available glyphs. Pass `onMissing(missing, total)` to
+handle the warning yourself.
+
+See the [subset API guide](worker/README.md) for direct generation in Node.js
+without a server, Make and Open Graph examples, Cloudflare Workers deployment
+and the HTTP contract.
 
 ## Development
 

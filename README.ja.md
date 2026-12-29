@@ -4,7 +4,7 @@
 
 Gen Interface JP は、デジタルインターフェースのために設計された、欧文と和文の調和を目指す書体です。明快な UI 用書体である [Inter](https://github.com/rsms/inter) に [Noto Sans JP](https://github.com/notofonts/noto-cjk) の和文グリフを合わせ、多言語環境で一貫した読みやすさを実現します。
 
-[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts)
+[Download TTF](https://github.com/yamatoiizuka/gen-interface-jp/releases/latest) · [Use Web Fonts](#web-fonts) · [Check Characters](#翻訳ファイルの収録文字チェック) · [Subset TTF](#ogp画像と組み込み向けのttfサブセット)
 
 ## Overview
 
@@ -215,17 +215,47 @@ check("弌", { preset: "jis2" }).supported; // true
 `missing` は未収録文字を出現順に重複なく返します。
 `coverage` は繰り返しを含む検査対象のうち、収録されている文字の割合です。対象が空なら `1` を返します。
 
-## OGP画像・組み込み向けのTTFサブセット
+## OGP画像と組み込み向けのTTFサブセット
 
-静的16書体からTTFを取得できます。ファイルを小さくするには、必要な文字だけを `text` に指定します。
-一般的な日本語UIには `preset: "jis1"`（かな・欧文・数字・記号＋JIS第1水準漢字）、
-第2水準漢字まで必要な場合は `preset: "jis2"` を使います。どちらにも `text` で文字を追加できます。
-npmの `subset()` は**試験提供中**で、既定の公開サーバーはありません。
-`SUBSET_ORIGIN` に接続先を設定し、`import { subset } from "gen-interface-jp"` で呼び出します。
-一部が未収録のときは1回だけ警告し、収録文字で作ったTTFを返します。
+静的16書体から、必要な文字だけを収録したTTFを作れます。OGP画像の見出しや、
+容量の限られた組み込み機器の表示に向いています。
+
+**公開サーバーはありません。生成は自分の環境で動かします。**
+このリポジトリをcloneし、Node.jsで直接生成するか、同梱のサーバーを手元のマシンや
+Cloudflare Workersで起動します。[準備の手順](worker/README.ja.md#生成側の準備)に沿って
+サーバーを起動すると、次のようにTTFを取得できます。
+
+```sh
+export SUBSET_ORIGIN=http://127.0.0.1:8787
+curl -fG "$SUBSET_ORIGIN/display/700.ttf" --data-urlencode 'text=日本語のOGP画像' -o title.ttf
+curl -f "$SUBSET_ORIGIN/normal/400.ttf?preset=jis1" -o device.ttf
+```
+
+ファイルを小さくするには、必要な文字だけを `text` に指定します。
+日本語UI一式が必要なら、次のプリセットを1つ選びます。どちらにも `text` で文字を追加できます。
+
+| `preset` | 収録範囲 | 文字数 |
+| --- | --- | ---: |
+| `jis1` | かな・欧文・数字・記号＋JIS第1水準漢字 | 4,511 |
+| `jis2` | `jis1` の全収録文字＋JIS第2水準漢字 | 7,901 |
+
+### npmから呼び出す
+
+npmの `subset()` は、自分で起動したサーバーに接続するクライアントです（**試験提供中**）。
+パッケージ単体ではTTFを生成しません。接続先は `SUBSET_ORIGIN` か `origin` で指定します。
+
+```js
+import { subset } from "gen-interface-jp";
+
+const title = await subset({ family: "display", weight: 700, text: "日本語のOGP画像" });
+const ui = await subset({ preset: "jis1" });
+```
+
+戻り値はTTFの `Uint8Array` です。一部が未収録のときは1回だけ警告し、収録文字で作ったTTFを返します。
 `onMissing(missing, total)` を指定すると、警告を自分で処理できます。
-[使い方とセルフホストの手順](worker/README.ja.md)に、
-npmを使わずにcurlやMakeで組み込み用フォントを取得する例もあります。
+
+[サブセットAPIのガイド](worker/README.ja.md)に、サーバーを使わないNode.jsでの直接生成、
+MakeやOGP生成の例、Cloudflare Workersへの配備手順、HTTP仕様があります。
 
 ## Development
 
