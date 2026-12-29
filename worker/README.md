@@ -17,7 +17,7 @@ halfwidth kana, Latin letters, ASCII and fullwidth digits, spaces and punctuatio
 They also include ¥, ～, —, –, •, €, ©, ®, ™, «, », ¡, ¿ and non-breaking space (U+00A0).
 The source font lacks ≒ (U+2252).
 
-You can [check translation files offline](../README.md#check-translation-files-offline).
+You can [check translation files offline](#check-translation-files-offline).
 Use `check --preset jis1` for that preset, or `check --font device.ttf` for the
 exact TTF you plan to ship. Both work without Python.
 
@@ -129,7 +129,7 @@ The HTTP callback and default warning show up to 16 distinct characters in
 input order. `total` counts all distinct missing characters. The in-process
 Node.js callback receives the full list.
 CR, LF and tabs are ignored. Presets already contain only supported characters.
-Use the [offline checker](../README.md#check-translation-files-offline) to fail CI on missing characters.
+Use the [offline checker](#check-translation-files-offline) to fail CI on missing characters.
 
 ### Render an Open Graph image
 
@@ -299,6 +299,65 @@ retains supported characters. Provide a fallback for missing glyphs such as emoj
 Partial responses carry `X-Subset-Missing` (up to 16 distinct codes such as `U+2252,U+1F60A`)
 and `X-Subset-Missing-Count` (the total distinct count). Use `curl -D -` to see them.
 The npm client and Make example need a server that sends these headers.
+
+## Check translation files offline
+
+Extract `GenInterfaceJP-<version>-check.zip` for the same release as your fonts.
+Keep its folder as `tools/gen-interface-jp` in your project. The checker runs on
+Node.js 22.17+ (tested on 24) without npm or an API server.
+
+```sh
+node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+```
+
+For example, if `locales/ja.json` contains `{"status":{"temperature":"温度≒23℃"}}`,
+the checker reports the following on stderr.
+
+```text
+locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
+```
+
+Run the command before your build in CI. It exits with `0` for complete coverage,
+`1` for missing characters or `2` for invalid input such as unreadable files,
+malformed UTF-8 or invalid JSON.
+
+- For `.json` files, it checks string values, including nested objects and arrays, and skips keys.
+- Other files are UTF-8 text with line numbers. Use `-` for stdin or `--format json -` for JSON on stdin.
+- It compares literal Unicode code points, ignoring CR, LF and tabs. It does not test shaping or variation sequences.
+
+By default, the checker uses the character set shared by the 16 static faces and
+the variable font. **For embedded devices**, select the same preset as your
+firmware, or check the actual TTF if you added or removed characters.
+
+```sh
+node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
+node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
+```
+
+The preset check needs no font files. `--font` reads the Unicode cmap (format 4
+or 12) directly from the TTF. Use one option per invocation. Quoted globs work
+even when the shell leaves them unexpanded.
+
+### Check through npm
+
+With a version that includes this feature installed, use the CLI or the synchronous JavaScript API.
+
+```sh
+npx --offline gen-interface-jp check locales/*.json
+npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
+```
+
+```js
+import { check } from "gen-interface-jp";
+
+const { supported, missing, coverage } = check("温度≒23℃");
+// false, ["≒"], 5 / 6
+check("弌", { preset: "jis1" }).supported; // false
+check("弌", { preset: "jis2" }).supported; // true
+```
+
+`missing` lists each missing character once in input order. `coverage` is the
+fraction of covered code points, counting repetitions. Empty input returns `1`.
 
 ## Tests and timing
 

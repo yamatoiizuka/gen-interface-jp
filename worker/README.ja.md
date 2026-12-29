@@ -15,7 +15,7 @@ NormalとDisplayの静的版16書体から、必要なグリフを収録したTT
 半角・全角数字、空白、句読点に加え、`¥ ～ — – • € © ® ™ « » ¡ ¿` と改行しない空白（U+00A0）を含みます。
 「≒」(U+2252) は元フォントに未収録です。
 
-翻訳ファイルの[収録文字チェック](../README.ja.md#翻訳ファイルの収録文字チェック)はオフラインで実行できます。
+翻訳ファイルの[収録文字チェック](#翻訳ファイルの収録文字チェック)はオフラインで実行できます。
 `check --preset jis1` でプリセットを、`check --font device.ttf` で実際の端末用TTFを検査できます。
 どちらもPythonは不要です。
 
@@ -125,7 +125,7 @@ const font = await subset({
 HTTP経由では、重複を除いた出現順の先頭16種類までと、未収録の総種類数 `total` を渡します。
 Node.jsで直接生成する場合は全種類を渡します。既定の警告には先頭16種類と残りの数を表示します。
 改行（CR、LF）とタブは無視します。プリセットは収録済みの文字で構成され、追加の `text` が検査対象です。
-欠けた文字があればビルドを止めたい場合は[オフライン検査](../README.ja.md#翻訳ファイルの収録文字チェック)を使います。
+欠けた文字があればビルドを止めたい場合は[オフライン検査](#翻訳ファイルの収録文字チェック)を使います。
 
 ### OGP生成で使う
 
@@ -287,6 +287,63 @@ curl -f -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt \
 未収録文字があるTTFの応答には `X-Subset-Missing`（例 `U+2252,U+1F60A`、最大16種類）と
 `X-Subset-Missing-Count`（重複を除いた総数）が付きます。`curl` では `-D -` でヘッダーを表示できます。
 npm版とMakeの例はこのヘッダーを使うため、サーバーも警告対応版に更新してください。
+
+## 翻訳ファイルの収録文字チェック
+
+製品に使うフォントと同じ版の `GenInterfaceJP-<version>-check.zip` を展開し、
+フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。検査には Node.js 22.17 以上を使います
+（動作確認は Node.js 24）。npmとAPIサーバーは不要です。
+
+```sh
+node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+```
+
+例えば `locales/ja.json` に `{"status":{"temperature":"温度≒23℃"}}` がある場合、
+未収録文字を標準エラー出力に表示します。
+
+```text
+locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
+```
+
+このコマンドをCIのビルド前に実行します。終了コードは、全文字収録なら `0`、未収録文字があれば `1`、
+ファイルの読み込み失敗、不正なUTF-8やJSONなどの入力エラーは `2` です。
+
+- `.json` は入れ子や配列内の文字列値を検査します。キー名は対象外です。
+- その他のファイルはUTF-8テキストとして行ごとに検査します。標準入力は `-`、JSONの標準入力は `--format json -` で指定します。
+- 改行（CR、LF）とタブを除き、入力の各コードポイントを照合します。異体字や組み合わせた文字の描画までは検証しません。
+
+既定では静的16書体と可変版に共通する全収録文字を検査します。
+**組み込み用に文字を絞った場合**は、端末と同じプリセットを指定します。
+文字を追加・削除している場合は、実際に載せるTTFを指定してください。
+
+```sh
+node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
+node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
+```
+
+`--preset` はフォント本体なしで使えます。`--font` はTTFのUnicode cmap（形式4または12）を直接読みます。
+この2つは併用できません。シェルが展開しない `"locales/*.json"` もCLI側で展開します。
+
+### npmから検査する
+
+この機能を含む版をインストール済みなら、同じ検査を次のコマンドで実行できます。
+
+```sh
+npx --offline gen-interface-jp check locales/*.json
+npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
+```
+
+```js
+import { check } from "gen-interface-jp";
+
+const { supported, missing, coverage } = check("温度≒23℃");
+// false, ["≒"], 5 / 6
+check("弌", { preset: "jis1" }).supported; // false
+check("弌", { preset: "jis2" }).supported; // true
+```
+
+`missing` は未収録文字を出現順に重複なく返します。
+`coverage` は繰り返しを含む検査対象のうち、収録されている文字の割合です。対象が空なら `1` を返します。
 
 ## 検証と計測
 

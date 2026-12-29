@@ -164,108 +164,15 @@ For static fonts, replace `400` in either filename with any of the
 
 We keep `all.css` and `cdn/all.css` available for existing sites.
 
-## Check translation files offline
+## TTF subsets and character checks
 
-Extract `GenInterfaceJP-<version>-check.zip` for the same release as your fonts.
-Keep its folder as `tools/gen-interface-jp` in your project. The checker runs on
-Node.js 22.17+ (tested on 24) without npm or an API server.
+Two tools support Open Graph images and embedded devices.
 
-```sh
-node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
-```
+- **TTF subsets**: build a TTF with just the characters you need from any of the 16 static faces.
+- **Character checks**: find characters the font lacks in translation files and labels, offline.
 
-For example, if `locales/ja.json` contains `{"status":{"temperature":"温度≒23℃"}}`,
-the checker reports the following on stderr.
-
-```text
-locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
-```
-
-Run the command before your build in CI. It exits with `0` for complete coverage,
-`1` for missing characters or `2` for invalid input such as unreadable files,
-malformed UTF-8 or invalid JSON.
-
-- For `.json` files, it checks string values, including nested objects and arrays, and skips keys.
-- Other files are UTF-8 text with line numbers. Use `-` for stdin or `--format json -` for JSON on stdin.
-- It compares literal Unicode code points, ignoring CR, LF and tabs. It does not test shaping or variation sequences.
-
-By default, the checker uses the character set shared by the 16 static faces and
-the variable font. **For embedded devices**, select the same preset as your
-firmware, or check the actual TTF if you added or removed characters.
-
-```sh
-node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
-node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
-```
-
-The preset check needs no font files. `--font` reads the Unicode cmap (format 4
-or 12) directly from the TTF. Use one option per invocation. Quoted globs work
-even when the shell leaves them unexpanded.
-
-### Check through npm
-
-With a version that includes this feature installed, use the CLI or the synchronous JavaScript API.
-
-```sh
-npx --offline gen-interface-jp check locales/*.json
-npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
-```
-
-```js
-import { check } from "gen-interface-jp";
-
-const { supported, missing, coverage } = check("温度≒23℃");
-// false, ["≒"], 5 / 6
-check("弌", { preset: "jis1" }).supported; // false
-check("弌", { preset: "jis2" }).supported; // true
-```
-
-`missing` lists each missing character once in input order. `coverage` is the
-fraction of covered code points, counting repetitions. Empty input returns `1`.
-
-## TTF subsets for Open Graph images and embedded UIs
-
-Build a TTF with just the characters you need from any of the 16 static faces.
-Use it for Open Graph image titles or for devices with limited storage.
-
-**There is no public server. You run the generator yourself.**
-Clone this repository, then generate in Node.js directly or start the bundled
-server on your machine or on Cloudflare Workers. After the
-[server setup](worker/README.md#server-setup), request a TTF as follows.
-
-```sh
-export SUBSET_ORIGIN=http://127.0.0.1:8787
-curl -fG "$SUBSET_ORIGIN/display/700.ttf" --data-urlencode 'text=日本語のOGP画像' -o title.ttf
-curl -f "$SUBSET_ORIGIN/normal/400.ttf?preset=jis1" -o device.ttf
-```
-
-For a small font, pass just the characters you need in `text`. For a complete
-Japanese UI, choose one preset. Use `text` to add characters to either preset.
-
-| `preset` | Coverage | Code points |
-| --- | --- | ---: |
-| `jis1` | Kana, Latin, digits, symbols and JIS level 1 kanji | 4,511 |
-| `jis2` | All of `jis1` plus JIS level 2 kanji | 7,901 |
-
-### Call it through npm
-
-The npm `subset()` is an **experimental** client for a server you run.
-The package does not generate TTFs by itself. Set `SUBSET_ORIGIN` or pass `origin`.
-
-```js
-import { subset } from "gen-interface-jp";
-
-const title = await subset({ family: "display", weight: 700, text: "日本語のOGP画像" });
-const ui = await subset({ preset: "jis1" });
-```
-
-The result is a TTF as a `Uint8Array`. For partial coverage, `subset()` warns
-once and returns the available glyphs. Pass `onMissing(missing, total)` to
-handle the warning yourself.
-
-See the [subset API guide](worker/README.md) for direct generation in Node.js
-without a server, Make and Open Graph examples, Cloudflare Workers deployment
-and the HTTP contract.
+Subsetting has no public server. Clone this repository and run it yourself.
+See the [subset and check guide](worker/README.md) for usage.
 
 ## Development
 

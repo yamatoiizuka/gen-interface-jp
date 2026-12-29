@@ -158,104 +158,15 @@ fonts/gen-interface-jp/
 
 `all.css` と `cdn/all.css` は既存サイトとの互換性のために提供しています。
 
-## 翻訳ファイルの収録文字チェック
+## TTFサブセットと収録文字チェック
 
-製品に使うフォントと同じ版の `GenInterfaceJP-<version>-check.zip` を展開し、
-フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。検査には Node.js 22.17 以上を使います
-（動作確認は Node.js 24）。npmとAPIサーバーは不要です。
+OGP画像や組み込み機器向けに、2つのツールがあります。
 
-```sh
-node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
-```
+- **TTFサブセット**: 静的16書体から、必要な文字だけを収録したTTFを生成します。
+- **収録文字チェック**: 翻訳ファイルやラベルに未収録の文字がないかを、オフラインで検査します。
 
-例えば `locales/ja.json` に `{"status":{"temperature":"温度≒23℃"}}` がある場合、
-未収録文字を標準エラー出力に表示します。
-
-```text
-locales/ja.json:$["status"]["temperature"]: missing "≒" (U+2252)
-```
-
-このコマンドをCIのビルド前に実行します。終了コードは、全文字収録なら `0`、未収録文字があれば `1`、
-ファイルの読み込み失敗、不正なUTF-8やJSONなどの入力エラーは `2` です。
-
-- `.json` は入れ子や配列内の文字列値を検査します。キー名は対象外です。
-- その他のファイルはUTF-8テキストとして行ごとに検査します。標準入力は `-`、JSONの標準入力は `--format json -` で指定します。
-- 改行（CR、LF）とタブを除き、入力の各コードポイントを照合します。異体字や組み合わせた文字の描画までは検証しません。
-
-既定では静的16書体と可変版に共通する全収録文字を検査します。
-**組み込み用に文字を絞った場合**は、端末と同じプリセットを指定します。
-文字を追加・削除している場合は、実際に載せるTTFを指定してください。
-
-```sh
-node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
-node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
-```
-
-`--preset` はフォント本体なしで使えます。`--font` はTTFのUnicode cmap（形式4または12）を直接読みます。
-この2つは併用できません。シェルが展開しない `"locales/*.json"` もCLI側で展開します。
-
-### npmから検査する
-
-この機能を含む版をインストール済みなら、同じ検査を次のコマンドで実行できます。
-
-```sh
-npx --offline gen-interface-jp check locales/*.json
-npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
-```
-
-```js
-import { check } from "gen-interface-jp";
-
-const { supported, missing, coverage } = check("温度≒23℃");
-// false, ["≒"], 5 / 6
-check("弌", { preset: "jis1" }).supported; // false
-check("弌", { preset: "jis2" }).supported; // true
-```
-
-`missing` は未収録文字を出現順に重複なく返します。
-`coverage` は繰り返しを含む検査対象のうち、収録されている文字の割合です。対象が空なら `1` を返します。
-
-## OGP画像と組み込み向けのTTFサブセット
-
-静的16書体から、必要な文字だけを収録したTTFを作れます。OGP画像の見出しや、
-容量の限られた組み込み機器の表示に向いています。
-
-**公開サーバーはありません。生成は自分の環境で動かします。**
-このリポジトリをcloneし、Node.jsで直接生成するか、同梱のサーバーを手元のマシンや
-Cloudflare Workersで起動します。[準備の手順](worker/README.ja.md#生成側の準備)に沿って
-サーバーを起動すると、次のようにTTFを取得できます。
-
-```sh
-export SUBSET_ORIGIN=http://127.0.0.1:8787
-curl -fG "$SUBSET_ORIGIN/display/700.ttf" --data-urlencode 'text=日本語のOGP画像' -o title.ttf
-curl -f "$SUBSET_ORIGIN/normal/400.ttf?preset=jis1" -o device.ttf
-```
-
-ファイルを小さくするには、必要な文字だけを `text` に指定します。
-日本語UI一式が必要なら、次のプリセットを1つ選びます。どちらにも `text` で文字を追加できます。
-
-| `preset` | 収録範囲 | 文字数 |
-| --- | --- | ---: |
-| `jis1` | かな・欧文・数字・記号＋JIS第1水準漢字 | 4,511 |
-| `jis2` | `jis1` の全収録文字＋JIS第2水準漢字 | 7,901 |
-
-### npmから呼び出す
-
-npmの `subset()` は、自分で起動したサーバーに接続するクライアントです（**試験提供中**）。
-パッケージ単体ではTTFを生成しません。接続先は `SUBSET_ORIGIN` か `origin` で指定します。
-
-```js
-import { subset } from "gen-interface-jp";
-
-const title = await subset({ family: "display", weight: 700, text: "日本語のOGP画像" });
-const ui = await subset({ preset: "jis1" });
-```
-
-戻り値はTTFの `Uint8Array` です。一部が未収録のときは1回だけ警告し、収録文字で作ったTTFを返します。
-`onMissing(missing, total)` を指定すると、警告を自分で処理できます。
-
-[サブセットAPIのガイド](worker/README.ja.md)に、サーバーを使わないNode.jsでの直接生成、
-MakeやOGP生成の例、Cloudflare Workersへの配備手順、HTTP仕様があります。
+サブセットの生成に公開サーバーはなく、このリポジトリをcloneして自分の環境で動かします。
+使い方は[サブセットとチェックのガイド](worker/README.ja.md)を参照してください。
 
 ## Development
 
