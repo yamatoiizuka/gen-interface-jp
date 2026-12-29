@@ -164,6 +164,13 @@ For static fonts, replace `400` in either filename with any of the
 
 We keep `all.css` and `cdn/all.css` available for existing sites.
 
+## Dynamic TTF subsets for Open Graph images
+
+Generate a TTF for a short title with the [subset API](worker/README.md).
+Use the Node.js API locally or request a subset from a self-hosted server
+or a Cloudflare Worker. Both static families support weights 100 through 800
+in steps of 100. This experimental API is built from this repository.
+
 ## Development
 
 ### Quick Start
@@ -183,6 +190,7 @@ The Normal and Display TTFs are written to `dist/ttf/`.
 | Command | Result |
 | --- | --- |
 | `make font` | Build the static TTFs |
+| `make worker-assets` | Stage the 16 TTFs from `make font` and their license for the subset API |
 | `make variable` | Build the variable TTFs and WOFF2 files |
 | `make webfont` | Build the static web fonts and CSS |
 | `make variable-webfont` | Build the variable web fonts and CSS |

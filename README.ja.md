@@ -158,6 +158,14 @@ fonts/gen-interface-jp/
 
 `all.css` と `cdn/all.css` は既存サイトとの互換性のために提供しています。
 
+## OGP画像用の動的サブセット
+
+[サブセットAPIの使い方](worker/README.ja.md)を参照してください。
+見出しに必要な文字を含むTTFを、Node.jsで直接生成するか、
+自分のサーバーやCloudflare WorkersからHTTPで取得できます。
+NormalとDisplayの静的版16書体に対応しています。
+この実験的なAPIはリポジトリからビルドして使用します。
+
 ## Development
 
 ### Quick Start
@@ -176,6 +184,7 @@ make font
 | コマンド | 内容 |
 | --- | --- |
 | `make font` | 静的版の TTF を生成 |
+| `make worker-assets` | `make font` で生成した静的16書体とライセンスをサブセットAPI用に配置 |
 | `make variable` | 可変版の TTF と WOFF2 を生成 |
 | `make webfont` | 静的版の Web フォントと CSS を生成 |
 | `make variable-webfont` | 可変版の Web フォントと CSS を生成 |

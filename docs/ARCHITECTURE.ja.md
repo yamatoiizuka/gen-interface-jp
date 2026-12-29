@@ -675,6 +675,20 @@ export PYTHONPATH=src
 .venv/bin/python scripts/verify_coretext.py --micro
 ```
 
+## 動的なTTFサブセット
+
+`make worker-assets` は `worker/prepare.py` で `dist/ttf/` の静的版の
+バージョン、ウェイト、共通の収録文字を確認し、TTF、配布用のOFL、
+文字一覧を `dist/worker/` に書き出す。npm、Webフォント分割、Pagesから独立している。
+
+`worker/src/service.js` で入力を検証し、元の文字とNFC合成後の文字を保持する。
+Node版はローカルファイルを読み、Workers版はASSETS経由で読み込む。
+Workers版はバージョン、ファミリー、ウェイト、ソートした文字集合ごとに出力をキャッシュする。
+共通のHarfBuzz Wasm処理は起動時に小さな見本フォントを処理して初期化する。
+実行環境ごとに直近4書体を保持し、入れ替え時にメモリを解放する。
+準備後の `worker/` で `npm test` を実行すると両環境と組版結果を検証できる。
+セットアップと計測手順は[APIガイド](../worker/README.ja.md)を参照。
+
 ## デモサイト
 
 `make serve` と `make site` はどちらも Vite が `pyproject.toml` からバージョンを取得する。
@@ -819,7 +833,9 @@ Latin lookup の重複 deep copy を省き、glyph order の二乗オーダー�
 0.4.10 は修正済みの Brotli 1.2.1 以降を必須とする。フォント生成コードは 0.4.9 と同一。
 0.4.9 ではパッケージ出力先の安全性検査と、一時ディレクトリで生成後に置き換え・失敗時に復元する処理が追加され、既存の出力を保護する。
 
-### Node.js (サイトのみ)
+### Node.js
+
+- `worker/` は動的サブセットに `harfbuzzjs`、テストとデプロイにWranglerを使う。
 
 - `vite` — ビルドツール / 開発サーバー。
 - サイトは webfont のソースには依存しない — jsDelivr 経由で公開済み npm

@@ -721,6 +721,21 @@ export PYTHONPATH=src
 .venv/bin/python scripts/verify_coretext.py --micro
 ```
 
+## Dynamic TTF subsets
+
+`make worker-assets` uses `worker/prepare.py` to check the version, weight and
+common cmap of the static fonts in `dist/ttf/`. It stages the fonts, the release
+OFL and a character manifest in `dist/worker/`. This is independent of npm,
+the web font slices and Pages.
+
+`worker/src/service.js` validates requests and retains both the input and its
+NFC form. The Node adapter reads staged files. The Worker reads them through
+the ASSETS binding and caches output by version, family, weight and sorted
+character set. Both adapters initialize the HarfBuzz Wasm subsetter
+with a small font sample at startup. It retains four source faces per isolate and frees the oldest on eviction. Run
+`npm test` in `worker/` after staging to check both hosts and shaping.
+See [the API guide](../worker/README.md) for setup and measurement.
+
 ## Demo site
 
 Vite reads the version in `pyproject.toml` for both `make serve` and `make site`.
@@ -868,7 +883,10 @@ and `make font` dropped from ~58 s to ~45 s.
 Version 0.4.10 requires patched Brotli 1.2.1 or later; the font generation code is unchanged from 0.4.9.
 Version 0.4.9 adds guarded package export destinations and staged replacement with rollback to preserve existing exports on failure.
 
-### Node.js (site only)
+### Node.js
+
+- `worker/` uses `harfbuzzjs` for dynamic subsetting and Wrangler for local
+  Workers tests and deployment.
 
 - `vite` — Build tool / dev server.
 - The site has no dependency on the webfont source — it loads the
