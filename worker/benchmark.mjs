@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { createSubsetter } from "./src/subset.js";
+import { createSubsetter, sourcePath } from "./src/subset.js";
 
 const url = process.argv[2];
 const local = !url;
@@ -22,10 +22,11 @@ const log = [];
 
 async function measure(path, text) {
   if (local) {
-    const font = readFileSync(`../dist/worker/assets/_fonts${path}`);
-    const chars = [...new Set(text + text.normalize("NFC"))].sort();
+    const chars = new Set(text + text.normalize("NFC"));
+    const source = sourcePath(path, chars);
+    const font = readFileSync(`../dist/worker/assets${source}`);
     const start = process.threadCpuUsage();
-    const { bytes, resident } = await generator(path, chars, () => font);
+    const { bytes, resident } = await generator(source, chars, () => font);
     const cpu = process.threadCpuUsage(start);
     return { mode: resident ? "generate" : "load", bytes: bytes.length, ms: (cpu.system + cpu.user) / 1000 };
   }

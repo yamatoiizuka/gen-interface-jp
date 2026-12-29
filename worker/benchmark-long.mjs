@@ -46,7 +46,8 @@ const from = Date.now();
 const log = [];
 for (const family of ["normal", "display"]) {
   for (let weight = 100; weight <= 800; weight += 100) {
-    // Load a face before timing. An HTTP server can still evict it between calls.
+    // Warm both sources. An HTTP server can still evict them between calls.
+    await measure(family, weight, { text: "𠮷" });
     await measure(family, weight, { text: "日本語" });
     for (let round = 0; round < (origin ? 1 : 10); round++) {
       for (const [name, input] of cases) {

@@ -1,5 +1,14 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
 
+const titleCoverage = new Set(fonts.titleSets.map(name => fonts.sets[name]).join(""));
+
+export function sourcePath(path, chars) {
+  // Inspect the actual selection, including NFC forms. Fall back to the full
+  // face if even one character is outside the smaller title font.
+  const compact = chars.size <= 256 && [...chars].every(ch => titleCoverage.has(ch));
+  return (compact ? "/_titles" : "/_fonts") + path;
+}
+
 // The subset build exports HarfBuzz's C API directly. Use one Wasm memory per
 // isolate. Never keep a Request, a response stream or an I/O promise here.
 const READONLY = 1; // hb_memory_mode_t

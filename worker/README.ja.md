@@ -28,6 +28,10 @@ npm ci
 以降は `worker/` で実行します。フォントを作り直したら、ルートで再度
 `make worker-assets` を実行してください。
 
+短い見出し向けに、下記の `jis1-ui` と同じ4,397字を収録した小型の元フォントも準備します。
+必要な文字が重複を除いて256字以内で、すべてが小型版にあるときは、その書体から生成します。
+「𠮷」や第2水準の漢字などを含むときは自動で全収録版を使います。指定方法は共通です。
+
 ## 1. 自分のサーバーで生成する
 
 ### テキスト、文字セット、または両方を指定する
@@ -192,7 +196,7 @@ npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.j
 - `benchmark` にオリジンを指定すると全16書体に4回ずつリクエストします。記録されるのは通信時間を含む経過時間と、返却時のRay IDです。
 - `--loads` を付けると短文ごとに16書体を一巡し、読み込み済み書体の入れ替えを促します。実際に読み込んだかどうかは `X-Subset` で確認してください。
 - `X-Subset` の `load` は元フォントを読んで生成、`generate` は読み込み済みの書体から生成、`hit` はWorkersのキャッシュからの応答です。書体の読み込みはランタイムの起動と別の処理です。
-- `benchmark:long` は読み込み済みの各書体で12条件を比較します。Node.jsでは各10回、HTTPでは準備1回のあと各1回です。HTTP版では長文と任意セットを有効にしてください。テキストは比較用の短文も含めてPOSTし、文字セット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
+- `benchmark:long` は読み込み済みの各書体で12条件を比較します。Node.jsでは各10回、HTTPでは小型版と全収録版を読み込んだあと各1回です。HTTP版では長文と任意セットを有効にしてください。テキストは比較用の短文も含めてPOSTし、文字セット単独はGETします。`maxRssKiB` はNode.jsプロセス全体のピークです。
 - `X-Subset: preset` は事前生成済みTTFの直接配信です。動的生成の計測とは分けてください。
 - [Workers FreeのCPU上限](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)は1リクエスト10msです。散発的な超過は許容されることがあります。上限が適用されると、そのリクエストの実行が打ち切られ、エラー1102（`exceededCpu`）になります。後続のリクエストにも影響する[1日あたりのリクエスト数の制限](https://developers.cloudflare.com/workers/platform/limits/#requests)は別にあります。固定セットの配信には事前生成版を推奨します。
 - `npx wrangler tail --format json` の `event.request.headers["cf-ray"]` とベンチマークの `ray` を照合し、`cpuTime` と `outcome` を確認できます。リアルタイムログは一部が省略されることがあります。

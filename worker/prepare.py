@@ -14,14 +14,17 @@ from release.build import ofl_text, project_version
 from webfont.build import jis_row_codepoints
 
 
-def startup_sample(source: Path) -> str:
-    """Exercise Latin kerning, marks, punctuation and both Unicode cmap formats."""
+TITLE_SETS = ["hiragana", "katakana", "latin", "digits", "symbols", "jis1"]
+
+
+def subset_bytes(source: Path, text: str) -> bytes:
+    """Preserve the same features and license names as the runtime subsetter."""
     selection = hb.SubsetInput()
     selection.layout_feature_tag_set.clear()
     selection.layout_feature_tag_set.invert()
-    selection.unicode_set.update(map(ord, "日AVe\u0301、。𠮷あ"))
-    face = hb.subset(hb.Face(source.read_bytes()), selection)
-    return base64.b64encode(face.blob.data).decode("ascii")
+    selection.name_id_set.update([13, 14, 16, 17])
+    selection.unicode_set.update(map(ord, text))
+    return hb.subset(hb.Face(source.read_bytes()), selection).blob.data
 
 
 def character_sets(coverage: set[int]) -> dict[str, str]:
@@ -91,15 +94,23 @@ def main() -> None:
             files[assets / "_fonts" / key / f"{weight}.ttf"] = source
 
     sets = character_sets(coverage)
+    title_chars = "".join(sets[name] for name in TITLE_SETS)
     for dest, source in files.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
+        title = assets / "_titles" / dest.relative_to(assets / "_fonts")
+        title.parent.mkdir(parents=True, exist_ok=True)
+        title.write_bytes(subset_bytes(source, title_chars))
     (assets / "OFL.txt").write_text(ofl_text(), encoding="utf-8")
     manifest = {
         "version": version,
         "sets": sets,
+        "titleSets": TITLE_SETS,
         "characters": "".join(map(chr, sorted(coverage))),
-        "sample": startup_sample(assets / "_fonts" / "normal" / "400.ttf"),
+        # Exercise Latin kerning, marks, punctuation and both cmap formats at startup.
+        "sample": base64.b64encode(
+            subset_bytes(assets / "_fonts" / "normal" / "400.ttf", "日AVe\u0301、。𠮷あ")
+        ).decode("ascii"),
     }
     (output / "fonts.json").write_text(
         json.dumps(manifest, ensure_ascii=False) + "\n", encoding="utf-8"

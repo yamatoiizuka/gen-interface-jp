@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as hb from "harfbuzzjs";
 import { createTestHarness } from "wrangler";
 import { subset } from "../src/node.js";
+import { createSubsetter, sourcePath } from "../src/subset.js";
 
 const server = createTestHarness({ workers: [{ configPath: "wrangler.jsonc" }] });
 before(() => server.listen());
@@ -35,6 +36,28 @@ test("both families and all eight weights return a real, small static TTF", asyn
       assert.deepEqual(new Set(f.collectUnicodes()), new Set([...(text + "が")].map(c => c.codePointAt(0))));
     }
   }
+});
+
+test("title fonts match full-font subsetting and never hide out-of-set characters", async () => {
+  const wasm = new URL(import.meta.resolve("harfbuzzjs/dist/harfbuzz-subset.wasm"));
+  const full = createSubsetter(await WebAssembly.compile(await readFile(wasm)));
+  const mixed = ["日本語のOGP画像と文字組みの工夫", "「Office AV é」 は\u3099、ｶﾅ！", "は\u3099", "𠮷と弌", "カタカナ"];
+  for (const family of ["normal", "display"]) {
+    for (let weight = 100; weight <= 800; weight += 100) {
+      const path = `/${family}/${weight}.ttf`;
+      const read = () => readFile(`../dist/worker/assets/_fonts${path}`);
+      for (const text of mixed) {
+        const chars = new Set(text + text.normalize("NFC"));
+        const { bytes } = await full(path, chars, read);
+        const optimized = await subset({ family, weight, text });
+        assert.deepEqual(optimized, bytes);
+      }
+    }
+  }
+  const path = "/normal/400.ttf";
+  assert.equal(sourcePath(path, new Set("日本語のOGP画像")), "/_titles" + path);
+  assert.equal(sourcePath(path, new Set("𠮷と弌")), "/_fonts" + path);
+  assert.equal((await server.fetch("/_titles/normal/400.ttf")).status, 404);
 });
 
 function shape(f, text, features) {

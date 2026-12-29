@@ -1,6 +1,6 @@
 import fonts from "../../dist/worker/fonts.json" with { type: "json" };
 import { presets } from "./presets.js";
-import { createSubsetter } from "./subset.js";
+import { createSubsetter, sourcePath } from "./subset.js";
 
 const coverage = new Set(fonts.characters);
 const presetNames = new Map(Object.entries(presets).map(([name, sets]) => [[...sets].sort().join(","), name]));
@@ -105,7 +105,8 @@ export function createService(module) {
     for (const name of names) {
       for (const ch of fonts.sets[name]) chars.add(ch);
     }
-    return subsetter(path, chars, () => read(`/_fonts${path}`));
+    const source = sourcePath(path, chars);
+    return subsetter(source, chars, () => read(source));
   }
 
   async function serve(request, url, { read, cache, waitUntil, allowLarge, preset }) {

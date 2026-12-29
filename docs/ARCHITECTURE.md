@@ -725,7 +725,8 @@ export PYTHONPATH=src
 
 `make worker-assets` uses `worker/prepare.py` to check the version, weight and
 common cmap of the static fonts in `dist/ttf/`. It stages the fonts, the release
-OFL and a character manifest in `dist/worker/`. This is independent of npm,
+OFL and a character manifest in `dist/worker/`. It also stages a smaller source
+per face in `_titles/` using the `jis1-ui` coverage. This is independent of npm,
 the web font slices and Pages.
 
 `worker/src/service.js` validates requests and retains both the input and its
@@ -735,6 +736,9 @@ staged files. The Worker reads them through ASSETS. Only GET results are cached,
 keyed by version, family, weight, sorted set names and sorted text characters.
 Long POST bodies bypass this cache. Optional prebuilt selections stream from
 ASSETS when the requested sets match exactly and no text is added.
+Selections of up to 256 distinct characters covered by the title source use
+that file. Other selections use `_fonts/`. The source path keys the in-memory
+cache so the two sources for the same face cannot collide.
 Both adapters initialize the HarfBuzz Wasm subsetter
 with a small font sample at startup. It retains four source faces per isolate and frees the oldest on eviction. Run
 `npm test` in `worker/` after staging to check both hosts and shaping.

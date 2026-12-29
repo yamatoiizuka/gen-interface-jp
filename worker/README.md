@@ -28,6 +28,11 @@ npm ci
 Run the remaining commands in `worker/`. After rebuilding the fonts, run
 `make worker-assets` again from the root.
 
+The build also prepares a smaller source font covering the same 4,397 characters
+as `jis1-ui` below. Up to 256 distinct characters use this source if every
+character is covered. A title with 𠮷 or a level 2 kanji automatically uses
+the full source. The API is the same in both cases.
+
 ## 1. Self-host
 
 ### Select text, named sets, or both
@@ -208,7 +213,7 @@ npm run --silent benchmark:long -- "$SUBSET_ORIGIN" > ../dist/worker/long-http.j
 - The `X-Subset` header distinguishes a source font read (`load`), generation
   from a resident font (`generate`) and a Workers Cache API response (`hit`).
   A source read can occur in an already running isolate.
-- `benchmark:long` compares 12 cases per face after a warm-up. It runs each
+- `benchmark:long` compares 12 cases per face after warming both sources. It runs each
   case ten times locally or once per HTTP endpoint. Enable dynamic sets and
   POST for the HTTP run. Text cases use POST, including the short control.
   Set-only cases use GET. `maxRssKiB` is peak RSS for the whole Node process.
