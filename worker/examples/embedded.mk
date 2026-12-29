@@ -1,6 +1,7 @@
 # Run on the build host. Only the TTF and its license go into the device image.
 # make -f worker/examples/embedded.mk SUBSET_ORIGIN=http://127.0.0.1:8787
 # make -f worker/examples/embedded.mk INPUT=labels.txt PRESET=jis2 OUTPUT=labels.ttf
+# make -f worker/examples/embedded.mk INPUT=labels.txt PRESET= OUTPUT=labels.ttf
 
 SUBSET_ORIGIN ?=
 FAMILY ?= normal

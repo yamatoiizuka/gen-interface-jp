@@ -69,7 +69,7 @@ test("the CLI submits a UTF-8 file with one preset and keeps the last font on fa
   const expected = await subset({ text, preset: "jis1" });
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
   await assert.rejects(cli("--text", "😊"), { code: 1, stderr: /HTTP 422.*No supported characters/ });
-  await assert.rejects(cli("--preset", "bogus"), /kana, latin, jis1, jis2/);
+  await assert.rejects(cli("--preset", "bogus"), /jis1 or jis2/);
   await assert.rejects(cli("--preset", "jis1", "--preset", "jis2"), /only once/);
   await assert.rejects(cli("--text", "a", "--input", input), /only one/);
   assert.deepEqual(new Uint8Array(await readFile(output)), expected);
@@ -89,8 +89,6 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   assert.deepEqual(await requestSubset(options), await subset(options));
   process.env.SUBSET_ORIGIN = "invalid";
   for (const input of [
-    { preset: "kana", text: "温度" },
-    { preset: "latin" },
     { preset: "jis1" },
     { preset: "jis2", text: "𠮷" },
     { text: "長い本文𠮷".repeat(25000) },
@@ -101,7 +99,7 @@ test("the standalone HTTP server and the client agree with the local API", { tim
   await assert.rejects(requestSubset({ origin, text: "あ".repeat(180000) }), /413/);
   await assert.rejects(requestSubset({ origin, ...options, weight: 900 }), /404/);
   await assert.rejects(requestSubset({ origin }), /Supply text/);
-  await assert.rejects(requestSubset({ origin, preset: ["jis1"] }), /kana, latin, jis1, jis2/);
+  await assert.rejects(requestSubset({ origin, preset: ["jis1"] }), /jis1 or jis2/);
   await assert.rejects(requestSubset({ origin: origin + "/fonts/api", text: "亜" }), /origin/);
 });
 

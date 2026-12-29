@@ -7,10 +7,10 @@ export interface CoverageResult {
 }
 
 /**
- * kana and latin each include their script, punctuation, digits and spaces.
- * jis1 includes both plus symbols and level 1 kanji. jis2 adds level 2 kanji.
+ * jis1 includes kana, Latin, digits, spaces, symbols and JIS level 1 kanji.
+ * jis2 adds all JIS level 2 kanji to jis1.
  */
-export type Preset = "kana" | "latin" | "jis1" | "jis2";
+export type Preset = "jis1" | "jis2";
 
 /** Check the full release or one UI preset offline. CR, LF and tabs are ignored. */
 export function check(text: string, options?: { preset?: Preset }): CoverageResult;

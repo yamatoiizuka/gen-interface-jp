@@ -225,11 +225,10 @@ fraction of covered code points, counting repetitions. Empty input returns `1`.
 
 ## TTF subsets for Open Graph images and embedded UIs
 
-Request a TTF from any of the 16 static faces with `text` alone or choose a preset.
-Choose `preset: "kana"` for hiragana and katakana or `preset: "latin"` for
-Latin letters. Both include digits, spaces and punctuation.
-`preset: "jis1"` includes both scripts, additional symbols and level 1 kanji.
-`preset: "jis2"` adds level 2 kanji to `jis1`. Use `text` to add more characters.
+Request a TTF from any of the 16 static faces. For a small font, pass just the
+characters you need in `text`. For a Japanese UI, choose one preset.
+`preset: "jis1"` includes kana, Latin, digits, symbols and JIS level 1 kanji.
+`preset: "jis2"` adds level 2 kanji to `jis1`. Use `text` to add characters to either preset.
 The **experimental** npm client has no default public endpoint. Use
 `import { subset } from "gen-interface-jp"` and set `SUBSET_ORIGIN` to your
 server's origin. For partial coverage, `subset()` warns once and returns the

@@ -18,7 +18,7 @@ CHECK_FILES = (*CHECK_SCRIPTS, "coverage.json")
 
 
 def character_presets(coverage: set[int], *, require_jis: bool = False) -> dict[str, str]:
-    """Build script-specific UI presets and cumulative JIS presets for both clients."""
+    """Build the two cumulative JIS presets for the checker and subset server."""
 
     def rows(start: int, end: int) -> set[int]:
         return set().union(*(jis_row_codepoints(i) for i in range(start, end + 1)))
@@ -37,10 +37,10 @@ def character_presets(coverage: set[int], *, require_jis: bool = False) -> dict[
     if require_jis and (missing := symbols - coverage):
         print("Presets omit unsupported symbols:", *(f"U+{c:04X}" for c in sorted(missing)))
 
-    # Both small presets can display numbers, ASCII punctuation, spaces and yen.
+    # Shared UI characters include digits, ASCII punctuation, spaces and yen.
     shared = {c for c in range(32, 127) if not chr(c).isalpha()}
     shared |= set(range(0xFF10, 0xFF1A)) | {0xA0, 0xA5}
-    # JIS row 1 also contains the kanji 仝. Keep it in the JIS presets only.
+    # The kanji 仝 from JIS row 1 is already included in symbols.
     kana_ui = kana | shared | (punctuation - {ord("仝")}) | {ord("～"), ord("〒")}
 
     latin_ui = latin | shared | set(range(0x0300, 0x0370))
@@ -58,8 +58,6 @@ def character_presets(coverage: set[int], *, require_jis: bool = False) -> dict[
         return "".join(map(chr, sorted(chars | (nfc & coverage))))
 
     return {
-        "kana": characters(kana_ui),
-        "latin": characters(latin_ui),
         "jis1": characters(common | first),
         "jis2": characters(common | first | second),
     }

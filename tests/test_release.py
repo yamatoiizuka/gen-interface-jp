@@ -138,9 +138,7 @@ def test_checker_archive_has_exactly_the_npm_coverage_and_no_fonts(release_input
             assert bundle.read(f"{root}/{name}") == (args.output / "npm/check" / name).read_bytes()
         data = json.loads(bundle.read(f"{root}/coverage.json"))
         assert list(map(ord, data["characters"])) == sorted(synthetic_ttf.getBestCmap())
-        assert data["presets"] == {
-            "kana": "、あア・", "latin": "A", "jis1": "A─、あア・一", "jis2": "A─、あア・一"
-        }
+        assert data["presets"] == {"jis1": "A─、あア・一", "jis2": "A─、あア・一"}
 
 
 def test_checker_rejects_a_different_repertoire(release_inputs, synthetic_ttf):
@@ -186,9 +184,6 @@ def test_offline_translation_check(release_inputs, tmp_path):
         assert node(*command, "--format", "json", "-", stdin=b'{"x":"A"}').returncode == 0
         assert node(*command, "--text", "A").returncode == 0
         assert node(*command, "--text", "≒").returncode == 1
-        for preset, ok, missing in [("kana", "あア・", "A"), ("latin", "A", "あ")]:
-            assert node(*command, "--preset", preset, "--text", ok).returncode == 0
-            assert node(*command, "--preset", preset, "--text", missing).returncode == 1
         assert node(*command, "--preset", "jis1", "ok*.json").returncode == 0
         assert node(*command, "--preset", "jis2", "--text", "𠮷").returncode == 1
         assert node(*command, "--preset", "jis3", "--text", "A").returncode == 2
@@ -209,8 +204,6 @@ def test_offline_translation_check(release_inputs, tmp_path):
         assert.equal(typeof subset, "function");
         assert.deepEqual(check("Aあ😊😊≒"), { supported: false, missing: ["😊", "≒"], coverage: 2/5 });
         assert.deepEqual(check("\\r\\n\\t"), { supported: true, missing: [], coverage: 1 });
-        assert.deepEqual(check("あA", { preset: "kana" }).missing, ["A"]);
-        assert.deepEqual(check("あA", { preset: "latin" }).missing, ["あ"]);
         assert.deepEqual(check("あ〰", { preset: "jis1" }), { supported: false, missing: ["〰"], coverage: 0.5 });
         assert.throws(() => check("亜", { preset: "constructor" }), TypeError);
         assert.throws(() => check(null), TypeError);
@@ -354,7 +347,7 @@ def test_copy_webfont_package_keeps_css_entrypoints_at_package_root(tmp_path):
     assert 'import { check } from "gen-interface-jp"' in readme
     assert "npx --offline gen-interface-jp check" in readme
     assert 'import { subset } from "gen-interface-jp"' in readme
-    for preset in ("kana", "latin", "jis1", "jis2"):
+    for preset in ("jis1", "jis2"):
         assert f'preset: "{preset}"' in readme
     assert "npx gen-interface-jp subset --preset jis1" in readme
     assert "check --font device.ttf" in readme

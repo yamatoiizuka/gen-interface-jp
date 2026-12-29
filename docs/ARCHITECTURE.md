@@ -739,11 +739,10 @@ the web font slices and Pages.
 
 `worker/src/service.js` checks literal text against the staged cmap using the
 offline checker's logic. It retains supported input characters and their
-supported NFC forms. It can add the input to one preset. `src/release/coverage.py` builds
-four presets for the checker and server. `kana` and `latin` each cover one
-script plus digits, spaces and punctuation. `jis1` combines both with more
-symbols and level 1 kanji. `jis2` adds level 2 kanji. The JIS presets use
-the web font builder’s JIS X 0208 mapping. The Node adapter reads
+supported NFC forms. It can add the input to one preset. `src/release/coverage.py`
+uses the web font builder’s JIS X 0208 mapping to build two presets for the
+checker and server. `jis1` includes kana, Latin, digits, spaces, punctuation,
+symbols and level 1 kanji. `jis2` adds level 2 kanji to `jis1`. The Node adapter reads
 staged files. The Worker reads them through ASSETS. Only GET results are cached,
 keyed by version, family, weight, preset name and sorted supported characters
 outside the selected preset.
