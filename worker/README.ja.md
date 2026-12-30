@@ -7,13 +7,13 @@ OGP画像や組み込み機器向けの2つのツールです。
 - **TTFサブセット**: NormalとDisplayの静的16書体から、必要な文字だけを収録したTTFを生成します。
 - **収録文字チェック**: 翻訳ファイルやラベルに未収録の文字がないかを、オフラインで検査します。
 
-サブセットの生成に公開サーバーはありません。このリポジトリをcloneし、自分の環境で動かします。
-収録文字チェックだけなら、cloneもサーバーも不要です。
+どちらもnpmパッケージには含まれません。このリポジトリをcloneし、自分の環境で動かします。
+サブセットの生成に公開サーバーはありません。
 
 1. [文字の指定](#文字の指定)
 2. [セットアップ](#セットアップ)
 3. [生成する](#生成する)（Node.js、HTTPサーバー、Cloudflare Workers）
-4. [サーバーから取得する](#サーバーから取得する)（curl、npm、OGP画像）
+4. [サーバーから取得する](#サーバーから取得する)（curl、JavaScript、OGP画像）
 5. [収録文字チェック](#収録文字チェック)
 6. [HTTP仕様](#http仕様)
 7. [テストと計測](#テストと計測)
@@ -63,7 +63,7 @@ npm ci
 | 方法 | 向いている用途 |
 | --- | --- |
 | [Node.jsで直接生成する](#nodejsで直接生成する) | ビルドスクリプト、非公開の文面、端末用フォントの一括生成 |
-| [HTTPサーバーを起動する](#httpサーバーを起動する) | 手元やCIから `curl` やnpmで取得する |
+| [HTTPサーバーを起動する](#httpサーバーを起動する) | 手元やCIから `curl` やクライアントで取得する |
 | [Cloudflare Workersに配備する](#cloudflare-workersに配備する) | OGP画像など、アプリから都度取得する |
 
 ### Node.jsで直接生成する
@@ -153,13 +153,13 @@ curl -fsS -H 'Content-Type: text/plain; charset=utf-8' --data-binary @labels.txt
 make -f worker/examples/embedded.mk PRESET=jis2 OUTPUT=extended.ttf
 ```
 
-### npm
+### JavaScriptとCLI
 
-npmの `subset()` は、このサーバーに接続するクライアントです（**試験提供中**）。
-パッケージ単体ではTTFを生成しません。
+`src/client.js` は、このサーバーに接続するクライアントです。依存パッケージはなく、Node.jsとブラウザで動きます。
+自分のプロジェクトから使うときは、`src/` の `client.js`、`client.d.ts`、`warnings.js` と `check/` フォルダをコピーします。
 
 ```js
-import { subset } from "gen-interface-jp";
+import { subset } from "./src/client.js";
 
 const ui = await subset({ preset: "jis1" });
 const custom = await subset({ preset: "jis2", text: "𠮷" });
@@ -167,9 +167,9 @@ const title = await subset({ family: "display", weight: 700, text: "日本語の
 ```
 
 ```sh
-npx gen-interface-jp subset --preset jis1 -o device.ttf
-npx gen-interface-jp subset --input labels.txt -o labels.ttf
-printf '温度23℃' | npx gen-interface-jp subset --input - -o temperature.ttf
+node src/cli.js subset --preset jis1 -o device.ttf
+node src/cli.js subset --input labels.txt -o labels.ttf
+printf '温度23℃' | node src/cli.js subset --input - -o temperature.ttf
 ```
 
 - 接続先は `origin` でも指定できます。Node.jsでは省略時に `SUBSET_ORIGIN` を使います。ブラウザでは `origin` が必須です。
@@ -213,12 +213,12 @@ export function renderTitle(text, data) {
 
 ## 収録文字チェック
 
-製品に使うフォントと同じ版の `GenInterfaceJP-<version>-check.zip` を展開し、
-フォルダを `tools/gen-interface-jp` としてプロジェクトに置きます。
-Node.js 22.17以上で動きます（動作確認はNode.js 24）。npmもサーバーも不要です。
+[セットアップ](#セットアップ)を済ませたリポジトリで実行します。サーバーは不要です。
+`CHECK` には、cloneしたリポジトリの `worker/src/check/check.mjs` を指定します。
 
 ```sh
-node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+CHECK=/path/to/gen-interface-jp/worker/src/check/check.mjs
+node "$CHECK" locales/*.json labels.txt
 ```
 
 未収録文字は標準エラーに表示します。`locales/ja.json` が `{"status":{"temperature":"温度≒23℃"}}` なら、次のようになります。
@@ -240,30 +240,11 @@ CIではビルドの前に実行します。終了コードは、すべて収録
 文字を絞った場合は、端末と同じプリセットか、実際に載せるTTFを指定します。この2つは併用できません。
 
 ```sh
-node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
-node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
+node "$CHECK" --preset jis1 "locales/*.json"
+node "$CHECK" --font device.ttf "locales/*.json"
 ```
 
-`--preset` はフォント本体なしで使えます。`--font` は、TTFのUnicode cmap（形式4または12）を直接読みます。
-
-### npmから検査する
-
-```sh
-npx --offline gen-interface-jp check locales/*.json
-npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
-```
-
-```js
-import { check } from "gen-interface-jp";
-
-const { supported, missing, coverage } = check("温度≒23℃");
-// false, ["≒"], 5 / 6
-check("弌", { preset: "jis1" }).supported; // false
-check("弌", { preset: "jis2" }).supported; // true
-```
-
-`missing` は、未収録文字を出現順に重複なく返します。
-`coverage` は、繰り返しを含む検査対象のうち収録されている文字の割合です。対象が空なら `1` です。
+`--font` は、TTFのUnicode cmap（形式4または12）を直接読みます。セットアップなしで、Node.js 22.17以上があれば動きます。
 
 ## HTTP仕様
 

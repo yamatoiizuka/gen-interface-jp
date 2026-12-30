@@ -514,23 +514,16 @@ dist/release/npm/
   `GenInterfaceJP-<version>.zip` の展開先直下に3つのファミリーフォルダと `OFL.txt` を配置する。
   `Gen Interface JP/` と `Gen Interface JP Display/` には各8ウェイトの TTF を、
   `Gen Interface JP Variable/` には3軸の `GenInterfaceJP-Variable.ttf` を収録する。
-  別配布の `GenInterfaceJP-<version>-check.zip` は全17ファイルに共通する
-  Unicode cmap とオフライン検査用の Node.js スクリプトを収録する。
-  収録範囲が一致しないときはリリースビルドを停止する。
   アセット名にバージョンが埋め込まれているので、より
   新しいリリースが「latest」になった後でも各リリースを一意にリンクできる。
   フル WOFF2 単一ファイルは意図的に再配布しない — Web 配信は下記 npm
   サブセット経由が本道、自前ホスティングする場合も TTF→WOFF2 変換は
   fontTools / pyftsubset で容易。
 - **npm パッケージ** (`dist/release/npm/`) — webfont サブセット +
-  自動生成された `package.json` (name, version, files, OFL-1.1 AND MIT) と
+  自動生成された `package.json` (name, version, files, OFL-1.1 license) と
   `README.md`。通常の `all.css` / ウェイト別 CSS は npm install 後や
   セルフホスト向けに相対 WOFF2 URL を使う。`cdn/*.css` は jsDelivr
   直読み用に、バージョン固定の絶対 WOFF2 URL を使う。
-  パッケージのルートから `check` と `subset` を型定義付きで公開する。
-  `check` はCLIとJSのどちらでも全収録文字またはプリセットを対象にローカルで実行できる。
-  CLIの `--font` は端末用TTFのUnicode cmap（形式4または12）を直接読む。
-  `subset` は指定したAPIに接続し、元のTTF、Wasm、生成用の依存関係はサーバーに配置する。
 - **Webfont ミラー** (`dist/release/webfonts/gen-interface-jp/`) —
   セルフホスト用に CSS と WOFF2 の構成をローカルに複製する。
   Pages のワークフローがアップロードするのは `site/dist/` のみ。
@@ -682,17 +675,20 @@ export PYTHONPATH=src
 .venv/bin/python scripts/verify_coretext.py --micro
 ```
 
-## 動的なTTFサブセット
+## 動的なTTFサブセットと収録文字チェック
 
 `make worker-assets` は `worker/prepare.py` で `dist/ttf/` の静的版の
 バージョン、ウェイト、共通の収録文字を確認し、TTF、配布用のOFL、
 文字一覧を `dist/worker/` に書き出す。さらに `jis1` の範囲に絞った小型版を各書体の
 `_titles/` 配下に用意する。npm、Webフォント分割、Pagesから独立している。
+サブセットのHTTPクライアント、CLI、収録文字チェックは `worker/src/` にあるリポジトリ内のツールで、
+npmパッケージとGitHub Releasesには含めない。
 
 `worker/src/service.js` はオフライン検査と共通の処理で入力と元フォントの収録範囲を照合し、
 入力とNFC合成後の文字のうち、収録されている文字を保持する。
 指定した1つのプリセットに `text` の文字を追加できる。
-`src/release/coverage.py` はWebフォントと共通のJIS X 0208の区点変換を使い、検査と生成で共有する2つのプリセットを作る。
+`worker/prepare.py` はWebフォントと共通のJIS X 0208の区点変換を使い、検査と生成で共有する2つのプリセットを作る。
+収録文字チェック（`worker/src/check/`）は同じ `dist/worker/fonts.json` を読み、`--font` では端末用TTFのUnicode cmap（形式4または12）を直接読む。
 `jis1` はかな・欧文・数字・空白・句読点・記号と第1水準漢字を含み、`jis2` は `jis1` に第2水準漢字を加える。
 Node版はローカルファイルを読み、Workers版はASSETS経由で読み込む。
 Workers版はバージョン、書体、プリセット名と、プリセット外の収録文字をソートしたものをキーにGETの結果をキャッシュする。
@@ -781,7 +777,7 @@ PYTHONPATH=src python3 -m pytest        # 全テスト
 | `test_font_build.py` | 119 | CLI build selection / 共有 bake と family 別 intermediate path、和文 vertical body scaling/tracking、UPM 換算ポリシー、project-version metadata forwarding、グリフ名パース、reverse-cmap kana / 句読点分類、CJK 分類、GSUB/GPOS 走査、baseline palt/vhal 方針、bbox 除去、default-ignorable zero-width glyph 追加、tracking、ss09/halt/vhal feature の retarget、final TTF integrity validation、final runtime feature scaling、InterVariable edge instance 互換性 |
 | `test_proportional.py` | 33 | palt 抽出、SinglePos lookup の加算読み取り、グリフ平行移動、vkrn を含む GPOS feature 削除、reduced palt の base 焼き込み、ss09 生成 + 縦方向 no-op を含む shaping |
 | `test_parallel.py` | 12 | 子インタプリタ runner: 親への SIGTERM、子の起動中・後始末中のシグナルでも全ての子 (SIGTERM を無視する子を含む) を停止・回収、子の失敗時は例外を送出し残りの子を停止、遅延した SIGINT/SIGTERM がブロック終了時に再送出される (ブロック内の例外より優先) こと、復元中にシグナルが (直接または別スレッド経由で) 届いてもハンドラが復元されること、設定が中断されたら元に戻すこと、他スレッドと状態を共有しないこと |
-| `test_release.py` | 9 | 収録文字検査とCLI、GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |
+| `test_release.py` | 6 | GitHub アセット URL と ZIP の構成、npm の配布内容、可変版の分割順、欠落検出、CDN とセルフホストの参照先 |
 | `test_webfont_build.py` | 43 | 範囲マージ / 重複除去、5 桁 hex 含む unicode-range、JIS 区マッピング、初期分割とカバレッジ、濁点・半濁点の重複と WOFF2 のレイアウト保持、ストラテジーパーサーのエッジケース |
 
 ## コマンド

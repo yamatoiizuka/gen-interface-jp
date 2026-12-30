@@ -27,12 +27,6 @@ The publishable npm package is `dist/release/npm/`. During `make release`,
 the `[project].version` from `pyproject.toml` is written into
 `dist/release/npm/package.json`.
 
-The package also includes the HTTP client, TypeScript declarations and CLI from
-`worker/src/`. Only the API host needs the source TTFs and HarfBuzz. To test a
-local build in another project before publishing, use `npm pack ./dist/release/npm`
-and install the resulting tarball with `npm install /path/to/file.tgz`. See the
-[API guide](../../worker/README.md) for the server and command-line examples.
-
 Before publishing:
 
 ```bash
@@ -57,34 +51,6 @@ it with `NPM_CACHE` if needed:
 
 ```bash
 make npm-pack NPM_CACHE=/tmp/gen-interface-jp-npm-cache
-```
-
-## Offline character checks
-
-The release build reads the Unicode cmap from all 17 full TTFs and fails if
-they disagree. The npm package and `GenInterfaceJP-<version>-check.zip`
-share the same checker and `coverage.json`. The standalone ZIP runs on Node.js 22.17+
-without npm, network access or a running subset service. By default the
-checker uses the full release. It shares two presets with the subset server.
-`jis1` includes kana, Latin, digits, symbols and JIS level 1 kanji.
-`jis2` adds level 2 kanji to `jis1`.
-
-After extracting the archive, store its folder as `tools/gen-interface-jp`
-in the consuming project. Use the same release as the fonts you ship.
-
-```sh
-node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
-node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
-node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
-```
-
-Use `--font` to check the shipped TTF directly (Unicode cmap format 4 or 12).
-If CI cannot access that file, you can still build and copy a standalone
-checker with a table specific to the device. Rebuild it when the TTF changes.
-
-```sh
-PYTHONPATH=src .venv/bin/python -m release.coverage device.ttf
-node dist/check/check.mjs locales/*.json
 ```
 
 ## GitHub Release Assets
@@ -112,13 +78,12 @@ is intentionally not redistributed.
 
 ### Publishing
 
-Run `make release` to produce both ZIP files, then upload them to a GitHub
+Run `make release` to produce the zip, then upload it to a GitHub
 Release with the `gh` CLI:
 
 ```bash
 # Create a new release
 gh release create v<version> dist/release/github/GenInterfaceJP-<version>.zip \
-  dist/release/github/GenInterfaceJP-<version>-check.zip \
   --title "Gen Interface JP v<version>" \
   --notes "Release notes..."
 
@@ -153,13 +118,6 @@ directory:
 ```text
 dist/release/npm/
   package.json
-  index.js
-  check/                 # Offline checker, including coverage.json
-  client.js
-  warnings.js
-  client.d.ts
-  cli.js
-  LICENSE
   README.md
   OFL.txt
   variable.css

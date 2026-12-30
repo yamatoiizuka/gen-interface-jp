@@ -5,11 +5,11 @@ import { presetHelp } from "./check/presets.mjs";
 import { readText, runCheck } from "./check/cli.mjs";
 import { subset } from "./client.js";
 
-const help = `Usage: gen-interface-jp check FILE...            Check local translations offline
-       gen-interface-jp check --help             Show coverage options
-       gen-interface-jp subset [options] --output font.ttf
+const help = `Usage: node src/cli.js check FILE...            Check local translations offline
+       node src/cli.js check --help             Show coverage options
+       node src/cli.js subset [options] --output font.ttf
 
-Subset options (experimental)
+Subset options
 
   --origin URL       API server (defaults to SUBSET_ORIGIN)
   --family NAME      normal (default) or display
