@@ -166,6 +166,16 @@ For static fonts, replace `400` in either filename with any of the
 
 We keep `all.css` and `cdn/all.css` available for existing sites.
 
+## TTF subsets and character checks
+
+Two tools support Open Graph images and embedded devices.
+
+- **TTF subsets**: build a TTF with just the characters you need from any of the 16 static faces.
+- **Character checks**: find characters the font lacks in translation files and labels, offline.
+
+Subsetting has no public server. Clone this repository and run it yourself.
+See the [subset and check guide](worker/README.md) for usage.
+
 ## Development
 
 ### Quick Start
@@ -185,6 +195,7 @@ The Normal and Display TTFs are written to `dist/ttf/`.
 | Command | Result |
 | --- | --- |
 | `make font` | Build the static TTFs |
+| `make worker-assets` | Stage the 16 TTFs from `make font` and their license for the subset API |
 | `make variable` | Build the variable TTFs and WOFF2 files |
 | `make webfont` | Build the static web fonts and CSS |
 | `make variable-webfont` | Build the variable web fonts and CSS |

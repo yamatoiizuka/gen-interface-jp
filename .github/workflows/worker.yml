@@ -1,0 +1,50 @@
+name: Test TTF subsets
+
+on:
+  pull_request:
+    paths:
+      - 'worker/**'
+      - 'src/**'
+      - 'vendor/**'
+      - 'Makefile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.python-version'
+      - '.node-version'
+      - '.github/workflows/worker.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subsets-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.13.5"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: uv sync --frozen --extra dev
+      - run: npm ci --prefix worker
+      - run: make font worker-assets FONT_JOBS=2
+      - run: npm test --prefix worker

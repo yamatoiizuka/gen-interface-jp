@@ -20,7 +20,7 @@ NPM_CACHE ?= $(CURDIR)/.npm-cache
         masters font variable variable-webfont preview verify-edge-instances \
         webfont webfont-benchmark \
         release npm-pack npm-publish-dry-run npm-publish \
-        site serve
+        site serve worker-assets
 
 # Default: produce everything publishable.
 all: release
@@ -108,6 +108,11 @@ site:
 # Local Vite dev server.
 serve:
 	cd site && npm run dev
+
+
+# Stage the 16 TTFs from 'make font' independently of npm and Pages.
+worker-assets:
+	$(PY) worker/prepare.py
 
 
 # ---------------------------------------------------------------------------

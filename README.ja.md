@@ -160,6 +160,16 @@ fonts/gen-interface-jp/
 
 `all.css` と `cdn/all.css` は既存サイトとの互換性のために提供しています。
 
+## TTFサブセットと収録文字チェック
+
+OGP画像や組み込み機器向けに、2つのツールがあります。
+
+- **TTFサブセット**: 静的16書体から、必要な文字だけを収録したTTFを生成します。
+- **収録文字チェック**: 翻訳ファイルやラベルに未収録の文字がないかを、オフラインで検査します。
+
+サブセットの生成に公開サーバーはなく、このリポジトリをcloneして自分の環境で動かします。
+使い方は[サブセットとチェックのガイド](worker/README.ja.md)を参照してください。
+
 ## Development
 
 ### Quick Start
@@ -178,6 +188,7 @@ make font
 | コマンド | 内容 |
 | --- | --- |
 | `make font` | 静的版の TTF を生成 |
+| `make worker-assets` | `make font` で生成した静的16書体とライセンスをサブセットAPI用に配置 |
 | `make variable` | 可変版の TTF と WOFF2 を生成 |
 | `make webfont` | 静的版の Web フォントと CSS を生成 |
 | `make variable-webfont` | 可変版の Web フォントと CSS を生成 |

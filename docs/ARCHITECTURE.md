@@ -539,21 +539,29 @@ artifact set.
 
 Three downstream consumers, three outputs:
 
-- **GitHub Releases** (`dist/release/github/`) — single
+- **GitHub Releases** (`dist/release/github/`) —
   `GenInterfaceJP-<version>.zip` with three family folders and `OFL.txt`
   at the top of the extracted folder. `Gen Interface JP/` and
   `Gen Interface JP Display/` each retain their eight static TTFs.
   `Gen Interface JP Variable/` contains the three-axis `GenInterfaceJP-Variable.ttf`.
+  The separate `GenInterfaceJP-<version>-check.zip` holds an offline Node.js
+  checker with the Unicode cmap shared by all 17 TTFs. The release build
+  fails if any face has a different character set.
   The asset filename embeds the version so each release is
   linkable unambiguously even after a newer "latest" lands. Full
   single-file WOFF2 is intentionally not redistributed — web delivery
   flows through the npm subset package below; self-hosters can convert
   TTF→WOFF2 trivially with fontTools.
 - **npm package** (`dist/release/npm/`) — webfont subsets + a generated
-  `package.json` (name, version, files, OFL-1.1 license) and `README.md`.
+  `package.json` (name, version, files, OFL-1.1 AND MIT) and `README.md`.
   Plain `all.css` / per-weight CSS use relative WOFF2 URLs for npm
   installs and self-hosting. The `cdn/*.css` files use absolute,
   version-pinned jsDelivr WOFF2 URLs for direct CDN linking.
+  The package root exports `check` and `subset` with TypeScript declarations.
+  The CLI and JS API check the full cmap or a preset offline. The CLI can also
+  read a device TTF's Unicode cmap (format 4 or 12). Only the experimental
+  HTTP client `subset` needs an API origin.
+  TTF sources, Wasm and server dependencies stay on the API host.
 - **Webfont mirror** (`dist/release/webfonts/gen-interface-jp/`) —
   a local copy of the CSS and WOFF2 layout for self-hosting. The Pages
   workflow uploads only `site/dist/`.
@@ -721,6 +729,34 @@ export PYTHONPATH=src
 .venv/bin/python scripts/verify_coretext.py --micro
 ```
 
+## Dynamic TTF subsets
+
+`make worker-assets` uses `worker/prepare.py` to check the version, weight and
+common cmap of the static fonts in `dist/ttf/`. It stages the fonts, the release
+OFL and a character manifest in `dist/worker/`. It also stages a smaller source
+per face in `_titles/` using the `jis1` coverage. This is independent of npm,
+the web font slices and Pages.
+
+`worker/src/service.js` checks literal text against the staged cmap using the
+offline checker's logic. It retains supported input characters and their
+supported NFC forms. It can add the input to one preset. `src/release/coverage.py`
+uses the web font builder’s JIS X 0208 mapping to build two presets for the
+checker and server. `jis1` includes kana, Latin, digits, spaces, punctuation,
+symbols and level 1 kanji. `jis2` adds level 2 kanji to `jis1`. The Node adapter reads
+staged files. The Worker reads them through ASSETS. Only GET results are cached,
+keyed by version, family, weight, preset name and sorted supported characters
+outside the selected preset.
+Missing character headers are attached per request after cache reads or writes.
+Long POST bodies bypass this cache. Optional prebuilt selections stream from
+ASSETS whenever the request adds no supported characters to the preset.
+Selections of up to 256 distinct characters covered by the title source use
+that file. Other selections use `_fonts/`. The source path keys the in-memory
+cache so the two sources for the same face cannot collide.
+Both adapters initialize the HarfBuzz Wasm subsetter
+with a small font sample at startup. It retains four source faces per isolate and frees the oldest on eviction. Run
+`npm test` in `worker/` after staging to check both hosts and shaping.
+See [the API guide](../worker/README.md) for setup and measurement.
+
 ## Demo site
 
 Vite reads the version in `pyproject.toml` for both `make serve` and `make site`.
@@ -797,7 +833,7 @@ and subset kerning. Static regression comparisons require `dist-baseline/ttf-0.8
 | `test_font_build.py` | 119 | CLI build selection, shared-bake / family-scoped intermediate paths, Japanese vertical body scaling/tracking, UPM scaling policy, project-version metadata forwarding, glyph-name parsing, reverse-cmap kana / punctuation classification, CJK classification, GSUB/GPOS walk, baseline palt/vhal policy, bbox strip, default-ignorable zero-width glyph insertion, tracking, final TTF integrity validation, ss09/halt/vhal feature retargeting, final runtime feature scaling, InterVariable edge-instance compatibility |
 | `test_proportional.py` | 33 | palt extraction, cumulative SinglePos lookup reading, glyph translation, GPOS feature removal including vkrn, reduced-palt base fraction, ss09 construction + shaping including vertical no-op coverage |
 | `test_parallel.py` | 12 | Child-interpreter runner: SIGTERM to the parent, a signal mid-spawn, or a signal mid-cleanup still stops and reaps every child (incl. a SIGTERM-ignoring one); a failing child raises and stops its siblings; deferred SIGINT/SIGTERM re-raise on exit (winning over a block exception), restore handlers even when a signal lands mid-restore (directly or through another thread), roll back an interrupted setup, and are not shared with other threads |
-| `test_release.py` | 6 | GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
+| `test_release.py` | 9 | Offline coverage and CLI, GitHub asset URL and ZIP layout, npm package contents, variable slice order, missing files, CDN and self-hosted URLs |
 | `test_webfont_build.py` | 43 | Range merge / dedup, unicode-range formatting incl. 5-digit, JIS row mapping, base partition / coverage, kana mark overlap and WOFF2 layout, strategy parser edge cases |
 
 ## Commands
@@ -868,7 +904,10 @@ and `make font` dropped from ~58 s to ~45 s.
 Version 0.4.10 requires patched Brotli 1.2.1 or later; the font generation code is unchanged from 0.4.9.
 Version 0.4.9 adds guarded package export destinations and staged replacement with rollback to preserve existing exports on failure.
 
-### Node.js (site only)
+### Node.js
+
+- `worker/` uses `harfbuzzjs` for dynamic subsetting and Wrangler for local
+  Workers tests and deployment.
 
 - `vite` — Build tool / dev server.
 - The site has no dependency on the webfont source — it loads the
