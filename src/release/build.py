@@ -4,7 +4,6 @@
 Outputs:
 
 - dist/release/github/GenInterfaceJP-<version>.zip (Variable + 16 static TTFs)
-- dist/release/github/GenInterfaceJP-<version>-check.zip (offline translation checker)
 - dist/release/npm/                        (subset webfont package for npm)
 - dist/release/webfonts/gen-interface-jp/  (Pages-hosted mirror of the package)
 
@@ -32,7 +31,6 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from font.build import DIST_TTF, FAMILIES, ROOT, WEIGHTS
 from font.variable_micro import OUTPUT as VARIABLE_TTF
 from project_metadata import project_version as read_project_version
-from release.coverage import CHECK_FILES, shared_characters, write_checker
 from webfont.build import write_minified_css
 
 ROOT_PATH = Path(ROOT)
@@ -286,85 +284,6 @@ For example, `400.css` loads `./w/normal/400/000.woff2` relative to the styleshe
 The `cdn/*.css` files use absolute jsDelivr URLs for the WOFF2 files
 from the same release.
 
-## Check translations offline
-
-Use Node.js 22.17+ with the package installed. The default check reads local
-data for all 16 static faces and the variable font. Choose a UI preset with
-`--preset` or check a specific TTF with `--font`. These checks run offline.
-
-```sh
-npx --offline gen-interface-jp check locales/*.json labels.txt
-npx --offline gen-interface-jp check --preset jis1 "locales/*.json"
-npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
-```
-
-Only string values count in JSON, including nested arrays and objects.
-For plain UTF-8 text the CLI reports line numbers. Use `-` for stdin or
-`--format json -` for JSON on stdin. Exit codes are 0 for complete coverage,
-1 for missing characters and 2 for invalid input.
-
-```js
-import {{ check }} from "gen-interface-jp";
-
-const result = check("温度≒23℃");
-// {{ supported: false, missing: ["≒"], coverage: 5 / 6 }}
-check("弌", {{ preset: "jis1" }}).supported; // false
-check("弌", {{ preset: "jis2" }}).supported; // true
-```
-
-`missing` lists each missing character once in input order. `coverage`
-counts repeated code points and returns 1 for empty text. CR, LF and tabs are
-ignored. The checker compares literal code points. It cannot verify fallback
-or shaping. `--font` reads Unicode cmap format 4 or 12 directly from the TTF.
-
-## Dynamic TTF subsets (experimental)
-
-The [subset server](https://github.com/yamatoiizuka/gen-interface-jp/blob/main/worker/README.md)
-holds the source fonts and runs HarfBuzz. Choose a self-hosted Node.js server
-or a Cloudflare Worker. There is no default public endpoint. Set `SUBSET_ORIGIN`
-or pass `origin` explicitly, for example `http://127.0.0.1:8787` without a path.
-For HTTP errors, read `error.status` and the server's reason in `error.message`.
-
-```js
-import {{ subset }} from "{NPM_PACKAGE_NAME}";
-
-const font = await subset({{
-  family: "display", weight: 700, text: "日本語のOGP画像",
-}});
-```
-
-The result is a TTF as a `Uint8Array`. The CLI uses the same server.
-If the server reports missing characters in `text`, `subset()` warns once
-with `console.warn` and returns the available glyphs. The CLI writes
-the warning to stderr. Use the offline check to fail CI on missing characters.
-
-To handle missing characters yourself, pass `onMissing(missing, total)`.
-It replaces the warning and receives the first 16 distinct missing characters
-and their total count. Pass `onMissing: () => {{}}` to silence the warning.
-
-```sh
-export SUBSET_ORIGIN=http://127.0.0.1:8787
-npx {NPM_PACKAGE_NAME} subset --text "日本語のOGP画像" --family display --weight 700 -o title.ttf
-npx {NPM_PACKAGE_NAME} subset --preset jis1 -o ui.ttf
-```
-
-Choose `preset: "jis1"` for kana, Latin, digits, symbols and JIS X 0208
-level 1 kanji. `preset: "jis2"` adds level 2 kanji to `jis1`.
-Use `text` to add characters to either preset or pass just the text you need.
-A server with prebuilt presets can return the same TTF when all supported
-characters in `text` already belong to the preset.
-
-```js
-const ui = await subset({{ preset: "jis1" }});
-const extended = await subset({{ preset: "jis2", text: "𠮷" }});
-const labels = await subset({{ text: "温度：℃0123456789" }});
-```
-
-For a UTF-8 file use
-`--input labels.txt` or pipe stdin to `--input -`. Up to 256 code points use GET and
-appear in the URL. Longer text uses POST (512 KiB maximum). Presets
-and POST require support on the server. Send private text only to a trusted service.
-
 ## CSS Examples
 
 ### Gen Interface JP
@@ -415,34 +334,19 @@ We keep `all.css` and `cdn/all.css` available for existing sites.
 
 ## License
 
-Fonts are under the SIL Open Font License 1.1 (see `OFL.txt`).
-The checker, client and CLI use the MIT license (see `LICENSE`).
+Generated fonts are licensed under the SIL Open Font License 1.1. See
+`OFL.txt`.
 """
     (out_dir / "README.md").write_text(content, encoding="utf-8")
 
 
-def write_npm_package(out_dir: Path, version: str, repository: str, characters: str) -> None:
-    write_checker(out_dir / "check", characters)
-    shutil.copyfile(Path(__file__).with_name("index.js"), out_dir / "index.js")
-    # The API host owns the TTFs and Wasm.
-    client_files = ["client.js", "client.d.ts", "cli.js", "warnings.js"]
-    for name in client_files:
-        shutil.copy(ROOT_PATH / "worker" / "src" / name, out_dir / name)
-    shutil.copyfile(ROOT_PATH / "LICENSE", out_dir / "LICENSE")
+def write_npm_package(out_dir: Path, version: str, repository: str) -> None:
     package = {
         "name": NPM_PACKAGE_NAME,
         "version": version,
-        "description": "Gen Interface JP web fonts, offline character checks and TTF subset API client",
-        "type": "module",
-        "main": "./index.js",
-        "types": "./client.d.ts",
-        "bin": {NPM_PACKAGE_NAME: "./cli.js"},
+        "description": "Gen Interface JP web font subsets",
         "style": "all.css",
         "files": [
-            "index.js",
-            "check",
-            *client_files,
-            "LICENSE",
             "*.css",
             "cdn",
             "manifest.json",
@@ -455,9 +359,7 @@ def write_npm_package(out_dir: Path, version: str, repository: str, characters: 
             "url": f"git+https://github.com/{repository}.git",
         },
         "homepage": f"https://github.com/{repository}",
-        "license": "(OFL-1.1 AND MIT)",
-        "engines": {"node": ">=22.17.0"},
-        "sideEffects": ["**/*.css"],
+        "license": "OFL-1.1",
     }
     (out_dir / "package.json").write_text(
         json.dumps(package, ensure_ascii=False, indent=2) + "\n",
@@ -475,10 +377,6 @@ def asset_filename(version: str) -> str:
     return f"GenInterfaceJP-{version}.zip"
 
 
-def checker_filename(version: str) -> str:
-    return f"GenInterfaceJP-{version}-check.zip"
-
-
 def github_asset_urls(repository: str, tag: str, version: str) -> dict[str, str]:
     """Stable URLs for the GitHub Release asset.
 
@@ -492,7 +390,6 @@ def github_asset_urls(repository: str, tag: str, version: str) -> dict[str, str]
     base = f"https://github.com/{repository}/releases/download/{tag}"
     return {
         "bundle": f"{base}/{asset_filename(version)}",
-        "checker": f"{base}/{checker_filename(version)}",
     }
 
 
@@ -504,7 +401,7 @@ def build_release(args: argparse.Namespace) -> dict:
     npm_dir = release_dir / "npm"
     webfont_out = release_dir / "webfonts" / "gen-interface-jp"
 
-    # The desktop ZIP ships TTFs only. Web delivery (subset WOFF2 chunks
+    # GitHub Release ships TTFs only. Web delivery (subset WOFF2 chunks
     # behind unicode-range) flows through the npm package below; full
     # WOFF2 single-file is intentionally not redistributed (anyone
     # self-hosting can convert TTF→WOFF2 trivially, and the subset
@@ -515,12 +412,9 @@ def build_release(args: argparse.Namespace) -> dict:
     # immediately at hand (matches OFL §2's "include this license"
     # requirement for redistribution).
     archive_root = f"GenInterfaceJP-{version}"
-    fonts = family_files(version)
-    require_files(fonts)
-    characters = shared_characters(file.path for file in fonts)
     write_zip(
         github_dir / asset_filename(version),
-        fonts,
+        family_files(version),
         inline={f"{archive_root}/OFL.txt": ofl_text()},
     )
     source = args.webfont_source.resolve()
@@ -530,15 +424,7 @@ def build_release(args: argparse.Namespace) -> dict:
         write_cdn_css_files(out_dir, version)
     write_npm_license_files(npm_dir)
     write_npm_readme(npm_dir)
-    write_npm_package(npm_dir, version, args.repository, characters)
-
-    # Use the very same checker and data for users who do not install npm packages.
-    check_root = f"{archive_root}-check"
-    write_zip(
-        github_dir / checker_filename(version),
-        [ReleaseFile(npm_dir / "check" / name, f"{check_root}/{name}") for name in CHECK_FILES]
-        + [ReleaseFile(npm_dir / name, f"{check_root}/{name}") for name in ("LICENSE", "OFL.txt")],
-    )
+    write_npm_package(npm_dir, version, args.repository)
 
     manifest = {
         "version": version,

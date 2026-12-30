@@ -1,4 +1,4 @@
-// Shared by the CLI, npm client and generator, independent of font data.
+// Shared by the CLI, HTTP client and generator, independent of font data.
 const presets = {
   jis1: "Kana, Latin, digits, spaces, symbols and JIS level 1 kanji",
   jis2: "All of jis1 plus JIS level 2 kanji",

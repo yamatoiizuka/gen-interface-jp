@@ -7,13 +7,13 @@ Two tools for Open Graph images and embedded devices.
 - **TTF subsets**: build a TTF with just the characters you need from the 16 static Normal and Display faces.
 - **Character checks**: find characters the font lacks in translation files and labels, offline.
 
-Subsetting has no public server. Clone this repository and run it yourself.
-The character check alone needs neither a clone nor a server.
+Neither tool is part of the npm package. Clone this repository and run them yourself.
+Subsetting has no public server.
 
 1. [Choose characters](#choose-characters)
 2. [Setup](#setup)
 3. [Generate](#generate) (Node.js, HTTP server, Cloudflare Workers)
-4. [Fetch from a server](#fetch-from-a-server) (curl, npm, Open Graph images)
+4. [Fetch from a server](#fetch-from-a-server) (curl, JavaScript, Open Graph images)
 5. [Character checks](#character-checks)
 6. [HTTP contract](#http-contract)
 7. [Tests and timing](#tests-and-timing)
@@ -64,7 +64,7 @@ Run the remaining commands in `worker/`. After rebuilding the fonts, run `make w
 | Method | Use it for |
 | --- | --- |
 | [Generate in Node.js](#generate-in-nodejs) | Build scripts, private text, device fonts in bulk |
-| [Run an HTTP server](#run-an-http-server) | Fetching with `curl` or npm from your machine or CI |
+| [Run an HTTP server](#run-an-http-server) | Fetching with `curl` or the client from your machine or CI |
 | [Deploy to Cloudflare Workers](#deploy-to-cloudflare-workers) | Fetching on demand from an app, such as Open Graph images |
 
 ### Generate in Node.js
@@ -155,13 +155,13 @@ Set `PRESET` (default `jis1`), `INPUT`, `OUTPUT`, `FAMILY` and `WEIGHT`.
 make -f worker/examples/embedded.mk PRESET=jis2 OUTPUT=extended.ttf
 ```
 
-### npm
+### JavaScript and CLI
 
-The npm `subset()` is an **experimental** client for this server.
-The package does not generate TTFs by itself.
+`src/client.js` is the client for this server. It has no dependencies and runs in Node.js and browsers.
+To use it in your project, copy `client.js`, `client.d.ts`, `warnings.js` and the `check/` folder from `src/`.
 
 ```js
-import { subset } from "gen-interface-jp";
+import { subset } from "./src/client.js";
 
 const ui = await subset({ preset: "jis1" });
 const custom = await subset({ preset: "jis2", text: "𠮷" });
@@ -169,9 +169,9 @@ const title = await subset({ family: "display", weight: 700, text: "日本語の
 ```
 
 ```sh
-npx gen-interface-jp subset --preset jis1 -o device.ttf
-npx gen-interface-jp subset --input labels.txt -o labels.ttf
-printf '温度23℃' | npx gen-interface-jp subset --input - -o temperature.ttf
+node src/cli.js subset --preset jis1 -o device.ttf
+node src/cli.js subset --input labels.txt -o labels.ttf
+printf '温度23℃' | node src/cli.js subset --input - -o temperature.ttf
 ```
 
 - You can also pass `origin`. Node.js falls back to `SUBSET_ORIGIN`. Browsers require `origin`.
@@ -216,12 +216,12 @@ export function renderTitle(text, data) {
 
 ## Character checks
 
-Extract `GenInterfaceJP-<version>-check.zip` for the same release as your fonts and keep its folder as
-`tools/gen-interface-jp` in your project. The checker runs on Node.js 22.17+ (tested on 24) without npm
-or a server.
+Run the checker from a repository that has finished [setup](#setup). No server is needed.
+Point `CHECK` to `worker/src/check/check.mjs` in your clone.
 
 ```sh
-node tools/gen-interface-jp/check.mjs locales/*.json labels.txt
+CHECK=/path/to/gen-interface-jp/worker/src/check/check.mjs
+node "$CHECK" locales/*.json labels.txt
 ```
 
 Missing characters go to stderr. If `locales/ja.json` contains `{"status":{"temperature":"温度≒23℃"}}`,
@@ -245,30 +245,11 @@ By default, the checker uses the character set shared by the 16 static faces and
 For a reduced font, select the same preset as your firmware or the actual TTF. Use one option per invocation.
 
 ```sh
-node tools/gen-interface-jp/check.mjs --preset jis1 "locales/*.json"
-node tools/gen-interface-jp/check.mjs --font device.ttf "locales/*.json"
+node "$CHECK" --preset jis1 "locales/*.json"
+node "$CHECK" --font device.ttf "locales/*.json"
 ```
 
-`--preset` needs no font files. `--font` reads the Unicode cmap (format 4 or 12) directly from the TTF.
-
-### Check through npm
-
-```sh
-npx --offline gen-interface-jp check locales/*.json
-npx --offline gen-interface-jp check --font device.ttf "locales/*.json"
-```
-
-```js
-import { check } from "gen-interface-jp";
-
-const { supported, missing, coverage } = check("温度≒23℃");
-// false, ["≒"], 5 / 6
-check("弌", { preset: "jis1" }).supported; // false
-check("弌", { preset: "jis2" }).supported; // true
-```
-
-`missing` lists each missing character once in input order. `coverage` is the fraction of covered code
-points, counting repetitions. Empty input returns `1`.
+`--font` reads the Unicode cmap (format 4 or 12) directly from the TTF. It needs no setup, just Node.js 22.17+.
 
 ## HTTP contract
 
